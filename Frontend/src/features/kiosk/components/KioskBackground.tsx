@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, {
   Defs,
@@ -7,9 +7,24 @@ import Svg, {
   Path,
 } from 'react-native-svg';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import {
+  getCachedCompanySettings,
+  subscribeCompanySettings,
+  getKioskHeaderImageUrl,
+} from '../../../services/companySettingsApi';
 
 export const KioskBackground: React.FC = () => {
   const { width, height } = useWindowDimensions();
+  const [hasCustomHeader, setHasCustomHeader] = useState<boolean>(
+    Boolean(getKioskHeaderImageUrl(getCachedCompanySettings()))
+  );
+
+  useEffect(() => {
+    const unsub = subscribeCompanySettings((s) => {
+      setHasCustomHeader(Boolean(getKioskHeaderImageUrl(s)));
+    });
+    return unsub;
+  }, []);
 
   // Dynamic heights for responsive rendering
   const topSwooshHeight = Math.min(Math.max(height * 0.055, 45), 75);
@@ -20,25 +35,27 @@ export const KioskBackground: React.FC = () => {
       {/* 1. Base Off-White / Soft Light Canvas */}
       <View style={styles.canvasBase} />
 
-      {/* 2. Top Arching Red Swoosh */}
-      <Svg
-        width={width}
-        height={topSwooshHeight}
-        style={styles.topSvg}
-      >
-        <Defs>
-          <LinearGradient id="kioskTopRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <Stop offset="0%" stopColor="#BE123C" stopOpacity="1" />
-            <Stop offset="30%" stopColor={RED_BAY_COLORS.primary} stopOpacity="1" />
-            <Stop offset="70%" stopColor="#EF4444" stopOpacity="1" />
-            <Stop offset="100%" stopColor="#BE123C" stopOpacity="1" />
-          </LinearGradient>
-        </Defs>
-        <Path
-          d={`M 0,0 L ${width},0 L ${width},${topSwooshHeight * 0.45} Q ${width * 0.5},${topSwooshHeight} 0,${topSwooshHeight * 0.45} Z`}
-          fill="url(#kioskTopRedGrad)"
-        />
-      </Svg>
+      {/* 2. Top Arching Red Swoosh (Only shown when no custom full-width header image is active) */}
+      {!hasCustomHeader && (
+        <Svg
+          width={width}
+          height={topSwooshHeight}
+          style={styles.topSvg}
+        >
+          <Defs>
+            <LinearGradient id="kioskTopRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#BE123C" stopOpacity="1" />
+              <Stop offset="30%" stopColor={RED_BAY_COLORS.primary} stopOpacity="1" />
+              <Stop offset="70%" stopColor="#EF4444" stopOpacity="1" />
+              <Stop offset="100%" stopColor="#BE123C" stopOpacity="1" />
+            </LinearGradient>
+          </Defs>
+          <Path
+            d={`M 0,0 L ${width},0 L ${width},${topSwooshHeight * 0.45} Q ${width * 0.5},${topSwooshHeight} 0,${topSwooshHeight * 0.45} Z`}
+            fill="url(#kioskTopRedGrad)"
+          />
+        </Svg>
+      )}
 
       {/* 3. Bottom Layered Racing Wave Swooshes (Red on Charcoal) */}
       <Svg

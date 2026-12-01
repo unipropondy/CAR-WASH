@@ -159,15 +159,28 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
   } = useKioskResponsive();
 
   const isVeryNarrow = width < 480;
-  const cardWidthPercent = isVeryNarrow 
-    ? '47%' 
-    : vehicleCols === 3 
-      ? '30.5%' 
-      : '47%';
+  // Always 2 per row for kiosk screen alignment, matching service package screen
+  const cardWidthPercent = isVeryNarrow ? '47.5%' : '48.5%';
 
-  const dynamicImageShowcaseHeight = scaleSize(125, 105, 150);
-  const dynamicVehicleImgHeight = scaleSize(115, 95, 135);
-  const dynamicVehicleNameFont = scaleFont(16.5, 15, 20);
+  const dynamicVehicleMinHeight = isTallKiosk 
+    ? scaleSize(320, 270, 410)
+    : isLandscapeShort 
+    ? scaleSize(210, 180, 260)
+    : scaleSize(275, 235, 350);
+
+  const dynamicImageShowcaseHeight = isTallKiosk
+    ? scaleSize(155, 125, 205)
+    : isLandscapeShort
+    ? scaleSize(90, 75, 110)
+    : scaleSize(130, 108, 165);
+
+  const dynamicVehicleImgHeight = isTallKiosk
+    ? scaleSize(140, 115, 185)
+    : isLandscapeShort
+    ? scaleSize(80, 68, 100)
+    : scaleSize(118, 98, 150);
+
+  const dynamicVehicleNameFont = scaleFont(17, 15, 21);
   const dynamicSizeHintFont = scaleFont(11.5, 10.5, 13);
 
   const initialVehicles = getCachedVehicleTypes();
@@ -299,7 +312,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                   key={item.vehicleTypeId}
                   style={[
                     styles.vehicleCard,
-                    { width: cardWidthPercent },
+                    { width: cardWidthPercent, minHeight: dynamicVehicleMinHeight },
                     isTallKiosk && styles.vehicleCardTall,
                     isLandscapeShort && styles.vehicleCardShort,
                     isSelected && styles.vehicleCardSelected,
@@ -309,6 +322,8 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                   accessibilityRole="radio"
                   accessibilityState={{ selected: isSelected }}
                 >
+                  {isSelected && <View style={styles.cardSelectedStrip} />}
+
                   {/* Body: Vehicle Image Showcase */}
                   <View style={[
                     styles.imageShowcase, 
@@ -346,7 +361,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                     )}
                   </View>
 
-                  {/* Info: Name & Select Action */}
+                  {/* Info: Name & Size Hint */}
                   <View style={styles.cardInfo}>
                     <Text style={[
                       styles.vehicleName, 
@@ -366,6 +381,13 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                         {item.description!.trim()}
                       </Text>
                     ) : null}
+                  </View>
+
+                  {/* CTA Button: Sized and styled identically to Service Package Select button */}
+                  <View style={[styles.selectBtn, isSelected && styles.selectBtnSelected]}>
+                    <Text style={[styles.selectBtnText, isSelected && styles.selectBtnTextSelected]}>
+                      Select
+                    </Text>
                   </View>
                 </TouchableOpacity>
               );
@@ -484,55 +506,56 @@ const styles = StyleSheet.create({
   portraitGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 18,
-    rowGap: 20,
+    justifyContent: 'space-between',
+    rowGap: 16,
+    columnGap: 12,
     width: '100%',
   },
   portraitGridTall: {
-    gap: 22,
-    rowGap: 22,
+    rowGap: 20,
+    columnGap: 16,
   },
   vehicleCard: {
-    width: '30.5%',
-    minWidth: 160,
-    aspectRatio: 0.96,
+    width: '48.5%',
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
-    paddingHorizontal: 14,
-    paddingTop: 16,
-    paddingBottom: 16,
+    padding: 16,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'space-between',
     position: 'relative',
     overflow: 'hidden',
-    ...makeShadow('#0F172A', { width: 0, height: 6 }, 0.08, 14, 2),
+    gap: 8,
+    ...makeShadow('#000000', { width: 0, height: 6 }, 0.06, 14, 3),
   },
   vehicleCard3Col: {
-    width: '30.5%',
+    width: '31.8%',
   },
   vehicleCardTall: {
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 20,
-    paddingBottom: 18,
-    ...makeShadow('#0F172A', { width: 0, height: 8 }, 0.10, 16, 3),
+    borderRadius: 26,
+    padding: 22,
+    gap: 12,
+    ...makeShadow('#000000', { width: 0, height: 8 }, 0.08, 16, 3),
   },
   vehicleCardShort: {
-    paddingTop: 10,
-    paddingBottom: 10,
+    padding: 12,
     borderRadius: 16,
+    gap: 6,
   },
   vehicleCardSelected: {
     borderColor: RED_BAY_COLORS.primary,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFDFD',
     borderWidth: 2.5,
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 8 }, 0.28, 18, 4),
+    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 8 }, 0.22, 16, 5),
   },
   cardSelectedStrip: {
-    display: 'none',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: RED_BAY_COLORS.primary,
   },
   imageShowcase: {
     width: '100%',
@@ -607,26 +630,28 @@ const styles = StyleSheet.create({
     color: RED_BAY_COLORS.primary,
   },
   selectBtn: {
-    backgroundColor: RED_BAY_COLORS.primary,
-    paddingVertical: 7,
-    paddingHorizontal: 22,
-    borderRadius: 16,
+    width: '100%',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
-    minWidth: 88,
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 2 }, 0.18, 6, 1),
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: RED_BAY_COLORS.primary,
+    marginTop: 8,
+    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 3 }, 0.22, 6, 2),
   },
   selectBtnSelected: {
-    backgroundColor: '#B91C1C',
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 3 }, 0.25, 8, 2),
+    backgroundColor: '#0F172A',
+    ...makeShadow('#0F172A', { width: 0, height: 3 }, 0.25, 6, 2),
   },
   selectBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '900',
     color: '#FFFFFF',
-    textAlign: 'center',
     letterSpacing: 0.3,
+  },
+  selectBtnTextSelected: {
+    color: '#FFFFFF',
   },
   vehicleSizeHint: {
     fontSize: 11,

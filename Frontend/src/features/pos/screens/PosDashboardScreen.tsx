@@ -192,19 +192,21 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
 
   // Convert ApiOrder to PosOrder
   const mapApiOrderToPosOrder = (api: ApiOrder, vTypes?: VehicleOption[]): PosOrder => {
-    // Check if order belongs to a dealer / commercial credit account
+    // Check if order belongs to a dealer
     const isDealer = Boolean(
       (api.dealerId) ||
-      (api.payMode && api.payMode.trim().toUpperCase() === 'CREDIT') ||
-      api.paymentStatus === 'CREDIT' ||
-      (api.vehicleNumber && (api.vehicleNumber.includes('DLR-') || api.vehicleNumber.includes('FLEET'))) ||
       (api.customerName && (api.customerName.toUpperCase() === 'UNIPRO' || api.customerName.toUpperCase().includes('DEALER')))
+    );
+
+    const isCredit = Boolean(
+      (api.payMode && api.payMode.trim().toUpperCase() === 'CREDIT') ||
+      api.paymentStatus === 'CREDIT'
     );
 
     // Determine Pos status
     let status: any = 'IN_QUEUE';
     const isCancelled = api.statusCode === 80 || api.paymentStatus === 'CANCELLED';
-    const isPaid = !isCancelled && (isDealer || api.paymentStatus === 'PAID' || (api.statusCode != null && api.statusCode >= 30 && api.statusCode !== 80));
+    const isPaid = !isCancelled && (isCredit || api.paymentStatus === 'PAID' || (api.statusCode != null && api.statusCode >= 30 && api.statusCode !== 80));
     if (isCancelled) {
       status = 'CANCELLED';
     } else if (!isPaid && (api.statusCode === 10 || api.statusCode === 20 || api.paymentStatus === 'PENDING')) {
@@ -252,10 +254,10 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       gstRate: api.gstPercent,
       gstAmount: api.gstAmount,
       totalAmount: api.totalAmount,
-      payMode: isDealer ? 'CREDIT' : (api.payMode ? api.payMode.trim() : 'CASH'),
-      paymentStatus: (isCancelled ? 'CANCELLED' : (isDealer ? 'PAID' : api.paymentStatus)) as PaymentStatus,
-      statusCode: isCancelled ? 80 : (isDealer && (api.statusCode == null || api.statusCode < 30) ? 30 : api.statusCode),
-      statusName: isCancelled ? 'CANCELLED' : (isDealer && (api.statusCode == null || api.statusCode < 30) ? 'PAID (CREDIT)' : api.statusName),
+      payMode: api.payMode ? api.payMode.trim() : (isCredit ? 'CREDIT' : 'CASH'),
+      paymentStatus: (isCancelled ? 'CANCELLED' : (isCredit ? 'PENDING' : api.paymentStatus)) as PaymentStatus,
+      statusCode: isCancelled ? 80 : api.statusCode,
+      statusName: isCancelled ? 'CANCELLED' : (isCredit ? 'CREDIT' : api.statusName),
       status,
       assignedBayId: api.bayId ? String(api.bayId) : undefined,
       assignedBayName: api.bayId ? `Bay ${api.bayId}` : undefined,
@@ -1591,10 +1593,11 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
               const isDealerForView = Boolean(
                 (selectedOrderForView as any).isDealer ||
                 (selectedOrderForView as any).dealerId ||
-                (selectedOrderForView.payMode && selectedOrderForView.payMode.trim().toUpperCase() === 'CREDIT') ||
-                selectedOrderForView.paymentStatus === 'CREDIT' ||
-                (selectedOrderForView.vehiclePlate && (selectedOrderForView.vehiclePlate.includes('DLR-') || selectedOrderForView.vehiclePlate.includes('FLEET'))) ||
                 (selectedOrderForView.customerName && (selectedOrderForView.customerName.toUpperCase() === 'UNIPRO' || selectedOrderForView.customerName.toUpperCase().includes('DEALER')))
+              );
+              const isCreditForView = Boolean(
+                (selectedOrderForView.payMode && selectedOrderForView.payMode.trim().toUpperCase() === 'CREDIT') ||
+                selectedOrderForView.paymentStatus === 'CREDIT'
               );
 
               return (
@@ -1662,8 +1665,8 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
 
                   <View style={styles.viewInfoRow}>
                     <Text style={styles.viewLabel}>Payment Mode:</Text>
-                    <Text style={[styles.viewVal, isDealerForView && { color: '#1D4ED8', fontWeight: '800' }]}>
-                      {isDealerForView ? 'CREDIT (ACCOUNT)' : (selectedOrderForView.payMode || 'CASH')}
+                    <Text style={[styles.viewVal, isCreditForView && { color: '#1D4ED8', fontWeight: '800' }]}>
+                      {isCreditForView ? 'CREDIT (ACCOUNT)' : (selectedOrderForView.payMode || 'CASH')}
                     </Text>
                   </View>
 
@@ -1674,19 +1677,19 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       { 
                         color: (selectedOrderForView.statusCode === 80 || selectedOrderForView.paymentStatus === 'CANCELLED')
                           ? '#DC2626'
-                          : (isDealerForView ? '#1D4ED8' : (selectedOrderForView.paymentStatus === 'PAID' ? '#059669' : '#D97706')), 
+                          : (isCreditForView ? '#1D4ED8' : (selectedOrderForView.paymentStatus === 'PAID' ? '#059669' : '#D97706')), 
                         fontWeight: '800' 
                       }
                     ]}>
                       {(selectedOrderForView.statusCode === 80 || selectedOrderForView.paymentStatus === 'CANCELLED')
                         ? 'CANCELLED'
-                        : (isDealerForView ? 'CREDIT (AUTHORIZED)' : selectedOrderForView.paymentStatus)} ($ {selectedOrderForView.totalAmount.toFixed(2)})
+                        : (isCreditForView ? 'CREDIT (AUTHORIZED)' : selectedOrderForView.paymentStatus)} ($ {selectedOrderForView.totalAmount.toFixed(2)})
                     </Text>
                   </View>
 
                   <View style={styles.viewActions}>
                     {/* Manual Confirm Payment & Cancel Order: displayed for unpaid orders awaiting payment */}
-                    {!isDealerForView && selectedOrderForView.paymentStatus !== 'PAID' &&
+                    {!isCreditForView && selectedOrderForView.paymentStatus !== 'PAID' &&
                       selectedOrderForView.statusCode !== 80 &&
                       selectedOrderForView.paymentStatus !== 'CANCELLED' &&
                       (selectedOrderForView.statusCode == null || selectedOrderForView.statusCode <= 20) && (
@@ -1715,10 +1718,10 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       </>
                     )}
 
-                    {/* If Dealer OR Paid & Waiting for bay assignment: Show Select Bay button */}
+                    {/* If Credit Account OR Paid & Waiting for bay assignment: Show Select Bay button */}
                     {selectedOrderForView.statusCode !== 80 &&
                       selectedOrderForView.paymentStatus !== 'CANCELLED' &&
-                      (isDealerForView || selectedOrderForView.paymentStatus === 'PAID' || (selectedOrderForView.statusCode != null && selectedOrderForView.statusCode >= 30)) &&
+                      (isCreditForView || selectedOrderForView.paymentStatus === 'PAID' || (selectedOrderForView.statusCode != null && selectedOrderForView.statusCode >= 30)) &&
                       !selectedOrderForView.assignedBayId &&
                       (selectedOrderForView.statusCode == null || selectedOrderForView.statusCode <= 40) && (
                       <TouchableOpacity

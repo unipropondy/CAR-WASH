@@ -11,10 +11,13 @@ import {
   Platform,
   Alert,
   useWindowDimensions,
+  Animated,
+  Easing,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KioskTopHeader } from '../components/KioskTopHeader';
 import { KioskBackground } from '../components/KioskBackground';
+import { KioskPopularRibbon } from '../components/KioskPopularRibbon';
 import { ServiceCategory, ServicePackage, DealerOption, VehicleOption } from '../types/kiosk.types';
 import { fetchServiceCategories, getCachedServiceCategories } from '../../../services/categoryApi';
 import { fetchPackagesByCategory, getCachedPackages, fetchAllPackageVehicleTypePrices, getVehicleSpecificPrice, VehicleTypePrice } from '../../../services/packageApi';
@@ -26,7 +29,7 @@ import { makeShadow } from '../../../theme/shadows';
 import { getCategoryVisualMeta } from '../data/kioskCategoryAssets';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
 import { resolveApiUrl } from '../../../services/apiConfig';
-import { fetchAllAddons } from '../../../services/masterApi';
+import { fetchAllAddons, AddonPackageStatus } from '../../../services/masterApi';
 
 export interface ALaCarteServiceOption {
   id: string;
@@ -34,9 +37,10 @@ export interface ALaCarteServiceOption {
   name: string;
   customerPrice: number;
   dealerPrice: number;
-  category: 'EXTERIOR' | 'INTERIOR';
+  category: string;
   icon: string;
   description: string;
+  packageStatus?: AddonPackageStatus;
   packageIds?: number[];
   packageNames?: string[];
   packageCodes?: string[];
@@ -44,18 +48,107 @@ export interface ALaCarteServiceOption {
 
 export const ALL_A_LA_CARTE_SERVICES: ALaCarteServiceOption[] = [];
 
+export const getAddonCategoryMeta = (category?: string) => {
+  const cat = (category || '').toUpperCase();
+  if (cat === 'RECOMMENDED') {
+    return {
+      title: 'Recommended Services',
+      subtitle: 'Popular upgrades, premium add-ons & best-value enhancements',
+      icon: 'star' as const,
+      color: '#D97706',
+      chipBg: '#FEF3C7',
+      chipBorder: '#FDE68A',
+      badgeBg: '#FFFBEB',
+      badgeBorder: '#FDE68A',
+      iconBoxBg: '#FEF3C7',
+    };
+  }
+  if (cat === 'INTERIOR') {
+    return {
+      title: 'Interior Services',
+      subtitle: 'Deep cabin vacuuming, sanitization, leather conditioning & freshness',
+      icon: 'sparkles' as const,
+      color: '#7C3AED',
+      chipBg: '#F5F3FF',
+      chipBorder: '#DDD6FE',
+      badgeBg: '#FAF5FF',
+      badgeBorder: '#E9D5FF',
+      iconBoxBg: '#F5F3FF',
+    };
+  }
+  if (cat === 'OPTIONAL') {
+    return {
+      title: 'Optional Services',
+      subtitle: 'Specialty treatments, flexible add-ons & optional enhancements',
+      icon: 'options' as const,
+      color: '#0D9488',
+      chipBg: '#CCFBF1',
+      chipBorder: '#99F6E4',
+      badgeBg: '#F0FDFA',
+      badgeBorder: '#99F6E4',
+      iconBoxBg: '#CCFBF1',
+    };
+  }
+  if (cat === 'ALREADY_INCLUDED') {
+    return {
+      title: 'Already Included Services',
+      subtitle: 'Included in your selected package at no extra charge',
+      icon: 'checkmark-done-circle' as const,
+      color: '#059669',
+      chipBg: '#D1FAE5',
+      chipBorder: '#6EE7B7',
+      badgeBg: '#ECFDF5',
+      badgeBorder: '#A7F3D0',
+      iconBoxBg: '#D1FAE5',
+    };
+  }
+  if (cat === 'EXTERIOR') {
+    return {
+      title: 'Exterior Services',
+      subtitle: 'Snow foam wash, wheel detailing, wax & paint protection',
+      icon: 'car-sport' as const,
+      color: '#2563EB',
+      chipBg: '#EFF6FF',
+      chipBorder: '#BFDBFE',
+      badgeBg: '#F0F9FF',
+      badgeBorder: '#BAE6FD',
+      iconBoxBg: '#EFF6FF',
+    };
+  }
+  return {
+    title: `${category || 'Other'} Services`,
+    subtitle: 'Additional services & optional care',
+    icon: 'pricetag' as const,
+    color: '#64748B',
+    chipBg: '#F1F5F9',
+    chipBorder: '#CBD5E1',
+    badgeBg: '#F8FAFC',
+    badgeBorder: '#E2E8F0',
+    iconBoxBg: '#F1F5F9',
+  };
+};
+
+const getCategorySortPriority = (cat?: string): number => {
+  const c = (cat || '').toUpperCase();
+  if (c === 'RECOMMENDED') return 0;
+  if (c === 'INTERIOR') return 1;
+  if (c === 'EXTERIOR') return 2;
+  if (c === 'OPTIONAL') return 3;
+  return 4;
+};
+
 /**
  * Filter à la carte services strictly based on the database package mapping (dbo.ServicePackageAddonMapping).
  * If a service is not mapped to the selected package, it is strictly excluded.
- * Interior items appear first, followed by Exterior items.
+ * Recommended items appear first, followed by Interior items, then Exterior items.
  */
 export function getAvailableALaCarteForPackage(pkg?: ServicePackage, customList?: ALaCarteServiceOption[]): ALaCarteServiceOption[] {
   if (!pkg) {
     const list = customList || [];
     return [...list].sort((a, b) => {
-      const aIsInt = (a.category || '').toUpperCase() === 'INTERIOR' ? 0 : 1;
-      const bIsInt = (b.category || '').toUpperCase() === 'INTERIOR' ? 0 : 1;
-      return aIsInt - bIsInt;
+      const pA = getCategorySortPriority(a.category);
+      const pB = getCategorySortPriority(b.category);
+      return pA - pB;
     });
   }
 
@@ -67,25 +160,91 @@ export function getAvailableALaCarteForPackage(pkg?: ServicePackage, customList?
   const pkgId = pkg.packageId;
   const pkgCode = (pkg.packageCode || pkg.name || '').toUpperCase();
 
-  // Filter strictly by packageId or packageCode
+  // Filter strictly by explicit package mapping status (RECOMMENDED, OPTIONAL, EXTERIOR, INTERIOR, ALREADY_INCLUDED).
+  // Exclude NOT_AVAILABLE and unconfigured/null statuses.
   const filtered = list.filter((item) => {
-    // 1. Direct packageId match
-    if (pkgId && Array.isArray(item.packageIds) && item.packageIds.includes(pkgId)) {
-      return true;
-    }
-    // 2. PackageCode match
-    if (pkgCode && Array.isArray(item.packageCodes) && item.packageCodes.some((c) => c.toUpperCase() === pkgCode)) {
+    if (
+      item.packageStatus === 'RECOMMENDED' ||
+      item.packageStatus === 'OPTIONAL' ||
+      item.packageStatus === 'EXTERIOR' ||
+      item.packageStatus === 'INTERIOR' ||
+      item.packageStatus === 'ALREADY_INCLUDED'
+    ) {
       return true;
     }
     return false;
   });
 
-  // Always enforce Interior services first, Exterior services next
+  const statusPriority = (status?: AddonPackageStatus): number => {
+    if (status === 'RECOMMENDED') return 0;
+    if (status === 'INTERIOR') return 1;
+    if (status === 'EXTERIOR') return 2;
+    if (status === 'OPTIONAL') return 3;
+    if (status === 'ALREADY_INCLUDED') return 4;
+    return 5;
+  };
+
+  // Sort by package status (Recommended -> Optional -> Already Included), then category priority
   return [...filtered].sort((a, b) => {
-    const aIsInt = (a.category || '').toUpperCase() === 'INTERIOR' ? 0 : 1;
-    const bIsInt = (b.category || '').toUpperCase() === 'INTERIOR' ? 0 : 1;
-    return aIsInt - bIsInt;
+    const sA = statusPriority(a.packageStatus);
+    const sB = statusPriority(b.packageStatus);
+    if (sA !== sB) return sA - sB;
+    return getCategorySortPriority(a.category) - getCategorySortPriority(b.category);
   });
+}
+
+export interface AddonDisplaySection {
+  key: string;
+  items: ALaCarteServiceOption[];
+}
+
+/**
+ * Partition package add-ons into mutually exclusive status-based sections
+ * based on ServicePackageAddonMapping.Status:
+ * 1. RECOMMENDED (packageStatus === 'RECOMMENDED')
+ * 2. OPTIONAL (packageStatus === 'OPTIONAL')
+ * 3. EXTERIOR (packageStatus === 'EXTERIOR')
+ * 4. INTERIOR (packageStatus === 'INTERIOR')
+ * 5. ALREADY_INCLUDED (packageStatus === 'ALREADY_INCLUDED')
+ *
+ * Excludes NOT_AVAILABLE and unconfigured items, and guarantees each service appears at most once.
+ * Original EXTERIOR / INTERIOR category values are preserved on each item for card badges.
+ */
+export function groupPackageAddonsIntoSections(addons: ALaCarteServiceOption[]): AddonDisplaySection[] {
+  const seenIds = new Set<string>();
+  const recommended: ALaCarteServiceOption[] = [];
+  const optional: ALaCarteServiceOption[] = [];
+  const exterior: ALaCarteServiceOption[] = [];
+  const interior: ALaCarteServiceOption[] = [];
+  const alreadyIncluded: ALaCarteServiceOption[] = [];
+
+  for (const item of addons) {
+    if (!item || item.packageStatus === 'NOT_AVAILABLE') continue;
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+
+    if (item.packageStatus === 'RECOMMENDED') {
+      recommended.push(item);
+    } else if (item.packageStatus === 'OPTIONAL') {
+      optional.push(item);
+    } else if (item.packageStatus === 'EXTERIOR') {
+      exterior.push(item);
+    } else if (item.packageStatus === 'INTERIOR') {
+      interior.push(item);
+    } else if (item.packageStatus === 'ALREADY_INCLUDED') {
+      alreadyIncluded.push(item);
+    }
+    // Unconfigured / NOT_AVAILABLE items are strictly excluded
+  }
+
+  const sections: AddonDisplaySection[] = [];
+  if (recommended.length > 0) sections.push({ key: 'RECOMMENDED', items: recommended });
+  if (interior.length > 0) sections.push({ key: 'INTERIOR', items: interior });
+  if (exterior.length > 0) sections.push({ key: 'EXTERIOR', items: exterior });
+  if (optional.length > 0) sections.push({ key: 'OPTIONAL', items: optional });
+  if (alreadyIncluded.length > 0) sections.push({ key: 'ALREADY_INCLUDED', items: alreadyIncluded });
+
+  return sections;
 }
 
 // Retain backward-compatible alias
@@ -193,13 +352,29 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const { language } = useKioskLanguageStore();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
 
-  // Screen dimensions — used for responsive modal layout
+  // Screen dimensions — used for dynamic responsive bottom-sheet & 2-column grid layout
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const isTabletOrDesktop = screenWidth >= 768;
-  const isPhoneVeryNarrow = screenWidth < 340;
-  const modalCols = isTabletOrDesktop ? 3 : (isPhoneVeryNarrow ? 1 : 2);
-  const modalAddonCardWidth: any = modalCols === 3 ? '31.8%' : (modalCols === 1 ? '100%' : '48.5%');
-  const footerIsStacked = screenWidth < 640;
+  const isPhoneVeryNarrow = screenWidth < 360;
+  const modalCols = isPhoneVeryNarrow ? 1 : 2; // Strictly 2 cards per row on all kiosk/tablet/desktop resolutions
+  const modalHorizontalPad = screenWidth >= 1024 ? 24 : screenWidth >= 600 ? 18 : 12;
+  const modalGridGap = screenWidth >= 1024 ? 14 : screenWidth >= 600 ? 12 : 10;
+  const modalInnerWidth = Math.max(240, screenWidth - modalHorizontalPad * 2);
+  const modalAddonCardWidth =
+    modalCols === 2
+      ? Math.floor((modalInnerWidth - modalGridGap) / 2)
+      : modalInnerWidth;
+  const footerIsStacked = screenWidth < 520;
+
+  // Dynamic card & typography scale derived from available kiosk viewport
+  const isLargeKiosk = screenWidth >= 900;
+  const isMediumKiosk = screenWidth >= 600 && screenWidth < 900;
+  const sheetCardPad = isLargeKiosk ? 14 : isMediumKiosk ? 12 : 10;
+  const sheetCardMinHeight = isLargeKiosk ? 104 : isMediumKiosk ? 98 : 92;
+  const sheetCheckboxSize = isLargeKiosk ? 22 : 20;
+  const sheetIconBoxSize = isLargeKiosk ? 40 : isMediumKiosk ? 38 : 34;
+  const sheetTitleSize = isLargeKiosk ? 15 : isMediumKiosk ? 14 : 13;
+  const sheetDescSize = isLargeKiosk ? 12.5 : 11.5;
+  const sheetPriceSize = isLargeKiosk ? 15 : isMediumKiosk ? 14 : 13;
 
   const {
     isTallKiosk,
@@ -286,13 +461,59 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   // Committed selected add-ons (after clicking Confirm in the modal)
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [addonsList, setAddonsList] = useState<ALaCarteServiceOption[]>([]);
+  const [packageAddonsList, setPackageAddonsList] = useState<ALaCarteServiceOption[] | null>(null);
 
-  // À La Carte popup modal state
+  // À La Carte popup modal state & bottom-sheet animation
   const [showALaCarteModal, setShowALaCarteModal] = useState(false);
+  const [modalMounted, setModalMounted] = useState(false);
+  const sheetSlideAnim = React.useRef(new Animated.Value(0)).current;
+  const backdropFadeAnim = React.useRef(new Animated.Value(0)).current;
+  const sheetMaxHeight = Math.round(screenHeight * 0.93);
+
+  useEffect(() => {
+    if (showALaCarteModal) {
+      setModalMounted(true);
+      sheetSlideAnim.setValue(0);
+      backdropFadeAnim.setValue(0);
+      Animated.parallel([
+        Animated.timing(backdropFadeAnim, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetSlideAnim, {
+          toValue: 1,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (modalMounted) {
+      Animated.parallel([
+        Animated.timing(backdropFadeAnim, {
+          toValue: 0,
+          duration: 220,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetSlideAnim, {
+          toValue: 0,
+          duration: 260,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) {
+          setModalMounted(false);
+        }
+      });
+    }
+  }, [showALaCarteModal]);
   // Pending selections inside the modal (not committed until Confirm)
   const [pendingAddonIds, setPendingAddonIds] = useState<string[]>([]);
-  // Active category filter tab in modal: 'ALL' | 'INTERIOR' | 'EXTERIOR'
-  const [activeAddonTab, setActiveAddonTab] = useState<'ALL' | 'INTERIOR' | 'EXTERIOR'>('ALL');
+  // Active category filter tab in modal: 'ALL' or any dynamic category
+  const [activeAddonTab, setActiveAddonTab] = useState<string>('ALL');
 
   // Fetch dynamic add-ons from database
   useEffect(() => {
@@ -300,24 +521,26 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
     fetchAllAddons(true)
       .then((records) => {
         if (!active) return;
-        const mapped: ALaCarteServiceOption[] = (records || []).map((r) => ({
-          id: r.addonCode.toLowerCase(),
-          addonId: r.addonId,
-          name: r.addonName,
-          customerPrice: r.customerPrice,
-          dealerPrice: r.dealerPrice,
-          category: (r.category && r.category.toUpperCase() === 'INTERIOR' ? 'INTERIOR' : 'EXTERIOR') as 'EXTERIOR' | 'INTERIOR',
-          icon: r.icon || ((r.category && r.category.toUpperCase() === 'INTERIOR') ? 'sparkles-outline' : 'car-outline'),
-          description: r.description || '',
-          packageIds: r.packageIds || [],
-          packageNames: r.packageNames || [],
-          packageCodes: r.packageCodes || [],
-        }));
-        // Sort Interior first, Exterior next
+        const mapped: ALaCarteServiceOption[] = (records || []).map((r) => {
+          const cat = (r.category || 'EXTERIOR').toUpperCase();
+          const meta = getAddonCategoryMeta(cat);
+          return {
+            id: r.addonCode.toLowerCase(),
+            addonId: r.addonId,
+            name: r.addonName,
+            customerPrice: r.customerPrice,
+            dealerPrice: r.dealerPrice,
+            category: cat,
+            icon: r.icon || `${meta.icon}-outline`,
+            description: r.description || '',
+            packageIds: r.packageIds || [],
+            packageNames: r.packageNames || [],
+            packageCodes: r.packageCodes || [],
+          };
+        });
+        // Sort Recommended first, Interior next, Exterior last
         const sorted = [...mapped].sort((a, b) => {
-          const aIsInt = a.category === 'INTERIOR' ? 0 : 1;
-          const bIsInt = b.category === 'INTERIOR' ? 0 : 1;
-          return aIsInt - bIsInt;
+          return getCategorySortPriority(a.category) - getCategorySortPriority(b.category);
         });
         setAddonsList(sorted);
       })
@@ -365,6 +588,10 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   };
 
   const togglePendingAddon = (id: string) => {
+    const target = aLaCarteAvailableAddons.find((a) => a.id === id);
+    if (!isALaCarteCategory && target?.packageStatus === 'ALREADY_INCLUDED') {
+      return;
+    }
     setPendingAddonIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -475,31 +702,40 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
         if (records) {
           const mapped: ALaCarteServiceOption[] = records.map((r) => {
             const pIds = (r.packageIds && r.packageIds.length > 0) ? r.packageIds : (pkg.packageId ? [pkg.packageId] : []);
+            const cat = (r.category || 'EXTERIOR').toUpperCase();
+            const meta = getAddonCategoryMeta(cat);
             return {
               id: r.addonCode.toLowerCase(),
               addonId: r.addonId,
               name: r.addonName,
               customerPrice: r.customerPrice,
               dealerPrice: r.dealerPrice,
-              category: (r.category && r.category.toUpperCase() === 'INTERIOR' ? 'INTERIOR' : 'EXTERIOR') as 'EXTERIOR' | 'INTERIOR',
-              icon: r.icon || ((r.category && r.category.toUpperCase() === 'INTERIOR') ? 'sparkles-outline' : 'car-outline'),
+              category: cat,
+              icon: r.icon || `${meta.icon}-outline`,
               description: r.description || '',
+              packageStatus: r.packageStatus,
               packageIds: pIds,
               packageNames: r.packageNames || [],
               packageCodes: r.packageCodes || [],
             };
           });
           currentAddons = mapped;
-          setAddonsList(mapped);
+          setPackageAddonsList(mapped);
         }
       } catch (err) {
         console.warn('[Page3ServiceScreen] Failed to fetch package addons from DB:', err);
       }
+    } else {
+      setPackageAddonsList(null);
     }
 
     const available = getAvailableALaCarteForPackage(pkg, currentAddons);
-    const availableIdSet = new Set(available.map((a) => a.id));
-    const cleanedAddons = selectedAddonIds.filter((id) => availableIdSet.has(id));
+    const selectableIdSet = new Set(
+      available
+        .filter((a) => a.packageStatus !== 'ALREADY_INCLUDED' && a.packageStatus !== 'NOT_AVAILABLE')
+        .map((a) => a.id)
+    );
+    const cleanedAddons = selectedAddonIds.filter((id) => selectableIdSet.has(id));
 
     setSelectedAddonIds(cleanedAddons);
     setPendingAddonIds(cleanedAddons);
@@ -541,8 +777,13 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
     setSelectedAddonIds(pendingAddonIds);
     setShowALaCarteModal(false);
 
-    const available = getAvailableALaCarteForPackage(selectedPackage, addonsList);
-    const activeAddons = available.filter((a) => pendingAddonIds.includes(a.id));
+    const available = getAvailableALaCarteForPackage(selectedPackage, packageAddonsList ?? addonsList);
+    const activeAddons = available.filter(
+      (a) =>
+        pendingAddonIds.includes(a.id) &&
+        a.packageStatus !== 'ALREADY_INCLUDED' &&
+        a.packageStatus !== 'NOT_AVAILABLE'
+    );
     const addonsStr = activeAddons
       .map((a) => {
         const itemPrice = isDealer ? a.dealerPrice : a.customerPrice;
@@ -582,24 +823,31 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const aLaCarteAvailableAddons = isALaCarteCategory
     ? addonsList
     : selectedPackage
-    ? getAvailableALaCarteForPackage(selectedPackage, addonsList)
+    ? getAvailableALaCarteForPackage(selectedPackage, packageAddonsList ?? addonsList)
     : [];
   const aLaCarteActiveAddons = aLaCarteAvailableAddons.filter((a) => pendingAddonIds.includes(a.id));
 
-  const interiorAddons = useMemo(
-    () => aLaCarteAvailableAddons.filter((a) => (a.category || '').toUpperCase() === 'INTERIOR'),
+  // Distinct available categories dynamically derived from current addons (used in standalone À La Carte mode)
+  const availableCategories = useMemo(() => {
+    const cats: string[] = [];
+    const preferred = ['RECOMMENDED', 'INTERIOR', 'EXTERIOR', 'OPTIONAL'];
+    for (const p of preferred) {
+      if (aLaCarteAvailableAddons.some((a) => (a.category || '').toUpperCase() === p)) {
+        cats.push(p);
+      }
+    }
+    for (const a of aLaCarteAvailableAddons) {
+      const cat = (a.category || 'EXTERIOR').toUpperCase();
+      if (!cats.includes(cat)) cats.push(cat);
+    }
+    return cats;
+  }, [aLaCarteAvailableAddons]);
+
+  // Four-section grouping for package add-on modal: RECOMMENDED -> OPTIONAL -> EXTERIOR -> INTERIOR
+  const modalAddonSections = useMemo(
+    () => groupPackageAddonsIntoSections(aLaCarteAvailableAddons),
     [aLaCarteAvailableAddons]
   );
-  const exteriorAddons = useMemo(
-    () => aLaCarteAvailableAddons.filter((a) => (a.category || '').toUpperCase() !== 'INTERIOR'),
-    [aLaCarteAvailableAddons]
-  );
-  const pendingInteriorCount = pendingAddonIds.filter((id) =>
-    interiorAddons.some((a) => a.id === id)
-  ).length;
-  const pendingExteriorCount = pendingAddonIds.filter((id) =>
-    exteriorAddons.some((a) => a.id === id)
-  ).length;
 
   const aLaCarteBasePkgPrice = !isALaCarteCategory && selectedPackage
     ? getPkgDisplayPrice(selectedPackage)
@@ -609,6 +857,24 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
     0
   );
   const aLaCarteGrandTotal = Number((aLaCarteBasePkgPrice + aLaCarteAddonsTotal).toFixed(2));
+
+  const addonBreakdownText = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const id of pendingAddonIds) {
+      const item = aLaCarteAvailableAddons.find((a) => a.id === id);
+      if (item) {
+        const cat = (item.category || 'EXTERIOR').toUpperCase();
+        counts[cat] = (counts[cat] || 0) + 1;
+      }
+    }
+    return Object.entries(counts)
+      .map(([cat, count]) => {
+        const meta = getAddonCategoryMeta(cat);
+        const name = meta.title.replace(/\s*Services\s*/i, '').trim();
+        return `${count} ${name}`;
+      })
+      .join(' • ');
+  }, [pendingAddonIds, aLaCarteAvailableAddons]);
 
   /** Continue directly from À La Carte screen when user clicks Continue */
   const handleDirectALaCarteContinue = () => {
@@ -664,52 +930,126 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   };
 
   const renderAddonCard = (addon: ALaCarteServiceOption) => {
-    const isAdded = pendingAddonIds.includes(addon.id);
+    const pkgStatus = !isALaCarteCategory ? addon.packageStatus : undefined;
+    const isAlreadyIncluded = pkgStatus === 'ALREADY_INCLUDED';
+    const isRecommended = pkgStatus === 'RECOMMENDED';
+    const isOptional = pkgStatus === 'OPTIONAL';
+    const isAdded = !isAlreadyIncluded && pendingAddonIds.includes(addon.id);
     const itemPrice = isDealer ? addon.dealerPrice : addon.customerPrice;
-    const isInterior = (addon.category || '').toUpperCase() === 'INTERIOR';
+    const meta = getAddonCategoryMeta(addon.category);
+    const originalCategory = (addon.category || 'EXTERIOR').toUpperCase();
 
     return (
       <TouchableOpacity
         key={addon.id}
         style={[
           styles.aLaCarteAddonCard,
-          { width: modalAddonCardWidth },
+          {
+            width: modalAddonCardWidth,
+            padding: sheetCardPad,
+            minHeight: sheetCardMinHeight,
+          },
+          isRecommended && !isAdded && { borderColor: '#FCA5A5', backgroundColor: '#FFFBFB' },
           isAdded && styles.aLaCarteAddonCardSelected,
+          isAlreadyIncluded && {
+            borderColor: '#10B981',
+            backgroundColor: '#ECFDF5',
+            opacity: 0.92,
+          },
         ]}
-        onPress={() => togglePendingAddon(addon.id)}
-        activeOpacity={0.85}
+        onPress={() => {
+          if (!isAlreadyIncluded) togglePendingAddon(addon.id);
+        }}
+        disabled={isAlreadyIncluded}
+        activeOpacity={isAlreadyIncluded ? 1 : 0.85}
       >
-        {/* Top row: Checkbox, Category Chip, Price Tag */}
+        {/* Top row: Checkbox, Status/Category Chips, Price Tag */}
         <View style={styles.addonTopRow}>
-          <View style={styles.addonCheckAndCat}>
-            <View style={[styles.addonCheckbox, isAdded && styles.addonCheckboxSelected]}>
-              {isAdded && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
-            </View>
-            <View
-              style={[
-                styles.addonCatChip,
-                isInterior ? styles.addonCatChipInterior : styles.addonCatChipExterior,
-              ]}
-            >
-              <Text
+          <View style={[styles.addonCheckAndCat, { flexWrap: 'wrap', flex: 1, marginRight: 6 }]}>
+            {isAlreadyIncluded ? (
+              <View style={[styles.addonCheckbox, { width: sheetCheckboxSize, height: sheetCheckboxSize, backgroundColor: '#10B981', borderColor: '#10B981' }]}>
+                <Ionicons name="checkmark-done" size={13} color="#FFFFFF" />
+              </View>
+            ) : (
+              <View style={[styles.addonCheckbox, { width: sheetCheckboxSize, height: sheetCheckboxSize }, isAdded && styles.addonCheckboxSelected]}>
+                {isAdded && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+              </View>
+            )}
+
+            {isRecommended && (
+              <View
                 style={[
-                  styles.addonCatChipText,
-                  isInterior ? styles.addonCatChipTextInterior : styles.addonCatChipTextExterior,
+                  styles.addonCatChip,
+                  { backgroundColor: '#EF4444', borderColor: '#EF4444', flexDirection: 'row', alignItems: 'center', gap: 3 },
                 ]}
               >
-                {isInterior ? 'INTERIOR' : 'EXTERIOR'}
-              </Text>
-            </View>
-          </View>
+                <Ionicons name="star" size={10} color="#FFFFFF" />
+                <Text style={[styles.addonCatChipText, { color: '#FFFFFF' }]}>RECOMMENDED</Text>
+              </View>
+            )}
 
-          <View style={[styles.addonPriceTag, isAdded && styles.addonPriceTagSelected]}>
-            <Text style={[styles.addonPriceTagText, isAdded && { color: RED_BAY_COLORS.primary }]}>
-              +${itemPrice.toFixed(2)}
-            </Text>
-            {isDealer && (
-              <Text style={styles.dealerDiscountTag}>-25%</Text>
+            {isOptional && (
+              <View
+                style={[
+                  styles.addonCatChip,
+                  { backgroundColor: '#FEF3C7', borderColor: '#FDE68A', flexDirection: 'row', alignItems: 'center', gap: 3 },
+                ]}
+              >
+                <Ionicons name="options" size={10} color="#D97706" />
+                <Text style={[styles.addonCatChipText, { color: '#B45309' }]}>OPTIONAL</Text>
+              </View>
+            )}
+
+            {isAlreadyIncluded && (
+              <View
+                style={[
+                  styles.addonCatChip,
+                  { backgroundColor: '#D1FAE5', borderColor: '#34D399' },
+                ]}
+              >
+                <Text style={[styles.addonCatChipText, { color: '#047857' }]}>ALREADY INCLUDED</Text>
+              </View>
+            )}
+
+            {!(isRecommended && originalCategory === 'RECOMMENDED') &&
+              !(isOptional && originalCategory === 'OPTIONAL') && (
+              <View
+                style={[
+                  styles.addonCatChip,
+                  { backgroundColor: meta.chipBg, borderColor: meta.chipBorder },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.addonCatChipText,
+                    { color: meta.color },
+                  ]}
+                >
+                  {originalCategory}
+                </Text>
+              </View>
             )}
           </View>
+
+          {isAlreadyIncluded ? (
+            <View
+              style={[
+                styles.addonPriceTag,
+                { backgroundColor: '#D1FAE5', borderColor: '#6EE7B7' },
+              ]}
+            >
+              <Text style={[styles.addonPriceTagText, { color: '#047857', fontSize: sheetPriceSize - 2 }]}>INCLUDED</Text>
+            </View>
+          ) : (
+            <View style={[styles.addonPriceTag, isAdded && styles.addonPriceTagSelected]}>
+              <Text style={[styles.addonPriceTagText, { fontSize: sheetPriceSize }, isAdded && { color: RED_BAY_COLORS.primary }]}>
+                +${itemPrice.toFixed(2)}
+              </Text>
+              {isDealer && (
+                <Text style={styles.dealerDiscountTag}>-25%</Text>
+              )}
+            </View>
+          )}
         </View>
 
         {/* Body: Icon + Title + Description */}
@@ -717,22 +1057,39 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
           <View
             style={[
               styles.addonIconBox,
-              isInterior ? styles.addonIconBoxInterior : styles.addonIconBoxExterior,
+              {
+                width: sheetIconBoxSize,
+                height: sheetIconBoxSize,
+                borderRadius: Math.round(sheetIconBoxSize * 0.25),
+                backgroundColor: isAlreadyIncluded ? '#D1FAE5' : meta.iconBoxBg,
+              },
               isAdded && styles.addonIconBoxSelected,
             ]}
           >
             <Ionicons
               name={addon.icon as any}
-              size={20}
-              color={isAdded ? RED_BAY_COLORS.primary : (isInterior ? '#7C3AED' : '#2563EB')}
+              size={Math.round(sheetIconBoxSize * 0.5)}
+              color={isAlreadyIncluded ? '#059669' : isAdded ? RED_BAY_COLORS.primary : meta.color}
             />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.addonName, isAdded && styles.addonNameSelected]} numberOfLines={2}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              style={[
+                styles.addonName,
+                { fontSize: sheetTitleSize },
+                isAdded && styles.addonNameSelected,
+                isAlreadyIncluded && { color: '#065F46' },
+              ]}
+              numberOfLines={2}
+            >
               {addon.name}
             </Text>
-            <Text style={styles.addonDesc} numberOfLines={2}>
-              {addon.description}
+            <Text style={[styles.addonDesc, { fontSize: sheetDescSize }]} numberOfLines={2}>
+              {isAlreadyIncluded
+                ? addon.description
+                  ? `Included in package • ${addon.description}`
+                  : 'Already included in your selected package at no extra charge.'
+                : addon.description}
             </Text>
           </View>
         </View>
@@ -783,28 +1140,42 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
         <View style={styles.titleUnderlineAccent} />
       </View>
 
-      {/* ===== À LA CARTE POPUP MODAL ===== */}
+      {/* ===== À LA CARTE FULL-WIDTH BOTTOM SHEET MODAL ===== */}
       <Modal
-        visible={showALaCarteModal}
-        animationType="fade"
+        visible={modalMounted}
+        animationType="none"
         transparent
+        statusBarTranslucent
         onRequestClose={handleALaCarteClose}
       >
         <View style={styles.aLaCarteOverlay}>
-          <View style={[
-            styles.aLaCarteModalContainer,
-            {
-              maxHeight: isTallKiosk
-                ? Math.min(screenHeight * 0.88, 1250)
-                : Math.min(screenHeight * 0.88, 840),
-              maxWidth: isTallKiosk ? 980 : 860,
-              width: isTallKiosk ? '92%' : '96%',
-            },
-          ]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.aLaCarteBackdrop,
+              { opacity: backdropFadeAnim },
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.aLaCarteModalContainer,
+              {
+                maxHeight: sheetMaxHeight,
+                transform: [
+                  {
+                    translateY: sheetSlideAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [sheetMaxHeight, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             {/* Modal Header */}
-            <View style={styles.aLaCarteModalHeader}>
+            <View style={[styles.aLaCarteModalHeader, { paddingHorizontal: modalHorizontalPad }]}>
               <View style={styles.aLaCarteBadgeIcon}>
-                <Ionicons name="sparkles" size={18} color="#D97706" />
+                <Ionicons name="sparkles" size={18} color="#EF4444" />
               </View>
               <View style={styles.aLaCarteHeaderTextCol}>
                 <Text style={styles.aLaCarteModalTitle} numberOfLines={1}>
@@ -821,14 +1192,17 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                 onPress={handleALaCarteClose}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Ionicons name="close" size={20} color="#64748B" />
+                <Ionicons name="close" size={20} color="#475569" />
               </TouchableOpacity>
             </View>
 
             {/* Addon Cards Scrollable Area */}
             <ScrollView
               style={styles.aLaCarteScrollBody}
-              contentContainerStyle={styles.aLaCarteScrollContent}
+              contentContainerStyle={[
+                styles.aLaCarteScrollContent,
+                { paddingHorizontal: modalHorizontalPad, paddingTop: 14, paddingBottom: 18 },
+              ]}
               showsVerticalScrollIndicator={false}
             >
               {aLaCarteAvailableAddons.length === 0 ? (
@@ -841,108 +1215,152 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                 </View>
               ) : (
                 <>
-                  {/* ================= 1. INTERIOR SERVICES (SHOWN FIRST) ================= */}
-                  {(activeAddonTab === 'ALL' || activeAddonTab === 'INTERIOR') && interiorAddons.length > 0 && (
-                    <View style={styles.categorySectionWrapper}>
-                      <View style={styles.categorySectionHeader}>
-                        <View style={styles.categoryHeaderLeft}>
-                          <View style={[styles.categorySectionIconBadge, styles.categorySectionIconBadgeInterior]}>
-                            <Ionicons name="sparkles" size={16} color="#7C3AED" />
-                          </View>
-                          <View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                              <Text style={styles.categorySectionTitle}>Interior Services</Text>
-                              <View style={[styles.categoryCountBadge, styles.categoryCountBadgeInterior]}>
-                                <Text style={[styles.categoryCountBadgeText, { color: '#7C3AED' }]}>
-                                  {interiorAddons.length} options
+                  {modalAddonSections
+                    .filter((sec) => activeAddonTab === 'ALL' || activeAddonTab.toUpperCase() === sec.key.toUpperCase())
+                    .map((sec, idx) => {
+                      const items = sec.items;
+                      if (items.length === 0) return null;
+                      const meta = getAddonCategoryMeta(sec.key);
+                      const pendingCount = items.filter((a) => pendingAddonIds.includes(a.id)).length;
+                      const isRecSection = sec.key === 'RECOMMENDED';
+                      const isOptSection = sec.key === 'OPTIONAL';
+                      const isExtSection = sec.key === 'EXTERIOR';
+                      const isIntSection = sec.key === 'INTERIOR';
+                      const isIncSection = sec.key === 'ALREADY_INCLUDED';
+                      const bannerBg = isRecSection
+                        ? '#FFF1F2'
+                        : isOptSection
+                        ? '#FFFBEB'
+                        : isExtSection
+                        ? '#EFF6FF'
+                        : isIntSection
+                        ? '#F5F3FF'
+                        : isIncSection
+                        ? '#ECFDF5'
+                        : meta.badgeBg;
+                      const bannerBorder = isRecSection
+                        ? '#FECDD3'
+                        : isOptSection
+                        ? '#FDE68A'
+                        : isExtSection
+                        ? '#BFDBFE'
+                        : isIntSection
+                        ? '#DDD6FE'
+                        : isIncSection
+                        ? '#A7F3D0'
+                        : meta.badgeBorder;
+                      const iconBoxBg = isRecSection
+                        ? '#EF4444'
+                        : isOptSection
+                        ? '#F59E0B'
+                        : isExtSection
+                        ? '#2563EB'
+                        : isIntSection
+                        ? '#7C3AED'
+                        : isIncSection
+                        ? '#10B981'
+                        : meta.chipBg;
+                      const iconColor =
+                        isRecSection || isOptSection || isExtSection || isIntSection || isIncSection
+                          ? '#FFFFFF'
+                          : meta.color;
+
+                      return (
+                        <View key={sec.key} style={[styles.categorySectionWrapper, idx > 0 && { marginTop: 14 }]}>
+                          <View
+                            style={[
+                              styles.categorySectionHeader,
+                              {
+                                backgroundColor: bannerBg,
+                                borderColor: bannerBorder,
+                              },
+                            ]}
+                          >
+                            <View style={styles.categoryHeaderLeft}>
+                              <View
+                                style={[
+                                  styles.categorySectionIconBadge,
+                                  {
+                                    backgroundColor: iconBoxBg,
+                                    borderColor: isRecSection || isOptSection ? iconBoxBg : meta.chipBorder,
+                                  },
+                                ]}
+                              >
+                                <Ionicons name={meta.icon} size={16} color={iconColor} />
+                              </View>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                                  <Text style={styles.categorySectionTitle}>{meta.title}</Text>
+                                  <View
+                                    style={[
+                                      styles.categoryCountBadge,
+                                      {
+                                        backgroundColor: isRecSection
+                                          ? '#FFE4E6'
+                                          : isOptSection
+                                          ? '#FEF3C7'
+                                          : isExtSection
+                                          ? '#DBEAFE'
+                                          : isIntSection
+                                          ? '#EDE9FE'
+                                          : isIncSection
+                                          ? '#D1FAE5'
+                                          : meta.chipBg,
+                                        borderColor: bannerBorder,
+                                      },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.categoryCountBadgeText,
+                                        {
+                                          color: isRecSection
+                                            ? '#DC2626'
+                                            : isOptSection
+                                            ? '#B45309'
+                                            : isExtSection
+                                            ? '#1D4ED8'
+                                            : isIntSection
+                                            ? '#6D28D9'
+                                            : isIncSection
+                                            ? '#047857'
+                                            : meta.color,
+                                        },
+                                      ]}
+                                    >
+                                      {items.length} options
+                                    </Text>
+                                  </View>
+                                  {pendingCount > 0 && (
+                                    <View style={styles.categorySelectedPill}>
+                                      <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
+                                      <Text style={styles.categorySelectedPillText}>
+                                        {pendingCount} selected
+                                      </Text>
+                                    </View>
+                                  )}
+                                </View>
+                                <Text style={styles.categorySectionSubtitle} numberOfLines={1}>
+                                  {meta.subtitle}
                                 </Text>
                               </View>
-                              {pendingInteriorCount > 0 && (
-                                <View style={styles.categorySelectedPill}>
-                                  <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
-                                  <Text style={styles.categorySelectedPillText}>
-                                    {pendingInteriorCount} selected
-                                  </Text>
-                                </View>
-                              )}
                             </View>
-                            <Text style={styles.categorySectionSubtitle}>
-                              Deep cabin vacuuming, sanitization, leather conditioning & freshness
-                            </Text>
+                          </View>
+
+                          <View style={[styles.aLaCarteAddonsGrid, { gap: modalGridGap }]}>
+                            {items.map(renderAddonCard)}
                           </View>
                         </View>
-                      </View>
-
-                      <View style={styles.aLaCarteAddonsGrid}>
-                        {interiorAddons.map(renderAddonCard)}
-                      </View>
-                    </View>
-                  )}
-
-                  {activeAddonTab === 'INTERIOR' && interiorAddons.length === 0 && (
-                    <View style={styles.aLaCarteEmptyCategoryState}>
-                      <Ionicons name="checkmark-circle-outline" size={36} color="#10B981" />
-                      <Text style={styles.aLaCarteEmptyCategoryTitle}>All Interior Services Included</Text>
-                      <Text style={styles.aLaCarteEmptyCategorySub}>
-                        This package already includes all interior services.
-                      </Text>
-                    </View>
-                  )}
-
-                  {/* ================= 2. EXTERIOR SERVICES (SHOWN NEXT) ================= */}
-                  {(activeAddonTab === 'ALL' || activeAddonTab === 'EXTERIOR') && exteriorAddons.length > 0 && (
-                    <View style={[styles.categorySectionWrapper, { marginTop: activeAddonTab === 'ALL' ? 18 : 0 }]}>
-                      <View style={styles.categorySectionHeader}>
-                        <View style={styles.categoryHeaderLeft}>
-                          <View style={[styles.categorySectionIconBadge, styles.categorySectionIconBadgeExterior]}>
-                            <Ionicons name="car-sport" size={16} color="#2563EB" />
-                          </View>
-                          <View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                              <Text style={styles.categorySectionTitle}>Exterior Services</Text>
-                              <View style={[styles.categoryCountBadge, styles.categoryCountBadgeExterior]}>
-                                <Text style={[styles.categoryCountBadgeText, { color: '#2563EB' }]}>
-                                  {exteriorAddons.length} options
-                                </Text>
-                              </View>
-                              {pendingExteriorCount > 0 && (
-                                <View style={styles.categorySelectedPill}>
-                                  <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
-                                  <Text style={styles.categorySelectedPillText}>
-                                    {pendingExteriorCount} selected
-                                  </Text>
-                                </View>
-                              )}
-                            </View>
-                            <Text style={styles.categorySectionSubtitle}>
-                              Snow foam wash, wheel detailing, wax & paint protection
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-
-                      <View style={styles.aLaCarteAddonsGrid}>
-                        {exteriorAddons.map(renderAddonCard)}
-                      </View>
-                    </View>
-                  )}
-
-                  {activeAddonTab === 'EXTERIOR' && exteriorAddons.length === 0 && (
-                    <View style={styles.aLaCarteEmptyCategoryState}>
-                      <Ionicons name="checkmark-circle-outline" size={36} color="#10B981" />
-                      <Text style={styles.aLaCarteEmptyCategoryTitle}>All Exterior Services Included</Text>
-                      <Text style={styles.aLaCarteEmptyCategorySub}>
-                        This package already includes all exterior services.
-                      </Text>
-                    </View>
-                  )}
+                      );
+                    })}
                 </>
               )}
             </ScrollView>
 
-            {/* Modal Footer — responsive: 2-row on mobile/portrait, row on wide tablet/desktop */}
+            {/* Modal Footer — Single horizontal row on kiosk/tablet/desktop, stacked only on very narrow phones */}
             <View style={[
               styles.aLaCarteModalFooter,
+              { paddingHorizontal: modalHorizontalPad },
               !footerIsStacked && styles.aLaCarteModalFooterWide,
             ]}>
               {footerIsStacked ? (
@@ -959,11 +1377,11 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                             + Upgrades ({aLaCarteActiveAddons.length}):{' '}
                             <Text style={styles.footerUpgradesAmount}>+${aLaCarteAddonsTotal.toFixed(2)}</Text>
                           </Text>
-                          <Text style={styles.footerBreakdownSub}>
-                            {pendingInteriorCount > 0 ? `${pendingInteriorCount} Interior` : ''}
-                            {pendingInteriorCount > 0 && pendingExteriorCount > 0 ? ' • ' : ''}
-                            {pendingExteriorCount > 0 ? `${pendingExteriorCount} Exterior` : ''}
-                          </Text>
+                          {addonBreakdownText ? (
+                            <Text style={styles.footerBreakdownSub}>
+                              {addonBreakdownText}
+                            </Text>
+                          ) : null}
                         </View>
                       )}
                     </View>
@@ -986,33 +1404,27 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                 </>
               ) : (
                 <>
-                  {/* Wide layout: Left price breakdown, Right action buttons */}
-                  <View style={styles.aLaCartePriceCol}>
-                    <View style={styles.aLaCartePriceRow}>
-                      <Text style={styles.aLaCartePriceLabel}>Base Package:</Text>
-                      <Text style={styles.aLaCartePriceVal}>${aLaCarteBasePkgPrice.toFixed(2)}</Text>
-                    </View>
+                  {/* Single Horizontal Row: Left Base Package (+Upgrades), Center TOTAL, Right Action Buttons */}
+                  <View style={styles.aLaCarteFooterLeft}>
+                    <Text style={styles.aLaCartePriceLabel}>
+                      Base Package: <Text style={styles.aLaCartePriceVal}>${aLaCarteBasePkgPrice.toFixed(2)}</Text>
+                    </Text>
                     {aLaCarteAddonsTotal > 0 && (
-                      <View style={styles.aLaCartePriceRow}>
-                        <View>
-                          <Text style={styles.aLaCartePriceLabel}>
-                            Upgrades ({aLaCarteActiveAddons.length}):
-                          </Text>
-                          <Text style={styles.footerBreakdownSub}>
-                            {pendingInteriorCount > 0 ? `${pendingInteriorCount} Interior` : ''}
-                            {pendingInteriorCount > 0 && pendingExteriorCount > 0 ? ' • ' : ''}
-                            {pendingExteriorCount > 0 ? `${pendingExteriorCount} Exterior` : ''}
-                          </Text>
-                        </View>
+                      <Text style={[styles.aLaCartePriceLabel, { color: RED_BAY_COLORS.primary, marginTop: 2 }]}>
+                        + Upgrades ({aLaCarteActiveAddons.length}):{' '}
                         <Text style={[styles.aLaCartePriceVal, { color: RED_BAY_COLORS.primary }]}>
                           +${aLaCarteAddonsTotal.toFixed(2)}
                         </Text>
-                      </View>
+                        {addonBreakdownText ? `  (${addonBreakdownText})` : ''}
+                      </Text>
                     )}
-                    <View style={[styles.aLaCartePriceRow, styles.aLaCarteTotalRow]}>
-                      <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
-                      <Text style={styles.aLaCarteTotalVal}>${aLaCarteGrandTotal.toFixed(2)}</Text>
-                    </View>
+                  </View>
+
+                  <View style={styles.aLaCarteFooterDivider} />
+
+                  <View style={styles.aLaCarteFooterTotalGroup}>
+                    <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
+                    <Text style={styles.aLaCarteTotalVal}>${aLaCarteGrandTotal.toFixed(2)}</Text>
                   </View>
 
                   <View style={styles.aLaCarteFooterBtns}>
@@ -1027,7 +1439,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                 </>
               )}
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -1233,95 +1645,64 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                         )}
                       </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[
-                          styles.modalTabPill,
-                          activeAddonTab === 'INTERIOR' && styles.modalTabPillActive,
-                        ]}
-                        onPress={() => setActiveAddonTab('INTERIOR')}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons
-                          name="sparkles"
-                          size={14}
-                          color={activeAddonTab === 'INTERIOR' ? '#FFFFFF' : '#7C3AED'}
-                        />
-                        <Text
-                          style={[
-                            styles.modalTabPillText,
-                            activeAddonTab === 'INTERIOR' && styles.modalTabPillTextActive,
-                          ]}
-                        >
-                          Interior
-                        </Text>
-                        <View
-                          style={[
-                            styles.modalTabPillBadge,
-                            activeAddonTab === 'INTERIOR' && styles.modalTabPillBadgeActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.modalTabPillBadgeText,
-                              activeAddonTab === 'INTERIOR' && styles.modalTabPillBadgeTextActive,
-                            ]}
-                          >
-                            {interiorAddons.length}
-                          </Text>
-                        </View>
-                        {pendingInteriorCount > 0 && (
-                          <View style={styles.modalTabSelectionIndicator}>
-                            <Text style={styles.modalTabSelectionIndicatorText}>
-                              {pendingInteriorCount}
-                            </Text>
-                          </View>
-                        )}
-                      </TouchableOpacity>
+                      {/* Dynamic Category Tabs */}
+                      {availableCategories.map((cat) => {
+                        const items = aLaCarteAvailableAddons.filter(
+                          (a) => (a.category || '').toUpperCase() === cat.toUpperCase()
+                        );
+                        if (items.length === 0) return null;
+                        const meta = getAddonCategoryMeta(cat);
+                        const isSelected = activeAddonTab === cat;
+                        const pendingCount = items.filter((a) => pendingAddonIds.includes(a.id)).length;
 
-                      <TouchableOpacity
-                        style={[
-                          styles.modalTabPill,
-                          activeAddonTab === 'EXTERIOR' && styles.modalTabPillActive,
-                        ]}
-                        onPress={() => setActiveAddonTab('EXTERIOR')}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons
-                          name="car-sport"
-                          size={14}
-                          color={activeAddonTab === 'EXTERIOR' ? '#FFFFFF' : '#2563EB'}
-                        />
-                        <Text
-                          style={[
-                            styles.modalTabPillText,
-                            activeAddonTab === 'EXTERIOR' && styles.modalTabPillTextActive,
-                          ]}
-                        >
-                          Exterior
-                        </Text>
-                        <View
-                          style={[
-                            styles.modalTabPillBadge,
-                            activeAddonTab === 'EXTERIOR' && styles.modalTabPillBadgeActive,
-                          ]}
-                        >
-                          <Text
+                        return (
+                          <TouchableOpacity
+                            key={cat}
                             style={[
-                              styles.modalTabPillBadgeText,
-                              activeAddonTab === 'EXTERIOR' && styles.modalTabPillBadgeTextActive,
+                              styles.modalTabPill,
+                              isSelected && styles.modalTabPillActive,
                             ]}
+                            onPress={() => setActiveAddonTab(cat)}
+                            activeOpacity={0.8}
                           >
-                            {exteriorAddons.length}
-                          </Text>
-                        </View>
-                        {pendingExteriorCount > 0 && (
-                          <View style={styles.modalTabSelectionIndicator}>
-                            <Text style={styles.modalTabSelectionIndicatorText}>
-                              {pendingExteriorCount}
+                            <Ionicons
+                              name={meta.icon}
+                              size={14}
+                              color={isSelected ? '#FFFFFF' : meta.color}
+                            />
+                            <Text
+                              style={[
+                                styles.modalTabPillText,
+                                isSelected && styles.modalTabPillTextActive,
+                              ]}
+                            >
+                              {meta.title.replace(/\s*Services\s*/i, '').trim()}
                             </Text>
-                          </View>
-                        )}
-                      </TouchableOpacity>
+                            <View
+                              style={[
+                                styles.modalTabPillBadge,
+                                isSelected && styles.modalTabPillBadgeActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.modalTabPillBadgeText,
+                                  isSelected && styles.modalTabPillBadgeTextActive,
+                                ]}
+                              >
+                                {items.length}
+                              </Text>
+                            </View>
+                            {pendingCount > 0 && (
+                              <View style={styles.modalTabSelectionIndicator}>
+                                <Text style={styles.modalTabSelectionIndicatorText}>
+                                  {pendingCount}
+                                </Text>
+                              </View>
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
 
                     {pendingAddonIds.length > 0 && (
@@ -1347,81 +1728,61 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                     </View>
                   ) : (
                     <>
-                      {/* INTERIOR SERVICES */}
-                      {(activeAddonTab === 'ALL' || activeAddonTab === 'INTERIOR') && interiorAddons.length > 0 && (
-                        <View style={styles.categorySectionWrapper}>
-                          <View style={styles.categorySectionHeader}>
-                            <View style={styles.categoryHeaderLeft}>
-                              <View style={[styles.categorySectionIconBadge, styles.categorySectionIconBadgeInterior]}>
-                                <Ionicons name="sparkles" size={16} color="#7C3AED" />
-                              </View>
-                              <View>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                  <Text style={styles.categorySectionTitle}>Interior Services</Text>
-                                  <View style={[styles.categoryCountBadge, styles.categoryCountBadgeInterior]}>
-                                    <Text style={[styles.categoryCountBadgeText, { color: '#7C3AED' }]}>
-                                      {interiorAddons.length} options
-                                    </Text>
+                      {availableCategories
+                        .filter((cat) => activeAddonTab === 'ALL' || activeAddonTab.toUpperCase() === cat.toUpperCase())
+                        .map((cat, idx) => {
+                          const items = aLaCarteAvailableAddons.filter(
+                            (a) => (a.category || '').toUpperCase() === cat.toUpperCase()
+                          );
+                          if (items.length === 0) return null;
+                          const meta = getAddonCategoryMeta(cat);
+                          const pendingCount = items.filter((a) => pendingAddonIds.includes(a.id)).length;
+
+                          return (
+                            <View key={cat} style={[styles.categorySectionWrapper, idx > 0 && { marginTop: 18 }]}>
+                              <View style={styles.categorySectionHeader}>
+                                <View style={styles.categoryHeaderLeft}>
+                                  <View
+                                    style={[
+                                      styles.categorySectionIconBadge,
+                                      { backgroundColor: meta.chipBg, borderColor: meta.chipBorder },
+                                    ]}
+                                  >
+                                    <Ionicons name={meta.icon} size={16} color={meta.color} />
                                   </View>
-                                  {pendingInteriorCount > 0 && (
-                                    <View style={styles.categorySelectedPill}>
-                                      <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
-                                      <Text style={styles.categorySelectedPillText}>
-                                        {pendingInteriorCount} selected
-                                      </Text>
+                                  <View>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                      <Text style={styles.categorySectionTitle}>{meta.title}</Text>
+                                      <View
+                                        style={[
+                                          styles.categoryCountBadge,
+                                          { backgroundColor: meta.badgeBg, borderColor: meta.badgeBorder },
+                                        ]}
+                                      >
+                                        <Text style={[styles.categoryCountBadgeText, { color: meta.color }]}>
+                                          {items.length} options
+                                        </Text>
+                                      </View>
+                                      {pendingCount > 0 && (
+                                        <View style={styles.categorySelectedPill}>
+                                          <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
+                                          <Text style={styles.categorySelectedPillText}>
+                                            {pendingCount} selected
+                                          </Text>
+                                        </View>
+                                      )}
                                     </View>
-                                  )}
+                                    <Text style={styles.categorySectionSubtitle}>{meta.subtitle}</Text>
+                                  </View>
                                 </View>
-                                <Text style={styles.categorySectionSubtitle}>
-                                  Deep cabin vacuuming, sanitization, leather conditioning & freshness
-                                </Text>
+                              </View>
+
+                              <View style={styles.aLaCarteAddonsGrid}>
+                                {items.map(renderAddonCard)}
                               </View>
                             </View>
-                          </View>
-
-                          <View style={styles.aLaCarteAddonsGrid}>
-                            {interiorAddons.map(renderAddonCard)}
-                          </View>
-                        </View>
-                      )}
-
-                      {/* EXTERIOR SERVICES */}
-                      {(activeAddonTab === 'ALL' || activeAddonTab === 'EXTERIOR') && exteriorAddons.length > 0 && (
-                        <View style={[styles.categorySectionWrapper, { marginTop: activeAddonTab === 'ALL' ? 18 : 0 }]}>
-                          <View style={styles.categorySectionHeader}>
-                            <View style={styles.categoryHeaderLeft}>
-                              <View style={[styles.categorySectionIconBadge, styles.categorySectionIconBadgeExterior]}>
-                                <Ionicons name="car-sport" size={16} color="#2563EB" />
-                              </View>
-                              <View>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                  <Text style={styles.categorySectionTitle}>Exterior Services</Text>
-                                  <View style={[styles.categoryCountBadge, styles.categoryCountBadgeExterior]}>
-                                    <Text style={[styles.categoryCountBadgeText, { color: '#2563EB' }]}>
-                                      {exteriorAddons.length} options
-                                    </Text>
-                                  </View>
-                                  {pendingExteriorCount > 0 && (
-                                    <View style={styles.categorySelectedPill}>
-                                      <Ionicons name="checkmark-circle" size={12} color="#FFFFFF" />
-                                      <Text style={styles.categorySelectedPillText}>
-                                        {pendingExteriorCount} selected
-                                      </Text>
-                                    </View>
-                                  )}
-                                </View>
-                                <Text style={styles.categorySectionSubtitle}>
-                                  Snow foam wash, wheel detailing, wax & paint protection
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-
-                          <View style={styles.aLaCarteAddonsGrid}>
-                            {exteriorAddons.map(renderAddonCard)}
-                          </View>
-                        </View>
-                      )}
+                          );
+                        })}
                     </>
                   )}
 
@@ -1440,11 +1801,11 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                             </Text>
                             {aLaCarteAddonsTotal > 0 && (
                               <View style={{ marginTop: 2 }}>
-                                <Text style={styles.footerBreakdownSub}>
-                                  {pendingInteriorCount > 0 ? `${pendingInteriorCount} Interior` : ''}
-                                  {pendingInteriorCount > 0 && pendingExteriorCount > 0 ? ' • ' : ''}
-                                  {pendingExteriorCount > 0 ? `${pendingExteriorCount} Exterior` : ''}
-                                </Text>
+                                {addonBreakdownText ? (
+                                  <Text style={styles.footerBreakdownSub}>
+                                    {addonBreakdownText}
+                                  </Text>
+                                ) : null}
                               </View>
                             )}
                           </View>
@@ -1484,13 +1845,11 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                             </Text>
                             <Text style={styles.aLaCartePriceVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
                           </View>
-                          {pendingAddonIds.length > 0 && (
+                          {pendingAddonIds.length > 0 && addonBreakdownText ? (
                             <Text style={styles.footerBreakdownSub}>
-                              {pendingInteriorCount > 0 ? `${pendingInteriorCount} Interior` : ''}
-                              {pendingInteriorCount > 0 && pendingExteriorCount > 0 ? ' • ' : ''}
-                              {pendingExteriorCount > 0 ? `${pendingExteriorCount} Exterior` : ''}
+                              {addonBreakdownText}
                             </Text>
-                          )}
+                          ) : null}
                           <View style={[styles.aLaCartePriceRow, styles.aLaCarteTotalRow]}>
                             <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
                             <Text style={styles.aLaCarteTotalVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
@@ -1562,6 +1921,12 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                         const pkgDisplayPrice = getPkgDisplayPrice(pkg);
                         const hasDealerDiscount =
                           isDealer && pkg.dealerPrice != null && pkg.dealerPrice < pkg.price;
+                        const rawName = pkg.name || (pkg as any).packageName || '';
+                        const isPopular = Boolean(
+                          pkg.isPopular ||
+                          (rawName && /most popular/i.test(rawName))
+                        );
+                        const cleanPkgName = rawName.replace(/\s*\(Most Popular\)\s*/i, '').trim();
 
                         return (
                           <TouchableOpacity
@@ -1572,6 +1937,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                               use3ColPackages && styles.packageCard3Col,
                               isTallKiosk && styles.packageCardTall,
                               isLandscapeShort && styles.packageCardShort,
+                              isPopular && !isSelected && styles.packageCardPopular,
                               isSelected && styles.packageCardSelected,
                             ]}
                             onPress={() => handleSelectPackage(pkg)}
@@ -1581,13 +1947,16 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                           >
                             {isSelected && <View style={styles.pkgSelectedStrip} />}
 
+                            {/* 3D Corner Ribbon for Most Popular Package (matching exact reference design) */}
+                            {isPopular && <KioskPopularRibbon />}
+
                             {/* Package Name & Price */}
-                            <View style={styles.pkgHeaderBlock}>
+                            <View style={[styles.pkgHeaderBlock, isPopular && { paddingRight: 64 }]}>
                               <Text
                                 style={[styles.packageName, isSelected && styles.packageNameSelected]}
                                 numberOfLines={2}
                               >
-                                {pkg.name}
+                                {cleanPkgName}
                               </Text>
                               <View style={styles.priceRow}>
                                 <Text style={[styles.priceAmount, isSelected && styles.priceAmountSelected]}>
@@ -1979,6 +2348,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     gap: 6,
   },
+  packageCardPopular: {
+    borderColor: '#EF4444',
+    borderWidth: 2,
+    ...makeShadow('#DC2626', { width: 0, height: 6 }, 0.18, 14, 3),
+  },
   packageCardSelected: {
     borderColor: RED_BAY_COLORS.primary,
     backgroundColor: '#FFFDFD',
@@ -2123,6 +2497,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
   },
+  addonCatChipRecommended: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
   addonCatChipInterior: {
     backgroundColor: '#F5F3FF',
     borderColor: '#DDD6FE',
@@ -2135,6 +2513,9 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  addonCatChipTextRecommended: {
+    color: '#D97706',
   },
   addonCatChipTextInterior: {
     color: '#7C3AED',
@@ -2180,6 +2561,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 1,
   },
+  addonIconBoxRecommended: {
+    backgroundColor: '#FEF3C7',
+  },
   addonIconBoxInterior: {
     backgroundColor: '#F5F3FF',
   },
@@ -2206,42 +2590,48 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
 
-  /* ===== À LA CARTE MODAL STYLES ===== */
+  /* ===== À LA CARTE BOTTOM SHEET STYLES ===== */
   aLaCarteOverlay: {
     flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'stretch',
+    padding: 0,
+    margin: 0,
+  },
+  aLaCarteBackdrop: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(8, 8, 8, 0.72)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
   },
   aLaCarteModalContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     width: '100%',
-    maxWidth: 960,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
-    ...makeShadow('#000000', { width: 0, height: 12 }, 0.25, 28, 12),
+    ...makeShadow('#000000', { width: 0, height: -8 }, 0.25, 24, 16),
   },
   aLaCarteModalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#FDE68A',
-    backgroundColor: '#FFFBEB',
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
   aLaCarteBadgeIcon: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FEE2E2',
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -2380,11 +2770,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
-    paddingHorizontal: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     marginBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
   },
   categoryHeaderLeft: {
     flexDirection: 'row',
@@ -2399,6 +2791,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+  },
+  categorySectionIconBadgeRecommended: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
   },
   categorySectionIconBadgeInterior: {
     backgroundColor: '#F5F3FF',
@@ -2425,6 +2821,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
+  },
+  categoryCountBadgeRecommended: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
   },
   categoryCountBadgeInterior: {
     backgroundColor: '#FAF5FF',
@@ -2457,17 +2857,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'flex-start',
-    gap: 10,
+    gap: 12,
   },
   aLaCarteAddonCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    padding: 14,
+    padding: 12,
     justifyContent: 'space-between',
-    minHeight: 128,
-    marginBottom: 8,
+    minHeight: 100,
     ...makeShadow('#000000', { width: 0, height: 2 }, 0.04, 6, 1),
   },
   aLaCarteAddonCardSelected: {
@@ -2611,7 +3010,24 @@ const styles = StyleSheet.create({
     ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 4 }, 0.3, 8, 3),
   },
 
-  /* Wide (Tablet/Desktop) Footer */
+  /* Wide (Single Horizontal Row) Footer */
+  aLaCarteFooterLeft: {
+    flex: 1,
+    justifyContent: 'center',
+    minWidth: 0,
+  },
+  aLaCarteFooterDivider: {
+    width: 1,
+    height: 34,
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 8,
+  },
+  aLaCarteFooterTotalGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginRight: 8,
+  },
   aLaCartePriceCol: {
     gap: 3,
     flex: 1,

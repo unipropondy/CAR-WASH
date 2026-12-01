@@ -1,29 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  ScrollView, 
-  Image, 
-  Alert,
-  ActivityIndicator
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useKioskLanguageStore } from '../store/kioskLanguageStore';
 import { KIOSK_TRANSLATIONS } from '../data/kioskTranslations';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { makeShadow } from '../../../theme/shadows';
-import { sendKioskHelpRequest } from '../../../services/helpNotificationService';
 import { RedBayAlertModal } from '../../../components/common/RedBayAlertModal';
-import { ScreenNameBadge } from '../../../components/common/ScreenNameBadge';
 import { KioskBackground } from '../components/KioskBackground';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
-import { 
-  fetchAccountTypes, 
+import {
+  fetchAccountTypes,
   getCachedAccountTypes,
-  AccountTypeOption, 
-  FALLBACK_ACCOUNT_TYPES 
+  AccountTypeOption,
+  FALLBACK_ACCOUNT_TYPES,
 } from '../../../services/accountTypeApi';
 import { resolveApiUrl } from '../../../services/apiConfig';
 import {
@@ -31,8 +29,12 @@ import {
   getCachedCompanySettings,
   fetchCompanySettings,
   subscribeCompanySettings,
-  getCompanyBannerUrl,
 } from '../../../services/companySettingsApi';
+import { KioskTopHeader } from '../components/KioskTopHeader';
+
+// Fallback high-resolution local card images extracted from the exact kiosk reference UI
+const defaultCustomerImage = require('../../../../assets/images/kiosk_customer_card.png');
+const defaultDealerImage = require('../../../../assets/images/kiosk_dealer_card.png');
 
 interface Page1UserTypeScreenProps {
   onSelectCustomer: () => void;
@@ -40,40 +42,40 @@ interface Page1UserTypeScreenProps {
   onExitToPos?: () => void;
 }
 
+// Exact vibrant RedBay racing red matching reference design (#E90617)
+const RACING_RED = '#E90617';
+
 export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
   onSelectCustomer,
   onSelectDealer,
   onExitToPos,
 }) => {
-  const { 
-    height, 
+  const {
     width,
-    isCompact, 
-    isVeryNarrow, 
-    isTallKiosk, 
-    isLandscape,
-    isLandscapeShort, 
+    isCompact,
+    isVeryNarrow,
+    isTallKiosk,
+    isLandscapeShort,
     contentMaxWidth,
     horizontalPadding,
-    scale,
-    scaleFont,
-    scaleSize,
     clamp,
   } = useKioskResponsive();
 
   const { language } = useKioskLanguageStore();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
-  const [isHelpActive, setIsHelpActive] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(() => {
     return getCachedAccountTypes() || [];
   });
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(() => !getCachedAccountTypes());
-  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(() => getCachedCompanySettings());
+  const [, setCompanySettings] = useState<CompanySettings | null>(() => getCachedCompanySettings());
+
+  const [customerImgError, setCustomerImgError] = useState(false);
+  const [dealerImgError, setDealerImgError] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeCompanySettings((s) => { if (s) setCompanySettings(s); });
-    fetchCompanySettings().then(setCompanySettings).catch(() => {});
+    fetchCompanySettings().then(setCompanySettings).catch(() => { });
     return unsub;
   }, []);
 
@@ -102,64 +104,50 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
     };
   }, []);
 
-  const handleRequestHelp = async () => {
-    setIsHelpActive(true);
-    setShowHelpModal(true);
-    try {
-      await sendKioskHelpRequest('Welcome Screen (Account Selection)', 'Station #01');
-    } catch (err) {
-      console.warn('Help request error:', err);
-    }
+  // Separate Customer and Dealer options
+  const customerOption = accountTypes.find((a) => a.code === 'CUSTOMER') || FALLBACK_ACCOUNT_TYPES[0];
+  const dealerOption = accountTypes.find((a) => a.code === 'DEALER') || FALLBACK_ACCOUNT_TYPES[1];
+  const extraAccountTypes = accountTypes.filter((a) => a.code !== 'CUSTOMER' && a.code !== 'DEALER');
 
-    setTimeout(() => {
-      setIsHelpActive(false);
-    }, 20000);
-  };
+  const customerTitle = t.customerTitle || customerOption.name || 'CUSTOMER';
+  const customerDesc = (customerOption.description &&
+    customerOption.description !== 'Standard customer wash & detailing packages' &&
+    customerOption.description !== '-')
+    ? customerOption.description
+    : (t.customerDesc || 'Standard Walk In Wash Packages');
 
-  const cardMinHeight = isLandscapeShort
-    ? clamp(height * 0.46, 200, 300)
-    : isTallKiosk
-      ? clamp(height * 0.36, 360, 520)
-      : clamp(height * 0.38, 260, 460);
+  const dealerTitle = t.dealerTitle || dealerOption.name || 'DEALER';
+  const dealerDesc = (dealerOption.description &&
+    dealerOption.description !== 'Commercial corporate dealer account billing' &&
+    dealerOption.description !== '-')
+    ? dealerOption.description
+    : (t.dealerDesc || 'Commercial Dealer Packages');
 
-  const dynamicLogoWidth = scaleSize(240, 170, 340);
-  const dynamicLogoHeight = scaleSize(54, 38, 76);
+  // Customer Card image source
+  const customerImgSource = (customerOption.imageUrl && !customerImgError)
+    ? { uri: resolveApiUrl(customerOption.imageUrl) }
+    : defaultCustomerImage;
+
+  // Dealer Card image source
+  const dealerImgSource = (dealerOption.imageUrl && !dealerImgError)
+    ? { uri: resolveApiUrl(dealerOption.imageUrl) }
+    : defaultDealerImage;
+
+  // Responsive max width so it has generous equal spacing on left & right and never touches screen edges
+  const maxCardContainerWidth = clamp(contentMaxWidth, 360, isTallKiosk ? 720 : 640);
 
   return (
     <View style={styles.container}>
       {/* Background Canvas with Top Red Swoosh & Bottom Racing Waves */}
       <KioskBackground />
 
-      {/* Floating Top Utility Header */}
-      <View style={[styles.topBar, { maxWidth: contentMaxWidth }, isTallKiosk && styles.topBarTall]}>
-        <View style={styles.topBarLeft} />
+      {/* Top Header: Full-Width Kiosk Header Image + Separate Full-Width Red Bar */}
+      <KioskTopHeader
+        onExitToPos={onExitToPos}
+        showExitPos={Boolean(onExitToPos)}
+      />
 
-        <View style={styles.topBarRight}>
-          {onExitToPos && (
-            <TouchableOpacity
-              style={[styles.staffBtn, isTallKiosk && styles.staffBtnTall]}
-              onPress={onExitToPos}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.staffBtnText, isTallKiosk && styles.staffBtnTextTall]}>{t.staffPos || 'Staff POS'}</Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            style={[styles.helpBtn, isTallKiosk && styles.helpBtnTall, isHelpActive && styles.helpBtnActive]}
-            onPress={handleRequestHelp}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Help"
-          >
-            <Text style={[styles.helpBtnText, isTallKiosk && styles.helpBtnTextTall, isHelpActive && styles.helpBtnTextActive]}>
-              {isHelpActive ? '🚨 Help Sent' : '? Help'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Main Content Area: Proportional Balanced Alignment for Kiosk, Tablet & Mobile */}
+      {/* Main Content Area */}
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={[
@@ -172,169 +160,228 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
         keyboardShouldPersistTaps="handled"
       >
         <View style={[
-          styles.portraitContainer, 
-          { maxWidth: contentMaxWidth, width: '100%' }, 
-          isTallKiosk && styles.portraitContainerTall,
-          isLandscapeShort && styles.portraitContainerShort,
+          styles.contentWrapper,
+          { maxWidth: maxCardContainerWidth, width: '100%' },
+          isTallKiosk && styles.contentWrapperTall,
+          isLandscapeShort && styles.contentWrapperShort,
         ]}>
-          {/* Logo & Brand Tagline: Top-Centered */}
+          {/* Header Title Section */}
           <View style={[styles.heroSection, isTallKiosk && styles.heroSectionTall, isLandscapeShort && styles.heroSectionShort]}>
-            <View style={[
-              styles.logoBadgeContainer, 
-              isTallKiosk && styles.logoBadgeContainerTall,
-              isLandscapeShort && { paddingVertical: 4, paddingHorizontal: 14, marginBottom: 6 }
-            ]}>
-              <Image
-                source={{ uri: getCompanyBannerUrl(companySettings) }}
-                style={[
-                  styles.logoBanner, 
-                  { width: dynamicLogoWidth, height: dynamicLogoHeight },
-                  isTallKiosk && styles.logoBannerTall,
-                  isLandscapeShort && styles.logoBannerShort
-                ]}
-                resizeMode="contain"
-              />
-            </View>
-
             <View style={[styles.taglineBadge, isTallKiosk && styles.taglineBadgeTall]}>
-              <Text style={[styles.taglineText, isTallKiosk && styles.taglineTextTall]}>{t.driveInShineOut}</Text>
+              <Text style={[styles.taglineText, isTallKiosk && styles.taglineTextTall]}>
+                {t.driveInShineOut}
+              </Text>
             </View>
 
             <Text style={[
-              styles.heroTitle, 
+              styles.heroTitle,
               isTallKiosk && styles.heroTitleTall,
-              isCompact && styles.heroTitleCompact, 
-              isLandscapeShort && styles.heroTitleShort
+              isCompact && styles.heroTitleCompact,
+              isLandscapeShort && styles.heroTitleShort,
             ]}>
               {t.selectAccountPrompt}
             </Text>
           </View>
 
-          {/* AUTO-FIT CARDS ROW / COLUMN FOR KIOSK, TABLET & MOBILE */}
+          {/* Loading Indicator */}
           {accountTypes.length === 0 && isInitialLoading ? (
-            <View style={[styles.loadingContainer, cardMinHeight !== undefined && { minHeight: cardMinHeight }]}>
-              <ActivityIndicator size="large" color={RED_BAY_COLORS.primary} />
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={RACING_RED} />
             </View>
           ) : (
-            <View style={[
-              styles.cardsRow, 
-              isTallKiosk && styles.cardsRowTall,
-              isVeryNarrow && styles.cardsRowStacked
-            ]}>
-              {accountTypes.map((item) => {
-              const isDealer = item.code === 'DEALER';
-              const isCustomer = item.code === 'CUSTOMER';
-              const handlePress = isDealer ? onSelectDealer : onSelectCustomer;
-              const hasDescription = Boolean(
-                item.description && 
-                item.description.trim() !== '' && 
-                item.description.trim() !== '-'
-              );
+            <View style={styles.cardsStack}>
+              {/* 1. CUSTOMER CARD (Large Horizontal Rectangular Card) */}
+              <TouchableOpacity
+                style={[
+                  styles.customerCard,
+                  isTallKiosk && styles.customerCardTall,
+                  isLandscapeShort && styles.customerCardShort,
+                  isVeryNarrow && styles.customerCardVeryNarrow,
+                ]}
+                onPress={onSelectCustomer}
+                activeOpacity={0.92}
+                accessibilityRole="button"
+                accessibilityLabel="Select Customer Account"
+              >
+                {/* Decorative Bottom-Right Racing Wave Accent */}
+                <View style={styles.cornerAccent} pointerEvents="none">
+                  <Svg width={110} height={75} viewBox="0 0 110 75">
+                    <Defs>
+                      <LinearGradient id="customerCornerGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <Stop offset="0%" stopColor="#B30512" />
+                        <Stop offset="100%" stopColor={RACING_RED} />
+                      </LinearGradient>
+                    </Defs>
+                    {/* Red swoosh wave */}
+                    <Path
+                      d="M 15,75 Q 68,74 88,38 Q 98,16 110,0 L 110,75 Z"
+                      fill="url(#customerCornerGrad)"
+                    />
+                    {/* White racing accent curve */}
+                    <Path
+                      d="M 32,75 Q 74,72 91,42 Q 100,22 110,8"
+                      stroke="#FFFFFF"
+                      strokeWidth={3}
+                      fill="none"
+                    />
+                  </Svg>
+                </View>
 
-              // Display title: localized fallback if standard CUSTOMER/DEALER, or db name
-              const displayTitle = isCustomer 
-                ? (t.customerTitle || item.name) 
-                : (isDealer ? (t.dealerTitle || item.name) : item.name);
+                {/* Left: Customer Car Image */}
+                <View style={[
+                  styles.customerImageBox,
+                  isTallKiosk && styles.customerImageBoxTall,
+                  isLandscapeShort && styles.customerImageBoxShort,
+                  isVeryNarrow && styles.customerImageBoxVeryNarrow,
+                ]}>
+                  <Image
+                    source={customerImgSource}
+                    style={styles.fullImage}
+                    resizeMode="cover"
+                    onError={() => setCustomerImgError(true)}
+                  />
+                </View>
 
-              return (
-                <TouchableOpacity
-                  key={String(item.id || item.accountTypeId || item.code)}
-                  style={[
-                    styles.kioskCard,
-                    isDealer && styles.dealerCard,
-                    isTallKiosk && styles.kioskCardTall,
-                    isCompact && styles.kioskCardCompact,
-                    isLandscapeShort && styles.kioskCardShort,
-                    cardMinHeight !== undefined && { minHeight: cardMinHeight }
-                  ]}
-                  onPress={handlePress}
-                  activeOpacity={0.9}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Select ${displayTitle} Account`}
-                >
-                  <View style={[isDealer ? styles.cardTopStripDark : styles.cardTopStripRed, isTallKiosk && { height: 6 }]} />
-
-                  {/* Icon Emblem / Image */}
-                  {item.imageUrl ? (
-                    <View style={[
-                      styles.emblemImageBox,
-                      isDealer && styles.emblemImageBoxDark,
-                      isTallKiosk && styles.emblemImageBoxTall,
-                      isCompact && styles.emblemImageBoxCompact,
-                      isLandscapeShort && styles.emblemImageBoxShort
-                    ]}>
-                      <Image 
-                        source={{ uri: resolveApiUrl(item.imageUrl) }} 
-                        style={styles.emblemImageFull} 
-                        resizeMode="cover" 
-                      />
-                    </View>
-                  ) : (
-                    <View style={[
-                      isDealer ? styles.emblemWrapperDark : styles.emblemWrapperRed, 
-                      isTallKiosk && styles.emblemWrapperTall,
-                      isCompact && styles.emblemWrapperCompact,
-                      isLandscapeShort && styles.emblemWrapperShort
-                    ]}>
-                      <View style={[
-                        isDealer ? styles.emblemCoreDark : styles.emblemCoreRed, 
-                        isTallKiosk && styles.emblemCoreTall,
-                        isCompact && styles.emblemCoreCompact,
-                        isLandscapeShort && styles.emblemCoreShort
-                      ]}>
-                        <Ionicons 
-                          name={isDealer ? 'business' : (item.iconName as any || 'car-sport')} 
-                          size={isTallKiosk ? (isDealer ? 58 : 64) : (isLandscapeShort ? 28 : (isCompact ? 30 : 40))} 
-                          color="#FFFFFF" 
-                        />
-                      </View>
-                    </View>
-                  )}
-
-                  {/* Title & Optional Description */}
-                  <View style={styles.cardTitleBlock}>
-                    <Text style={[
-                      styles.cardTitle, 
-                      isTallKiosk && styles.cardTitleTall,
-                      isCompact && styles.cardTitleCompact,
-                      isLandscapeShort && styles.cardTitleShort
-                    ]}>
-                      {displayTitle}
-                    </Text>
-
-                    {hasDescription && (
-                      <Text style={[
-                        styles.cardDescription,
-                        isTallKiosk && styles.cardDescriptionTall,
-                        isCompact && styles.cardDescriptionCompact,
-                        isLandscapeShort && styles.cardDescriptionShort
-                      ]}>
-                        {item.description}
-                      </Text>
-                    )}
-                  </View>
-
-                  {/* Action Button */}
-                  <View style={[
-                    isDealer ? styles.actionBtnDark : styles.actionBtnRed, 
-                    isTallKiosk && styles.actionBtnTall,
-                    isCompact && styles.actionBtnCompact,
-                    isLandscapeShort && styles.actionBtnShort
+                {/* Right: Customer Title, Description and START button */}
+                <View style={[
+                  styles.customerInfoBlock,
+                  isTallKiosk && styles.customerInfoBlockTall,
+                  isLandscapeShort && styles.customerInfoBlockShort,
+                ]}>
+                  <Text style={[
+                    styles.customerTitleText,
+                    isTallKiosk && styles.customerTitleTextTall,
+                    isLandscapeShort && styles.customerTitleTextShort,
                   ]}>
+                    {customerTitle}
+                  </Text>
+
+                  <Text style={[
+                    styles.customerDescText,
+                    isTallKiosk && styles.customerDescTextTall,
+                    isLandscapeShort && styles.customerDescTextShort,
+                  ]}>
+                    {customerDesc}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.customerStartBtn,
+                      isTallKiosk && styles.customerStartBtnTall,
+                      isLandscapeShort && styles.customerStartBtnShort,
+                    ]}
+                    onPress={onSelectCustomer}
+                    activeOpacity={0.88}
+                  >
                     <Text style={[
-                      styles.actionBtnText, 
-                      isTallKiosk && styles.actionBtnTextTall,
-                      isCompact && styles.actionBtnTextCompact,
-                      isLandscapeShort && styles.actionBtnTextShort
+                      styles.startBtnText,
+                      isTallKiosk && styles.startBtnTextTall,
+                      isLandscapeShort && styles.startBtnTextShort,
                     ]}>
                       START
                     </Text>
-                  </View>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={isTallKiosk ? 22 : (isLandscapeShort ? 15 : 18)}
+                      color="#FFFFFF"
+                      style={styles.btnArrow}
+                    />
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+
+              {/* 2. DEALER CARD (Smaller Square-Style Card, Centered Horizontally Below) */}
+              <TouchableOpacity
+                style={[
+                  styles.dealerCard,
+                  isTallKiosk && styles.dealerCardTall,
+                  isLandscapeShort && styles.dealerCardShort,
+                ]}
+                onPress={onSelectDealer}
+                activeOpacity={0.92}
+                accessibilityRole="button"
+                accessibilityLabel="Select Dealer Account"
+              >
+                {/* Top: Dealer Image */}
+                <View style={[
+                  styles.dealerImageBox,
+                  isTallKiosk && styles.dealerImageBoxTall,
+                  isLandscapeShort && styles.dealerImageBoxShort,
+                ]}>
+                  <Image
+                    source={dealerImgSource}
+                    style={styles.fullImage}
+                    resizeMode="cover"
+                    onError={() => setDealerImgError(true)}
+                  />
+                </View>
+
+                {/* Below Image: Title and Description */}
+                <Text style={[
+                  styles.dealerTitleText,
+                  isTallKiosk && styles.dealerTitleTextTall,
+                  isLandscapeShort && styles.dealerTitleTextShort,
+                ]}>
+                  {dealerTitle}
+                </Text>
+
+                <Text style={[
+                  styles.dealerDescText,
+                  isTallKiosk && styles.dealerDescTextTall,
+                  isLandscapeShort && styles.dealerDescTextShort,
+                ]}>
+                  {dealerDesc}
+                </Text>
+
+                {/* Bottom: Dark Navy START Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.dealerStartBtn,
+                    isTallKiosk && styles.dealerStartBtnTall,
+                    isLandscapeShort && styles.dealerStartBtnShort,
+                  ]}
+                  onPress={onSelectDealer}
+                  activeOpacity={0.88}
+                >
+                  <Text style={[
+                    styles.startBtnText,
+                    isTallKiosk && styles.startBtnTextTall,
+                    isLandscapeShort && styles.startBtnTextShort,
+                  ]}>
+                    START
+                  </Text>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={isTallKiosk ? 20 : (isLandscapeShort ? 14 : 17)}
+                    color="#FFFFFF"
+                    style={styles.btnArrow}
+                  />
                 </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+              </TouchableOpacity>
+
+              {/* Any additional account types if configured in database */}
+              {extraAccountTypes.map((item) => (
+                <TouchableOpacity
+                  key={String(item.id || item.accountTypeId || item.code)}
+                  style={[styles.dealerCard, { marginTop: 16 }]}
+                  onPress={() => onSelectCustomer()}
+                  activeOpacity={0.92}
+                >
+                  <Text style={styles.dealerTitleText}>{item.name}</Text>
+                  {item.description ? (
+                    <Text style={styles.dealerDescText}>{item.description}</Text>
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.customerStartBtn}
+                    onPress={() => onSelectCustomer()}
+                  >
+                    <Text style={styles.startBtnText}>START</Text>
+                    <Ionicons name="arrow-forward" size={17} color="#FFFFFF" style={styles.btnArrow} />
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -358,138 +405,39 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  topAccentBar: {
-    height: 4,
-    backgroundColor: RED_BAY_COLORS.primary,
-    width: '100%',
-  },
-  topBar: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    backgroundColor: 'transparent',
-    width: '100%',
-    alignSelf: 'center',
-    zIndex: 10,
-  },
-  topBarTall: {
-    height: 68,
-    paddingHorizontal: 28,
-  },
-  topBarLeft: {
-    flex: 1,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  topBarRight: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  helpBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#FCA5A5',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 18,
-    ...makeShadow('#E11D48', { width: 0, height: 2 }, 0.12, 6, 2),
-  },
-  helpBtnTall: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 20,
-    gap: 7,
-  },
-  helpBtnActive: {
-    backgroundColor: '#FEF2F2',
-    borderColor: RED_BAY_COLORS.primary,
-  },
-  helpBtnIcon: {
-    fontSize: 12,
-  },
-  helpBtnText: {
-    color: '#E11D48',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-  },
-  helpBtnTextTall: {
-    fontSize: 15,
-  },
-  helpBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  staffBtn: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 9,
-  },
-  staffBtnTall: {
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-    borderRadius: 12,
-  },
-  staffBtnText: {
-    color: '#64748B',
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  staffBtnTextTall: {
-    fontSize: 13.5,
-  },
   scrollView: {
     flex: 1,
     width: '100%',
   },
   scrollContent: {
-    paddingTop: 16,
-    paddingBottom: 28,
-    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 36,
     alignItems: 'center',
     justifyContent: 'flex-start',
     flexGrow: 1,
   },
   scrollContentTall: {
-    paddingTop: 28,
-    paddingBottom: 40,
-    paddingHorizontal: 32,
-    justifyContent: 'flex-start',
+    paddingTop: 24,
+    paddingBottom: 50,
   },
   scrollContentShort: {
     paddingTop: 8,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
-    justifyContent: 'flex-start',
+    paddingBottom: 20,
   },
-  portraitContainer: {
+  contentWrapper: {
     width: '100%',
     alignItems: 'center',
     alignSelf: 'center',
-    justifyContent: 'flex-start',
-    flex: 1,
   },
-  portraitContainerTall: {
-    justifyContent: 'flex-start',
-    paddingTop: 18,
+  contentWrapperTall: {
+    paddingTop: 10,
   },
-  portraitContainerShort: {
-    justifyContent: 'flex-start',
-  },
+  contentWrapperShort: {},
+
+  /* HERO HEADER SECTION */
   heroSection: {
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 4,
     marginBottom: 20,
     width: '100%',
   },
@@ -498,62 +446,33 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   heroSectionShort: {
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: 10,
-  },
-  logoBadgeContainer: {
-    backgroundColor: '#070A12',
-    paddingHorizontal: 22,
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#1E293B',
-    ...makeShadow('#000000', { width: 0, height: 6 }, 0.25, 12, 4),
-    marginBottom: 14,
-    alignSelf: 'center',
-  },
-  logoBadgeContainerTall: {
-    paddingHorizontal: 30,
-    paddingVertical: 12,
-    borderRadius: 20,
-    marginBottom: 18,
-  },
-  logoBanner: {
-    width: 240,
-    height: 54,
-  },
-  logoBannerTall: {
-    width: 330,
-    height: 74,
-  },
-  logoBannerShort: {
-    width: 170,
-    height: 38,
   },
   taglineBadge: {
     backgroundColor: '#FEF2F2',
     paddingHorizontal: 16,
-    paddingVertical: 4,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    marginBottom: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#FFCDD2',
+    marginBottom: 10,
     alignSelf: 'center',
   },
   taglineBadgeTall: {
     paddingHorizontal: 22,
-    paddingVertical: 6,
-    borderRadius: 22,
-    marginBottom: 16,
+    paddingVertical: 7,
+    borderRadius: 24,
+    marginBottom: 14,
   },
   taglineText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
-    color: RED_BAY_COLORS.primary,
-    letterSpacing: 2,
+    color: RACING_RED,
+    letterSpacing: 2.2,
   },
   taglineTextTall: {
-    fontSize: 14,
+    fontSize: 14.5,
     letterSpacing: 2.5,
   },
   heroTitle: {
@@ -561,361 +480,302 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#0F172A',
     textAlign: 'center',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
+    lineHeight: 32,
+    maxWidth: 520,
   },
   heroTitleTall: {
     fontSize: 32,
-    letterSpacing: 0.5,
+    lineHeight: 42,
+    maxWidth: 640,
+    letterSpacing: 0.3,
   },
   heroTitleCompact: {
     fontSize: 20,
+    lineHeight: 28,
   },
   heroTitleShort: {
     fontSize: 18,
-    marginTop: 4,
+    lineHeight: 24,
   },
 
-  /* SIDE-BY-SIDE EQUAL ROW / AUTO-FIT */
   loadingContainer: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
-    minHeight: 280,
+    paddingVertical: 60,
   },
-  cardsRow: {
-    flexDirection: 'row',
+
+  /* CARDS VERTICAL STACK */
+  cardsStack: {
     width: '100%',
-    gap: 18,
-    alignItems: 'stretch',
-    justifyContent: 'center',
-  },
-  cardsRowTall: {
-    gap: 28,
-  },
-  cardsRowStacked: {
-    flexDirection: 'column',
     alignItems: 'center',
-    gap: 16,
   },
-  kioskCard: {
-    flex: 1,
+
+  /* 1. CUSTOMER CARD: LARGE HORIZONTAL RECTANGULAR CARD */
+  customerCard: {
+    width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#E2E8F0',
-    paddingVertical: 32,
-    paddingHorizontal: 20,
+    borderWidth: 2.5,
+    borderColor: RACING_RED,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 20,
     position: 'relative',
     overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 280,
-    gap: 20,
-    ...makeShadow('#000000', { width: 0, height: 8 }, 0.08, 16, 4),
+    ...makeShadow('#000000', { width: 0, height: 6 }, 0.08, 16, 4),
   },
-  kioskCardTall: {
+  customerCardTall: {
     borderRadius: 28,
-    paddingVertical: 34,
-    paddingHorizontal: 26,
-    gap: 20,
-    ...makeShadow('#000000', { width: 0, height: 12 }, 0.10, 22, 6),
+    borderWidth: 3,
+    padding: 26,
+    ...makeShadow('#000000', { width: 0, height: 8 }, 0.10, 20, 5),
   },
-  kioskCardCompact: {
-    paddingVertical: 20,
-    paddingHorizontal: 14,
-    minHeight: 240,
-    gap: 14,
+  customerCardShort: {
     borderRadius: 18,
-  },
-  kioskCardShort: {
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    gap: 10,
-    borderRadius: 16,
-  },
-  dealerCard: {
-    borderColor: '#CBD5E1',
-  },
-  cardTopStripRed: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 4,
-    backgroundColor: RED_BAY_COLORS.primary,
-  },
-  cardTopStripDark: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 4,
-    backgroundColor: '#0F172A',
-  },
-  emblemWrapperRed: {
-    width: 96,
-    height: 96,
-    borderRadius: 28,
-    backgroundColor: '#FFF1F2',
     borderWidth: 2,
-    borderColor: '#FFE4E6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 6,
-    marginVertical: 4,
+    padding: 12,
   },
-  emblemWrapperDark: {
-    width: 96,
-    height: 96,
-    borderRadius: 28,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 2,
-    borderColor: '#E2E8F0',
+  customerCardVeryNarrow: {
+    flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 6,
-    marginVertical: 4,
+    textAlign: 'center',
+    padding: 16,
   },
-  emblemWrapperTall: {
+
+  /* Decorative Bottom-Right Wave */
+  cornerAccent: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    zIndex: 1,
+  },
+
+  customerImageBox: {
     width: 140,
     height: 140,
-    borderRadius: 38,
-    padding: 10,
-    marginVertical: 8,
-  },
-  emblemWrapperCompact: {
-    width: 76,
-    height: 76,
     borderRadius: 22,
-    padding: 4,
-    marginVertical: 0,
+    overflow: 'hidden',
+    backgroundColor: '#FEF2F2',
+    ...makeShadow('#000000', { width: 0, height: 3 }, 0.12, 6, 2),
   },
-  emblemWrapperShort: {
-    width: 68,
-    height: 68,
-    borderRadius: 18,
-    padding: 4,
-    marginVertical: 0,
+  customerImageBoxTall: {
+    width: 165,
+    height: 165,
+    borderRadius: 26,
   },
-  emblemCoreRed: {
+  customerImageBoxShort: {
+    width: 100,
+    height: 100,
+    borderRadius: 16,
+  },
+  customerImageBoxVeryNarrow: {
+    width: 130,
+    height: 130,
+    marginBottom: 14,
+  },
+  fullImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 22,
-    backgroundColor: RED_BAY_COLORS.primary,
-    alignItems: 'center',
+  },
+
+  customerInfoBlock: {
+    flex: 1,
+    marginLeft: 22,
     justifyContent: 'center',
-    position: 'relative',
-    borderTopWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.45)',
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 6 }, 0.38, 12, 3),
+    zIndex: 2,
   },
-  emblemCoreDark: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 22,
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    borderTopWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.25)',
-    ...makeShadow('#000000', { width: 0, height: 6 }, 0.28, 12, 3),
+  customerInfoBlockTall: {
+    marginLeft: 28,
   },
-  emblemCoreTall: {
-    borderRadius: 30,
+  customerInfoBlockShort: {
+    marginLeft: 14,
   },
-  emblemCoreCompact: {
-    borderRadius: 18,
-  },
-  emblemCoreShort: {
-    borderRadius: 14,
-  },
-  sparkleBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FDE68A',
-    ...makeShadow('#000000', { width: 0, height: 2 }, 0.15, 4, 1),
-  },
-  sparkleBadgeTall: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    top: -8,
-    right: -8,
-    borderWidth: 2,
-  },
-  verifiedBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#BAE6FD',
-    ...makeShadow('#000000', { width: 0, height: 2 }, 0.15, 4, 1),
-  },
-  verifiedBadgeTall: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    top: -8,
-    right: -8,
-    borderWidth: 2,
-  },
-  cardTitleBlock: {
-    alignItems: 'center',
-    width: '100%',
-    paddingVertical: 4,
-  },
-  cardTitle: {
-    fontSize: 22,
+  customerTitleText: {
+    fontSize: 27,
     fontWeight: '900',
     color: '#0F172A',
     letterSpacing: 0.6,
-    textAlign: 'center',
   },
-  cardTitleTall: {
-    fontSize: 32,
+  customerTitleTextTall: {
+    fontSize: 34,
     letterSpacing: 0.8,
   },
-  cardTitleCompact: {
-    fontSize: 18,
-    letterSpacing: 0.3,
+  customerTitleTextShort: {
+    fontSize: 20,
   },
-  cardTitleShort: {
-    fontSize: 17,
-  },
-  cardDescription: {
-    fontSize: 13,
+  customerDescText: {
+    fontSize: 15,
     color: '#64748B',
-    textAlign: 'center',
+    fontWeight: '600',
     marginTop: 6,
-    paddingHorizontal: 8,
-    lineHeight: 18,
-    fontWeight: '500',
+    marginBottom: 16,
+    lineHeight: 20,
+    maxWidth: 320,
   },
-  cardDescriptionTall: {
-    fontSize: 16,
-    lineHeight: 22,
-    marginTop: 10,
+  customerDescTextTall: {
+    fontSize: 17,
+    lineHeight: 24,
+    marginTop: 8,
+    marginBottom: 20,
+    maxWidth: 380,
   },
-  cardDescriptionCompact: {
-    fontSize: 11.5,
-    lineHeight: 15,
-    marginTop: 4,
+  customerDescTextShort: {
+    fontSize: 12.5,
+    lineHeight: 16,
+    marginTop: 3,
+    marginBottom: 10,
   },
-  cardDescriptionShort: {
-    fontSize: 11,
-    lineHeight: 14,
-    marginTop: 2,
-  },
-  emblemImage: {
-    width: '100%',
-    height: '100%',
-  },
-  emblemImageFull: {
-    width: '100%',
-    height: '100%',
-  },
-  emblemImageBox: {
-    width: 96,
-    height: 96,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#FECACA',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    marginVertical: 4,
-    ...makeShadow('#000000', { width: 0, height: 4 }, 0.08, 10, 2),
-  },
-  emblemImageBoxDark: {
-    borderColor: '#E2E8F0',
-  },
-  emblemImageBoxTall: {
-    width: 140,
-    height: 140,
-    borderRadius: 34,
-    marginVertical: 8,
-  },
-  emblemImageBoxCompact: {
-    width: 76,
-    height: 76,
-    borderRadius: 18,
-    marginVertical: 0,
-  },
-  emblemImageBoxShort: {
-    width: 68,
-    height: 68,
-    borderRadius: 16,
-    marginVertical: 0,
-  },
-  actionBtnRed: {
-    width: '100%',
+
+  customerStartBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: RED_BAY_COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: 14,
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 4 }, 0.35, 8, 3),
+    backgroundColor: RACING_RED,
+    paddingVertical: 12,
+    paddingHorizontal: 30,
+    borderRadius: 26,
+    alignSelf: 'flex-start',
+    ...makeShadow(RACING_RED, { width: 0, height: 4 }, 0.40, 10, 3),
   },
-  actionBtnDark: {
-    width: '100%',
+  customerStartBtnTall: {
+    paddingVertical: 14,
+    paddingHorizontal: 36,
+    borderRadius: 30,
+  },
+  customerStartBtnShort: {
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 20,
+  },
+
+  startBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  startBtnTextTall: {
+    fontSize: 20,
+    letterSpacing: 1,
+  },
+  startBtnTextShort: {
+    fontSize: 13,
+  },
+  btnArrow: {
+    marginLeft: 8,
+  },
+
+  /* 2. DEALER CARD: SMALLER SQUARE-STYLE CARD CENTERED BELOW */
+  dealerCard: {
+    marginTop: 24,
+    width: 295,
+    maxWidth: '82%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 2.5,
+    borderColor: '#0F172A',
+    alignItems: 'center',
+    paddingVertical: 22,
+    paddingHorizontal: 20,
+    alignSelf: 'center',
+    ...makeShadow('#000000', { width: 0, height: 6 }, 0.08, 16, 4),
+  },
+  dealerCardTall: {
+    marginTop: 32,
+    width: 350,
+    borderRadius: 28,
+    borderWidth: 3,
+    paddingVertical: 28,
+    paddingHorizontal: 26,
+    ...makeShadow('#000000', { width: 0, height: 8 }, 0.10, 20, 5),
+  },
+  dealerCardShort: {
+    marginTop: 14,
+    width: 240,
+    borderRadius: 18,
+    borderWidth: 2,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  dealerImageBox: {
+    width: 128,
+    height: 128,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#F1F5F9',
+    ...makeShadow('#000000', { width: 0, height: 3 }, 0.10, 6, 2),
+  },
+  dealerImageBoxTall: {
+    width: 152,
+    height: 152,
+    borderRadius: 22,
+  },
+  dealerImageBoxShort: {
+    width: 90,
+    height: 90,
+    borderRadius: 14,
+  },
+  dealerTitleText: {
+    fontSize: 23,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: 0.6,
+    marginTop: 14,
+    textAlign: 'center',
+  },
+  dealerTitleTextTall: {
+    fontSize: 28,
+    letterSpacing: 0.8,
+    marginTop: 18,
+  },
+  dealerTitleTextShort: {
+    fontSize: 17,
+    marginTop: 8,
+  },
+  dealerDescText: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: 5,
+    marginBottom: 16,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  dealerDescTextTall: {
+    fontSize: 15.5,
+    marginTop: 8,
+    marginBottom: 22,
+    lineHeight: 22,
+  },
+  dealerDescTextShort: {
+    fontSize: 11.5,
+    marginTop: 3,
+    marginBottom: 10,
+    lineHeight: 15,
+  },
+  dealerStartBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#0F172A',
-    paddingVertical: 14,
-    borderRadius: 14,
-    ...makeShadow('#000000', { width: 0, height: 4 }, 0.25, 8, 3),
-  },
-  actionBtnTall: {
-    height: 64,
-    borderRadius: 18,
-    paddingVertical: 0,
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 6 }, 0.4, 12, 4),
-  },
-  actionBtnCompact: {
     paddingVertical: 11,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    paddingHorizontal: 30,
+    borderRadius: 26,
+    minWidth: 150,
+    ...makeShadow('#000000', { width: 0, height: 4 }, 0.25, 8, 2),
   },
-  actionBtnShort: {
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    borderRadius: 10,
+  dealerStartBtnTall: {
+    paddingVertical: 13,
+    paddingHorizontal: 36,
+    borderRadius: 30,
+    minWidth: 180,
   },
-  actionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  actionBtnTextTall: {
-    fontSize: 22,
-    letterSpacing: 1.2,
-  },
-  actionBtnTextCompact: {
-    fontSize: 12,
-    letterSpacing: 0.2,
-  },
-  actionBtnTextShort: {
-    fontSize: 12,
-    letterSpacing: 0.2,
+  dealerStartBtnShort: {
+    paddingVertical: 7,
+    paddingHorizontal: 20,
+    borderRadius: 20,
+    minWidth: 120,
   },
 });

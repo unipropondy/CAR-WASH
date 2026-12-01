@@ -73,7 +73,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
 
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeField, setActiveField] = useState<'name' | 'mobile' | 'plate' | null>(null);
+  const [activeField, setActiveField] = useState<'name' | 'mobile' | 'plate' | null>(isDealer ? 'plate' : null);
 
   // Field validation
   const hasName = customerName.trim().length > 0;
@@ -88,6 +88,11 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
     if (hasAttemptedSubmit) setHasAttemptedSubmit(false);
   };
 
+  const handleVehiclePlateChange = (text: string) => {
+    setVehicleNumber(text.toUpperCase());
+    if (hasAttemptedSubmit) setHasAttemptedSubmit(false);
+  };
+
   const mobileError = !isDealer && hasAttemptedSubmit && !isMobileValid
     ? (cleanMobile.length === 0
         ? 'Mobile number is required'
@@ -96,12 +101,20 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           : 'Mobile number cannot exceed 10 digits')
     : null;
 
+  const plateError = hasAttemptedSubmit && !hasPlate
+    ? 'Vehicle registration number is required'
+    : null;
+
   const handleContinue = async () => {
     if (isSubmitting) return;
+    setHasAttemptedSubmit(true);
 
     if (!isDealer) {
-      setHasAttemptedSubmit(true);
-      if (!isMobileValid) {
+      if (!isMobileValid || !hasPlate) {
+        return;
+      }
+    } else {
+      if (!hasPlate) {
         return;
       }
     }
@@ -109,15 +122,9 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
     setIsSubmitting(true);
     try {
       if (isDealer) {
-        const finalPlate = vehicleNumber.trim()
-          ? vehicleNumber.trim().toUpperCase()
-          : (dealer ? `${dealer.code} FLEET` : 'DEALER FLEET');
-        const finalName = customerName.trim()
-          ? customerName.trim()
-          : (dealer ? `${dealer.name}` : 'Authorized Dealer Rep');
-        const finalMobile = cleanMobile.length > 0
-          ? cleanMobile
-          : (dealer?.phone ? dealer.phone.replace(/\D/g, '') : '-');
+        const finalPlate = vehicleNumber.trim().toUpperCase();
+        const finalName = dealer ? dealer.name : 'Authorized Dealer Rep';
+        const finalMobile = dealer?.phone ? dealer.phone : '-';
 
         await onContinue({
           vehicleNumber: finalPlate,
@@ -125,9 +132,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           mobileNumber: finalMobile,
         });
       } else {
-        const finalPlate = vehicleNumber.trim()
-          ? vehicleNumber.trim().toUpperCase()
-          : 'WALK-IN';
+        const finalPlate = vehicleNumber.trim().toUpperCase();
         const finalName = customerName.trim() || 'Walk-in';
         const finalMobile = cleanMobile;
 
@@ -139,30 +144,6 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
       }
     } catch (err: any) {
       console.warn('[Page4DetailsScreen] Continue action failed:', err?.message || err);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSkipForDealer = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    try {
-      if (onSkip) {
-        await onSkip();
-      } else {
-        const finalPlate = dealer ? `${dealer.code} FLEET` : 'DEALER FLEET';
-        const finalName = dealer ? `${dealer.name}` : 'Authorized Dealer Rep';
-        const finalMobile = dealer?.phone ? dealer.phone.replace(/\D/g, '') : '-';
-
-        await onContinue({
-          vehicleNumber: finalPlate,
-          customerName: finalName,
-          mobileNumber: finalMobile,
-        });
-      }
-    } catch (err: any) {
-      console.warn('[Page4DetailsScreen] Skip action failed:', err?.message || err);
     } finally {
       setIsSubmitting(false);
     }
@@ -181,7 +162,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
       <KioskBackground />
       {/* Top Center Logo & Header */}
       <KioskTopHeader
-        subtitle={isDealer ? "DEALER STEP 5: VEHICLE & CONTACT (OPTIONAL)" : "STEP 4 OF 5: CUSTOMER DETAILS"}
+        subtitle={isDealer ? "DEALER STEP 4 OF 5: VEHICLE REGISTRATION" : "STEP 4 OF 5: CUSTOMER DETAILS"}
         screenName="Page4DetailsScreen.tsx"
         onExitToPos={onExitToPos}
         onBack={onBack}
@@ -191,7 +172,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
       {/* Main Title & Prompt Header */}
       <View style={styles.promptHeader}>
         <Text style={styles.mainTitle}>
-          {isDealer ? "Vehicle & Driver Details (Optional)" : "Customer & Contact Details"}
+          {isDealer ? "Dealer Vehicle Registration" : "Customer & Contact Details"}
         </Text>
         <View style={styles.titleUnderlineAccent} />
       </View>
@@ -221,25 +202,41 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           ]}>
             <View style={styles.formAccentStrip} />
 
-            {/* Dealer Fast-Track Banner */}
+            {/* Dealer Verified Account Card (Automatic From Database) */}
             {isDealer && (
-              <View style={styles.dealerSkipBanner}>
-                <View style={styles.dealerSkipLeft}>
-                  <Text style={styles.dealerSkipIcon}>⚡</Text>
+              <View style={styles.dealerProfileCard}>
+                <View style={styles.dealerProfileTopRow}>
+                  <View style={styles.dealerAvatarCircle}>
+                    <Ionicons name="business" size={24} color={RED_BAY_COLORS.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.dealerSkipTitle}>Dealer Account Billing</Text>
-                    <Text style={styles.dealerSkipSubtitle}>
-                      {dealer ? `${dealer.name} account • ` : ''}All driver & contact fields are completely optional.
-                    </Text>
+                    <View style={styles.dealerBadgeRow}>
+                      <Text style={styles.dealerCodeTag}>{dealer?.code || 'DEALER'}</Text>
+                      <View style={styles.dealerVerifiedPill}>
+                        <Ionicons name="checkmark-circle" size={12} color="#16A34A" />
+                        <Text style={styles.dealerVerifiedText}>Dealer Master Record</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.dealerNameDisplay}>{dealer?.name || 'Authorized Dealer'}</Text>
+                    <View style={styles.dealerPhoneRow}>
+                      <Ionicons name="call-outline" size={13} color="#475569" />
+                      <Text style={styles.dealerPhoneDisplay}>
+                        {dealer?.phone && dealer.phone !== '-' ? dealer.phone : 'Contact on file'}
+                      </Text>
+                      {dealer?.contactPerson ? (
+                        <Text style={styles.dealerContactPersonDisplay}>
+                          • {dealer.contactPerson}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
-                <TouchableOpacity
-                  style={styles.skipBtn}
-                  onPress={handleSkipForDealer}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.skipBtnText}>SKIP STEP ⏭️</Text>
-                </TouchableOpacity>
+                <View style={styles.dealerInfoNoticeRow}>
+                  <Ionicons name="shield-checkmark" size={14} color="#059669" />
+                  <Text style={styles.dealerInfoNoticeText}>
+                    Dealer contact details populated automatically from database. Please enter the vehicle registration number below.
+                  </Text>
+                </View>
               </View>
             )}
 
@@ -247,190 +244,192 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
                 <View style={styles.sectionIconBadge}>
-                  <Ionicons name={isDealer ? "business-outline" : "id-card-outline"} size={20} color={RED_BAY_COLORS.primary} />
+                  <Ionicons name={isDealer ? "car-sport-outline" : "id-card-outline"} size={20} color={RED_BAY_COLORS.primary} />
                 </View>
                 <View>
                   <Text style={styles.cardSectionTitle}>
-                    {isDealer ? "Dealer Fleet & Driver Details" : "Customer & Contact Details"}
+                    {isDealer ? "Vehicle Registration Plate" : "Customer & Contact Details"}
                   </Text>
                   <Text style={styles.cardSectionSubtitle}>
-                    {isDealer ? "All details below are optional for commercial billing" : "Quick verification for wash queue"}
+                    {isDealer ? "Mandatory for fleet logging & wash queue" : "Required fields marked with (*)"}
                   </Text>
                 </View>
               </View>
               <View style={[styles.secureBadge, isDealer && { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
                 <Ionicons name="shield-checkmark" size={12} color={isDealer ? "#D97706" : "#16A34A"} />
                 <Text style={[styles.secureBadgeText, isDealer && { color: '#B45309' }]}>
-                  {isDealer ? "Account Credit" : "Fast Checkout"}
+                  {isDealer ? "Commercial Dealer" : "Fast Checkout"}
                 </Text>
               </View>
             </View>
 
-            {/* 1. Customer Name (OPTIONAL) */}
-            <View style={styles.fieldGroup}>
-              <View style={styles.labelRow}>
-                <View style={styles.labelWithIcon}>
-                  <Text style={styles.fieldLabel}>
-                    {isDealer ? "Driver / Contact Name" : "Customer Name"}
-                  </Text>
-                  <Text style={styles.fieldOptionalHint}>(Optional)</Text>
-                </View>
-                <View style={[styles.badgePill, hasName ? styles.badgePillSuccess : styles.badgePillOptional]}>
-                  <Ionicons 
-                    name={hasName ? "checkmark-circle" : "information-circle-outline"} 
-                    size={11} 
-                    color={hasName ? "#16A34A" : "#64748B"} 
-                  />
-                  <Text style={[styles.badgeText, hasName ? styles.badgeTextSuccess : styles.badgeTextOptional]}>
-                    {hasName ? 'Name Added' : 'Optional'}
-                  </Text>
-                </View>
-              </View>
+            {/* CUSTOMER ONLY: Customer Name (OPTIONAL) */}
+            {!isDealer && (
+              <>
+                <View style={styles.fieldGroup}>
+                  <View style={styles.labelRow}>
+                    <View style={styles.labelWithIcon}>
+                      <Text style={styles.fieldLabel}>Customer Name</Text>
+                      <Text style={styles.fieldOptionalHint}>(Optional)</Text>
+                    </View>
+                    <View style={[styles.badgePill, hasName ? styles.badgePillSuccess : styles.badgePillOptional]}>
+                      <Ionicons 
+                        name={hasName ? "checkmark-circle" : "information-circle-outline"} 
+                        size={11} 
+                        color={hasName ? "#16A34A" : "#64748B"} 
+                      />
+                      <Text style={[styles.badgeText, hasName ? styles.badgeTextSuccess : styles.badgeTextOptional]}>
+                        {hasName ? 'Name Added' : 'Optional'}
+                      </Text>
+                    </View>
+                  </View>
 
-              <TouchableOpacity
-                activeOpacity={0.88}
-                onPress={() => setActiveField('name')}
-                style={[
-                  styles.modernInputBox, 
-                  isTallKiosk && styles.modernInputBoxTall,
-                  hasName && styles.modernInputBoxFilled,
-                  activeField === 'name' && styles.modernInputBoxActive,
-                ]}
-              >
-                <Ionicons 
-                  name="person-outline" 
-                  size={isTallKiosk ? 22 : 19} 
-                  color={activeField === 'name' || hasName ? RED_BAY_COLORS.primary : "#64748B"} 
-                  style={styles.fieldInputIcon}
-                />
-                <TextInput
-                  style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall]}
-                  value={customerName}
-                  onChangeText={setCustomerName}
-                  onFocus={() => setActiveField('name')}
-                  onTouchStart={() => setActiveField('name')}
-                  pointerEvents="none"
-                  showSoftInputOnFocus={false}
-                  placeholder={isDealer ? "Enter driver / contact name (optional)" : "Enter customer name (optional)"}
-                  placeholderTextColor="#94A3B8"
-                  autoCapitalize="words"
-                />
-                {customerName.length > 0 && (
-                  <TouchableOpacity 
-                    onPress={(e) => {
-                      (e as any)?.stopPropagation?.();
-                      setCustomerName('');
-                    }} 
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => setActiveField('name')}
+                    style={[
+                      styles.modernInputBox, 
+                      isTallKiosk && styles.modernInputBoxTall,
+                      hasName && styles.modernInputBoxFilled,
+                      activeField === 'name' && styles.modernInputBoxActive,
+                    ]}
                   >
-                    <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                    <Ionicons 
+                      name="person-outline" 
+                      size={isTallKiosk ? 22 : 19} 
+                      color={activeField === 'name' || hasName ? RED_BAY_COLORS.primary : "#64748B"} 
+                      style={styles.fieldInputIcon}
+                    />
+                    <TextInput
+                      style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall]}
+                      value={customerName}
+                      onChangeText={setCustomerName}
+                      onFocus={() => setActiveField('name')}
+                      onTouchStart={() => setActiveField('name')}
+                      pointerEvents="none"
+                      showSoftInputOnFocus={false}
+                      placeholder="Enter customer name (optional)"
+                      placeholderTextColor="#94A3B8"
+                      autoCapitalize="words"
+                    />
+                    {customerName.length > 0 && (
+                      <TouchableOpacity 
+                        onPress={(e) => {
+                          (e as any)?.stopPropagation?.();
+                          setCustomerName('');
+                        }} 
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                      </TouchableOpacity>
+                    )}
                   </TouchableOpacity>
-                )}
-              </TouchableOpacity>
-            </View>
+                </View>
 
-            {/* Divider */}
-            <View style={styles.fieldSectionDivider} />
+                {/* Divider */}
+                <View style={styles.fieldSectionDivider} />
 
-            {/* 2. Mobile Number (Required for Retail: Min 8, Max 10 digits only) */}
-            <View style={styles.fieldGroup}>
-              <View style={styles.labelRow}>
-                <View style={styles.labelWithIcon}>
-                  <Text style={styles.fieldLabel}>Mobile Number</Text>
-                  {!isDealer ? (
-                    <Text style={styles.requiredAsterisk}>*</Text>
-                  ) : (
-                    <Text style={styles.fieldOptionalHint}>(Optional)</Text>
+                {/* CUSTOMER ONLY: Mobile Number (Required: Min 8, Max 10 digits) */}
+                <View style={styles.fieldGroup}>
+                  <View style={styles.labelRow}>
+                    <View style={styles.labelWithIcon}>
+                      <Text style={styles.fieldLabel}>Mobile Number</Text>
+                      <Text style={styles.requiredAsterisk}>*</Text>
+                    </View>
+                    <View style={[
+                      styles.badgePill, 
+                      isMobileValid ? styles.badgePillSuccess : (hasAttemptedSubmit ? styles.badgePillError : styles.badgePillRequired)
+                    ]}>
+                      <Ionicons 
+                        name={isMobileValid ? "checkmark-circle" : (hasAttemptedSubmit ? "alert-circle" : "ellipse")} 
+                        size={11} 
+                        color={isMobileValid ? "#16A34A" : "#DC2626"} 
+                      />
+                      <Text style={[
+                        styles.badgeText, 
+                        isMobileValid ? styles.badgeTextSuccess : (hasAttemptedSubmit ? styles.badgeTextError : styles.badgeTextRequired)
+                      ]}>
+                        {isMobileValid ? 'Valid' : 'Required'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => setActiveField('mobile')}
+                    style={[
+                      styles.modernInputBox, 
+                      isTallKiosk && styles.modernInputBoxTall,
+                      isMobileValid && styles.modernInputBoxFilled,
+                      activeField === 'mobile' && styles.modernInputBoxActive,
+                      mobileError && styles.modernInputBoxError,
+                    ]}
+                  >
+                    <Ionicons 
+                      name="call-outline" 
+                      size={isTallKiosk ? 22 : 19} 
+                      color={mobileError ? "#EF4444" : (activeField === 'mobile' || isMobileValid ? RED_BAY_COLORS.primary : "#64748B")} 
+                      style={styles.fieldInputIcon}
+                    />
+                    <TextInput
+                      style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall]}
+                      value={mobileNumber}
+                      onChangeText={handleMobileChange}
+                      onFocus={() => setActiveField('mobile')}
+                      onTouchStart={() => setActiveField('mobile')}
+                      pointerEvents="none"
+                      showSoftInputOnFocus={false}
+                      placeholder="Enter 8–10 digit mobile number"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="number-pad"
+                      maxLength={10}
+                    />
+                    {mobileNumber.length > 0 && (
+                      <TouchableOpacity 
+                        onPress={(e) => {
+                          (e as any)?.stopPropagation?.();
+                          handleMobileChange('');
+                        }} 
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                      </TouchableOpacity>
+                    )}
+                  </TouchableOpacity>
+                  {mobileError && (
+                    <View style={styles.errorRow}>
+                      <Ionicons name="warning" size={13} color="#EF4444" />
+                      <Text style={styles.errorText}>{mobileError}</Text>
+                    </View>
                   )}
                 </View>
-                <View style={[
-                  styles.badgePill, 
-                  isDealer 
-                    ? (isMobileValid ? styles.badgePillSuccess : styles.badgePillOptional)
-                    : (isMobileValid ? styles.badgePillSuccess : (hasAttemptedSubmit ? styles.badgePillError : styles.badgePillRequired))
-                ]}>
-                  <Ionicons 
-                    name={isMobileValid ? "checkmark-circle" : (isDealer ? "information-circle-outline" : (hasAttemptedSubmit ? "alert-circle" : "ellipse"))} 
-                    size={11} 
-                    color={isMobileValid ? "#16A34A" : (isDealer ? "#64748B" : "#DC2626")} 
-                  />
-                  <Text style={[
-                    styles.badgeText, 
-                    isMobileValid ? styles.badgeTextSuccess : (isDealer ? styles.badgeTextOptional : (hasAttemptedSubmit ? styles.badgeTextError : styles.badgeTextRequired))
-                  ]}>
-                    {isMobileValid ? 'Done' : (isDealer ? 'Optional' : 'Required')}
-                  </Text>
-                </View>
-              </View>
 
-              <TouchableOpacity
-                activeOpacity={0.88}
-                onPress={() => setActiveField('mobile')}
-                style={[
-                  styles.modernInputBox, 
-                  isTallKiosk && styles.modernInputBoxTall,
-                  isMobileValid && styles.modernInputBoxFilled,
-                  activeField === 'mobile' && styles.modernInputBoxActive,
-                  mobileError && styles.modernInputBoxError,
-                ]}
-              >
-                <Ionicons 
-                  name="call-outline" 
-                  size={isTallKiosk ? 22 : 19} 
-                  color={mobileError ? "#EF4444" : (activeField === 'mobile' || isMobileValid ? RED_BAY_COLORS.primary : "#64748B")} 
-                  style={styles.fieldInputIcon}
-                />
-                <TextInput
-                  style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall]}
-                  value={mobileNumber}
-                  onChangeText={handleMobileChange}
-                  onFocus={() => setActiveField('mobile')}
-                  onTouchStart={() => setActiveField('mobile')}
-                  pointerEvents="none"
-                  showSoftInputOnFocus={false}
-                  placeholder={isDealer ? "Enter mobile number (optional)" : "Enter mobile number"}
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="number-pad"
-                  maxLength={10}
-                />
-                {mobileNumber.length > 0 && (
-                  <TouchableOpacity 
-                    onPress={(e) => {
-                      (e as any)?.stopPropagation?.();
-                      handleMobileChange('');
-                    }} 
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Ionicons name="close-circle" size={18} color="#94A3B8" />
-                  </TouchableOpacity>
-                )}
-              </TouchableOpacity>
-              {mobileError && (
-                <View style={styles.errorRow}>
-                  <Ionicons name="warning" size={13} color="#EF4444" />
-                  <Text style={styles.errorText}>{mobileError}</Text>
-                </View>
-              )}
-            </View>
+                {/* Divider */}
+                <View style={styles.fieldSectionDivider} />
+              </>
+            )}
 
-            {/* Divider */}
-            <View style={styles.fieldSectionDivider} />
-
-            {/* 3. Vehicle Registration Number (OPTIONAL) */}
+            {/* BOTH CUSTOMER & DEALER: Vehicle Registration Number (MANDATORY) */}
             <View style={styles.fieldGroup}>
               <View style={styles.labelRow}>
                 <View style={styles.labelWithIcon}>
                   <Text style={styles.fieldLabel}>Vehicle Registration Number</Text>
-                  <Text style={styles.fieldOptionalHint}>(Optional)</Text>
+                  <Text style={styles.requiredAsterisk}>*</Text>
                 </View>
-                <View style={[styles.badgePill, hasPlate ? styles.badgePillSuccess : styles.badgePillOptional]}>
+                <View style={[
+                  styles.badgePill, 
+                  hasPlate ? styles.badgePillSuccess : (hasAttemptedSubmit ? styles.badgePillError : styles.badgePillRequired)
+                ]}>
                   <Ionicons 
-                    name={hasPlate ? "checkmark-circle" : "information-circle-outline"} 
+                    name={hasPlate ? "checkmark-circle" : (hasAttemptedSubmit ? "alert-circle" : "ellipse")} 
                     size={11} 
-                    color={hasPlate ? "#16A34A" : "#64748B"} 
+                    color={hasPlate ? "#16A34A" : "#DC2626"} 
                   />
-                  <Text style={[styles.badgeText, hasPlate ? styles.badgeTextSuccess : styles.badgeTextOptional]}>
-                    {hasPlate ? 'Plate Added' : 'Optional'}
+                  <Text style={[
+                    styles.badgeText, 
+                    hasPlate ? styles.badgeTextSuccess : (hasAttemptedSubmit ? styles.badgeTextError : styles.badgeTextRequired)
+                  ]}>
+                    {hasPlate ? 'Plate Entered' : 'Required'}
                   </Text>
                 </View>
               </View>
@@ -443,32 +442,33 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                   isTallKiosk && styles.modernInputBoxTall,
                   hasPlate && styles.modernPlateBoxFilled,
                   activeField === 'plate' && styles.modernInputBoxActive,
+                  plateError && styles.modernInputBoxError,
                 ]}
               >
                 <Ionicons 
                   name="car-outline" 
                   size={isTallKiosk ? 22 : 19} 
-                  color={activeField === 'plate' || hasPlate ? RED_BAY_COLORS.primary : "#64748B"} 
+                  color={plateError ? "#EF4444" : (activeField === 'plate' || hasPlate ? RED_BAY_COLORS.primary : "#64748B")} 
                   style={styles.fieldInputIcon}
                 />
                 <TextInput
-                  style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall]}
+                  style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall, { textTransform: 'uppercase' }]}
                   value={vehicleNumber}
-                  onChangeText={(text) => setVehicleNumber(text.toUpperCase())}
+                  onChangeText={handleVehiclePlateChange}
                   onFocus={() => setActiveField('plate')}
                   onTouchStart={() => setActiveField('plate')}
                   pointerEvents="none"
                   showSoftInputOnFocus={false}
-                  placeholder="Enter vehicle plate (optional)"
+                  placeholder="e.g. SBA 1234 A"
                   placeholderTextColor="#94A3B8"
                   autoCapitalize="characters"
-                  maxLength={10}
+                  maxLength={12}
                 />
                 {hasPlate && (
                   <TouchableOpacity 
                     onPress={(e) => {
                       (e as any)?.stopPropagation?.();
-                      setVehicleNumber('');
+                      handleVehiclePlateChange('');
                     }} 
                     style={styles.clearBtn}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -477,6 +477,12 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                   </TouchableOpacity>
                 )}
               </TouchableOpacity>
+              {plateError && (
+                <View style={styles.errorRow}>
+                  <Ionicons name="warning" size={13} color="#EF4444" />
+                  <Text style={styles.errorText}>{plateError}</Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -602,11 +608,9 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 activeOpacity={0.88}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  isDealer
-                    ? 'Confirm Dealer Order'
-                    : selectedPackage
-                      ? `Proceed to Payment (${priceFormatted})`
-                      : 'Proceed to Payment'
+                  selectedPackage
+                    ? `Proceed to Payment (${priceFormatted})`
+                    : 'Proceed to Payment'
                 }
               >
                 {isSubmitting ? (
@@ -616,11 +620,9 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                     <Text style={styles.inlineProceedBtnText}>
                       {isSubmitting
                         ? 'Processing Order...'
-                        : isDealer
-                          ? 'Confirm Dealer Order (Account Credit) ›'
-                          : selectedPackage
-                            ? `Proceed to Payment (${priceFormatted}) ›`
-                            : 'Proceed to Payment ›'}
+                        : selectedPackage
+                          ? `Proceed to Payment (${priceFormatted}) ›`
+                          : 'Proceed to Payment ›'}
                     </Text>
                   </View>
                 )}
@@ -636,7 +638,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
         mode={activeField === 'mobile' ? 'numeric' : 'alphanumeric'}
         fieldLabel={
           activeField === 'name'
-            ? (isDealer ? 'Driver / Contact Name' : 'Customer Name')
+            ? 'Customer Name'
             : activeField === 'mobile'
               ? 'Mobile Number (Numbers Only)'
               : 'Vehicle Registration Number'
@@ -650,20 +652,20 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
         }
         placeholder={
           activeField === 'name'
-            ? 'Type customer name...'
+            ? 'Type customer name (optional)...'
             : activeField === 'mobile'
               ? 'Enter 8–10 digit mobile number...'
               : 'Enter vehicle plate...'
         }
         forceUppercase={activeField === 'plate'}
-        maxLength={activeField === 'mobile' || activeField === 'plate' ? 10 : 50}
+        maxLength={activeField === 'mobile' || activeField === 'plate' ? 12 : 50}
         onChangeText={(nextVal) => {
           if (activeField === 'name') {
             setCustomerName(nextVal);
           } else if (activeField === 'mobile') {
             handleMobileChange(nextVal);
           } else if (activeField === 'plate') {
-            setVehicleNumber(nextVal.toUpperCase());
+            handleVehiclePlateChange(nextVal);
           }
         }}
         onNext={
@@ -892,46 +894,97 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#DC2626',
   },
-  dealerSkipBanner: {
+  dealerProfileCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+    marginBottom: 4,
+  },
+  dealerProfileTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1.5,
-    borderColor: '#FCD34D',
-    borderRadius: 12,
-    padding: 10,
+    gap: 12,
   },
-  dealerSkipLeft: {
+  dealerAvatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dealerBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    flex: 1,
-    marginRight: 8,
+    marginBottom: 2,
   },
-  dealerSkipIcon: {
-    fontSize: 18,
+  dealerCodeTag: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#B91C1C',
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
-  dealerSkipTitle: {
+  dealerVerifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  dealerVerifiedText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  dealerNameDisplay: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  dealerPhoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  dealerPhoneDisplay: {
     fontSize: 12,
-    fontWeight: '900',
-    color: '#92400E',
+    fontWeight: '700',
+    color: '#475569',
   },
-  dealerSkipSubtitle: {
-    fontSize: 10.5,
-    color: '#B45309',
+  dealerContactPersonDisplay: {
+    fontSize: 12,
     fontWeight: '600',
+    color: '#64748B',
   },
-  skipBtn: {
-    backgroundColor: '#D97706',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  dealerInfoNoticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
     borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  skipBtnText: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '900',
+  dealerInfoNoticeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#065F46',
+    flex: 1,
   },
   fieldGroup: {
     gap: 8,

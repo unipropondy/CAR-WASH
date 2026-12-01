@@ -102,11 +102,9 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
   };
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
 
-  // Helper to identify dealer / commercial account credit orders
+  // Helper to identify dealer orders
   const isDealerOrder = (o: PosOrder): boolean => {
     return Boolean(
-      (o.payMode && o.payMode.trim().toUpperCase() === 'CREDIT') ||
-      o.paymentStatus === 'CREDIT' ||
       (o as any).isDealer ||
       (o as any).dealerId ||
       (o as any).DealerId ||
@@ -117,13 +115,21 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
     );
   };
 
+  // Helper to identify commercial credit payment
+  const isCreditOrder = (o: PosOrder): boolean => {
+    return Boolean(
+      (o.payMode && o.payMode.trim().toUpperCase() === 'CREDIT') ||
+      o.paymentStatus === 'CREDIT'
+    );
+  };
+
   // Helper functions for payment status logic:
-  // 1. Dealer / Account Credit: ALWAYS authorized on credit, never stuck in pending payment
-  // 2. CASH: Payment status is PENDING until cashier collects payment
+  // 1. Credit Account: ALWAYS authorized on credit, never stuck in pending payment
+  // 2. CASH: Payment status is PENDING until cashier collects payment (for both Customers and Dealers)
   // 3. Non-CASH (Card, PayNow, Online, Member, Credit): Automatically Paid / Waiting
   const isOrderPendingPayment = (o: PosOrder) => {
     if (o.statusCode === 80 || o.status === 'CANCELLED' || o.paymentStatus === 'CANCELLED') return false;
-    if (isDealerOrder(o)) return false;
+    if (isCreditOrder(o)) return false;
     if (o.paymentStatus === 'PAID') return false;
     return (
       (o.statusCode != null && (o.statusCode === 10 || o.statusCode === 20)) ||
@@ -134,7 +140,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
   const isOrderPaidWaiting = (o: PosOrder) => {
     if (isOrderPendingPayment(o)) return false;
     const code = o.statusCode ?? (o.status === 'WAITING_ASSIGN' ? 30 : 20);
-    if (isDealerOrder(o)) {
+    if (isCreditOrder(o)) {
       return !o.assignedBayId && code < 50 && o.status !== 'IN_SERVICE' && o.status !== 'COMPLETED' && o.status !== 'CLOSED' && o.status !== 'CANCELLED';
     }
     return (
@@ -619,9 +625,10 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                   ? 50
                   : 20);
               const isDealer = isDealerOrder(order);
+              const isCredit = isCreditOrder(order);
               const isCancelled = order.statusCode === 80 || order.status === 'CANCELLED' || order.paymentStatus === 'CANCELLED' || code === 80;
               const isPending = !isCancelled && isOrderPendingPayment(order);
-              const isPaid = !isCancelled && (isDealer || (!isPending && (order.paymentStatus === 'PAID' || (code >= 30 && code < 80))));
+              const isPaid = !isCancelled && (isCredit || (!isPending && (order.paymentStatus === 'PAID' || (code >= 30 && code < 80))));
               const pkgStyle = getPackageBadgeStyle(order.packageName);
               const { text: waitTextDisplay, minutes: waitMins } = getOrderWaitTime(order, now);
 
@@ -645,7 +652,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                         <View style={styles.cancelledBadge}>
                           <Text style={styles.cancelledBadgeText}>✕ Cancelled</Text>
                         </View>
-                      ) : isDealer ? (
+                      ) : isCredit ? (
                         <View style={styles.creditBadge}>
                           <Text style={styles.creditBadgeIcon}>🏢</Text>
                           <Text style={styles.creditBadgeText}>Credit</Text>
@@ -690,8 +697,8 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={styles.amountBoldText}>${order.totalAmount.toFixed(2)}</Text>
-                      <Text style={[styles.cashTagText, isDealer && styles.creditTagText]}>
-                        {isDealer ? 'CREDIT' : (order.payMode || 'CASH')}
+                      <Text style={[styles.cashTagText, isCredit && styles.creditTagText]}>
+                        {isCredit ? 'CREDIT' : (order.payMode || 'CASH')}
                       </Text>
                     </View>
                   </View>
@@ -706,7 +713,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                             {order.assignedBayName || `Bay ${order.assignedBayId}`}
                           </Text>
                         </View>
-                      ) : ((isPaid || isDealer) && code < 50) ? (
+                      ) : ((isPaid || isCredit) && code < 50) ? (
                         <TouchableOpacity
                           style={styles.selectBayBtn}
                           onPress={() => onAssignOrder(order)}
@@ -818,9 +825,10 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       ? 50
                       : 20);
                   const isDealer = isDealerOrder(order);
+                  const isCredit = isCreditOrder(order);
                   const isCancelled = order.statusCode === 80 || order.status === 'CANCELLED' || order.paymentStatus === 'CANCELLED' || code === 80;
                   const isPending = !isCancelled && isOrderPendingPayment(order);
-                  const isPaid = !isCancelled && (isDealer || (!isPending && (order.paymentStatus === 'PAID' || (code >= 30 && code < 80))));
+                  const isPaid = !isCancelled && (isCredit || (!isPending && (order.paymentStatus === 'PAID' || (code >= 30 && code < 80))));
                   const pkgStyle = getPackageBadgeStyle(order.packageName);
                   const isHovered = hoveredRow === order.id;
                   const { text: waitTextDisplay, minutes: waitMins } = getOrderWaitTime(order, now);
@@ -904,8 +912,8 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                         <Text style={styles.amountBoldText} numberOfLines={1}>
                           $ {order.totalAmount.toFixed(2)}
                         </Text>
-                        <Text style={[styles.cashTagText, isDealer && styles.creditTagText]}>
-                          {isDealer ? 'CREDIT' : (order.payMode || 'CASH')}
+                        <Text style={[styles.cashTagText, isCredit && styles.creditTagText]}>
+                          {isCredit ? 'CREDIT' : (order.payMode || 'CASH')}
                         </Text>
                       </View>
 
@@ -915,7 +923,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                           <View style={styles.cancelledBadge}>
                             <Text style={styles.cancelledBadgeText}>✕ Cancelled</Text>
                           </View>
-                        ) : isDealer ? (
+                        ) : isCredit ? (
                           <View style={styles.creditBadge}>
                             <Text style={styles.creditBadgeIcon}>🏢</Text>
                             <Text style={styles.creditBadgeText}>Credit</Text>
@@ -949,7 +957,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                               {order.assignedBayName || `Bay ${order.assignedBayId}`}
                             </Text>
                           </View>
-                        ) : (!isCancelled && (isPaid || isDealer) && code < 50) ? (
+                        ) : (!isCancelled && (isPaid || isCredit) && code < 50) ? (
                           <TouchableOpacity
                             style={styles.selectBayBtn}
                             onPress={() => onAssignOrder(order)}

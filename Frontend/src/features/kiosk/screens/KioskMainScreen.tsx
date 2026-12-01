@@ -337,9 +337,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
 
   // Safe fallback if direct URL access lacks required prerequisites
   useEffect(() => {
-    if (currentPage === 'PAGE_5_PAYMENT' && userType === 'DEALER') {
-      navigateToPage('PAGE_4_DETAILS', '/details');
-    } else if (currentPage === 'PAGE_5_PAYMENT' && (!selectedVehicle || !selectedCategory || !selectedPackage || !customerDetails)) {
+    if (currentPage === 'PAGE_5_PAYMENT' && (!selectedVehicle || !selectedCategory || !selectedPackage || !customerDetails)) {
       navigateToPage('PAGE_2_VEHICLE', '/new-wash');
     } else if (currentPage === 'PAGE_4_DETAILS' && (!selectedVehicle || !selectedCategory || !selectedPackage)) {
       navigateToPage('PAGE_2_VEHICLE', '/new-wash');
@@ -444,129 +442,44 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
       const vTypeId = selectedVehicleTypeId || selectedVehicle?.vehicleTypeId || 1;
       const catId = selectedServiceCategoryId || selectedCategory?.serviceCategoryId || 1;
       const pkgId = selectedPackageId || selectedPackage?.packageId || 1;
-      const isDealerFlow = userType === 'DEALER' || Boolean(selectedDealer) ||
-        Boolean(details.vehicleNumber && (details.vehicleNumber.includes('DLR-') || details.vehicleNumber.includes('FLEET'))) ||
-        Boolean(details.customerName && details.customerName.toUpperCase() === 'UNIPRO');
+      const isDealerFlow = userType === 'DEALER' || Boolean(selectedDealer);
       const dId = (isDealerFlow && selectedDealer?.id) 
         ? parseInt(String(selectedDealer.id), 10) 
-        : (isDealerFlow ? 1 : undefined);
+        : undefined;
 
-      const vNum = details.vehicleNumber?.trim()
-        ? details.vehicleNumber.trim().toUpperCase()
-        : (isDealerFlow && selectedDealer ? `${selectedDealer.code} FLEET` : 'WALK-IN');
-      const cName = details.customerName?.trim()
-        ? details.customerName.trim()
-        : (isDealerFlow && selectedDealer ? selectedDealer.name : 'Walk-in');
-      const mNum = details.mobileNumber?.trim() && details.mobileNumber !== '-'
-        ? details.mobileNumber.trim()
-        : (isDealerFlow && selectedDealer?.phone ? selectedDealer.phone : '-');
+      const vNum = details.vehicleNumber ? details.vehicleNumber.trim().toUpperCase() : '';
+      const cName = isDealerFlow && selectedDealer ? selectedDealer.name : (details.customerName?.trim() || 'Walk-in');
+      const mNum = isDealerFlow && selectedDealer?.phone ? selectedDealer.phone : (details.mobileNumber?.trim() || '-');
 
-      if (isDealerFlow) {
-        // Dealer Flow: create CREDIT order directly, NEVER show paymodes to dealer
-        const saved = await createCarWashOrder({
-          customerName: cName,
-          vehicleNumber: vNum,
-          mobileNumber: mNum,
-          vehicleTypeId: vTypeId,
-          serviceCategoryId: catId,
-          packageId: pkgId,
-          dealerId: dId,
-          payMode: 'CREDIT',
-          additionalServices: selectedAdditionalServices,
-          additionalAmount: selectedAdditionalAmount,
-        });
+      // Save initial booking in SQL Server dbo.CarWashOrder (Status 10: DETAILS_SAVED)
+      const saved = await createCarWashOrder({
+        customerName: cName,
+        vehicleNumber: vNum,
+        mobileNumber: mNum,
+        vehicleTypeId: vTypeId,
+        serviceCategoryId: catId,
+        packageId: pkgId,
+        dealerId: dId,
+        additionalServices: selectedAdditionalServices,
+        additionalAmount: selectedAdditionalAmount,
+      });
 
-        const orderNo = saved.orderNo || `RB${String(billCounter).padStart(6, '0')}`;
-        setActiveOrderId(saved.orderId);
-        setActiveOrderNo(orderNo);
-        setCreatedOrderData(saved);
-
-        const pkgAmt = saved.packagePrice != null ? Number(saved.packagePrice) : (selectedPackage?.dealerPrice || selectedPackage?.price || 0);
-        const extraAmt = Number(selectedAdditionalAmount || 0);
-        const baseAmt = Number((pkgAmt + extraAmt).toFixed(2));
-        const gstPercent = saved.gstPercent != null ? Number(saved.gstPercent) : getCachedGstRate();
-        const computedGst = Number((baseAmt * (gstPercent / 100)).toFixed(2));
-        const gstAmt = (saved.gstAmount != null && (extraAmt === 0 || Number(saved.totalAmount) >= baseAmt)) ? Number(saved.gstAmount) : computedGst;
-        const totalAmt = (saved.totalAmount != null && (extraAmt === 0 || Number(saved.totalAmount) >= baseAmt)) ? Number(saved.totalAmount) : Number((baseAmt + gstAmt).toFixed(2));
-
-        const newDealerOrder: KioskOrder = {
-          orderId: saved.orderId,
-          orderNo: orderNo,
-          billNumber: orderNo,
-          userType: 'DEALER',
-          selectedDealer: selectedDealer,
-          vehicle: selectedVehicle || { id: '1', name: 'Sedan', description: '' },
-          serviceCategory: selectedCategory!,
-          selectedPackage: selectedPackage!,
-          customerDetails: {
-            vehicleNumber: vNum,
-            customerName: cName,
-            mobileNumber: mNum,
-          },
-          paymentMode: 'CREDIT',
-          paymentStatus: 'PENDING',
-          packagePrice: pkgAmt,
-          dealerPrice: selectedPackage?.dealerPrice || pkgAmt,
-          gstPercent: gstPercent,
-          totalAmount: totalAmt,
-          gstAmount: gstAmt,
-          additionalServices: selectedAdditionalServices,
-          additionalAmount: extraAmt,
-          outstandingAmount: totalAmt,
-          createdAt: new Date().toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        };
-
-        setPaymentMode('CREDIT');
-        setCompletedOrder(newDealerOrder);
-        setBillCounter((prev) => prev + 1);
-
-        // Broadcast to POS with popup & chime alert
-        broadcastNewKioskOrder({
-          orderId: saved.orderId,
-          orderNo: orderNo,
-          customerName: cName,
-          vehiclePlate: vNum,
-          vehicleType: selectedVehicle?.name || 'Vehicle',
-          packageName: selectedPackage?.name || 'Package',
-          amount: totalAmt,
-          payMode: 'CREDIT',
-          payStatus: 'PAID',
-          isDealer: true,
-          dealerName: selectedDealer?.name || 'Dealer',
-          timestamp: new Date().toISOString(),
-        });
-
-        navigateToPage('PAGE_6_SUCCESS', '/success');
-      } else {
-        // Customer Flow: save booking and proceed to payment selection
-        const saved = await createCarWashOrder({
-          customerName: cName,
-          vehicleNumber: vNum,
-          mobileNumber: mNum,
-          vehicleTypeId: vTypeId,
-          serviceCategoryId: catId,
-          packageId: pkgId,
-          additionalServices: selectedAdditionalServices,
-          additionalAmount: selectedAdditionalAmount,
-        });
-
-        setActiveOrderId(saved.orderId);
-        setActiveOrderNo(saved.orderNo);
-        setCreatedOrderData(saved);
-        navigateToPage('PAGE_5_PAYMENT', '/checkout');
-      }
+      setActiveOrderId(saved.orderId);
+      setActiveOrderNo(saved.orderNo);
+      setCreatedOrderData(saved);
+      navigateToPage('PAGE_5_PAYMENT', '/checkout');
     } catch (err: any) {
       console.error('[handleContinueDetails Error]', err);
       Alert.alert(
         'Booking Error',
-        err?.message || 'Failed to save customer booking into database. Please try again.'
+        err?.message || 'Failed to save booking into database. Please try again.'
       );
       throw err;
     }
   };
 
-  // ================= 7. CUSTOMER FLOW: PAYMENT (CASH / MEMBER / CREDIT) =================
-  const handleConfirmCustomerPayment = async (mode: PaymentMode) => {
+  // ================= 7. COMMON PAYMENT HANDLER (CASH / CARD / PAYNOW / CREDIT) =================
+  const handleConfirmPayment = async (mode: PaymentMode) => {
     setPaymentMode(mode);
 
     if (!selectedVehicle || !selectedCategory || !selectedPackage || !customerDetails) {
@@ -574,15 +487,25 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     }
 
     const orderNo = activeOrderNo || `RB${String(billCounter).padStart(6, '0')}`;
-    const pkgAmount = createdOrderData?.packagePrice != null ? Number(createdOrderData.packagePrice) : selectedPackage.price;
+    const isDealerOrder = userType === 'DEALER' || Boolean(selectedDealer);
+    const pkgAmount = createdOrderData?.packagePrice != null 
+      ? Number(createdOrderData.packagePrice) 
+      : (isDealerOrder && selectedPackage.dealerPrice != null ? selectedPackage.dealerPrice : selectedPackage.price);
     const extraAmt = Number(selectedAdditionalAmount || 0);
     const baseAmount = Number((pkgAmount + extraAmt).toFixed(2));
     const gstPercent = createdOrderData?.gstPercent != null ? Number(createdOrderData.gstPercent) : getCachedGstRate();
     const computedGst = Number((baseAmount * (gstPercent / 100)).toFixed(2));
-    const gstAmount = (createdOrderData?.gstAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) ? Number(createdOrderData.gstAmount) : computedGst;
-    const totalAmount = (createdOrderData?.totalAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) ? Number(createdOrderData.totalAmount) : Number((baseAmount + gstAmount).toFixed(2));
+    const gstAmount = (createdOrderData?.gstAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) 
+      ? Number(createdOrderData.gstAmount) 
+      : computedGst;
+    const totalAmount = (createdOrderData?.totalAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) 
+      ? Number(createdOrderData.totalAmount) 
+      : Number((baseAmount + gstAmount).toFixed(2));
 
-    // Broadcast customer order to POS with popup & chime alert IMMEDIATELY (0ms latency)
+    const isCredit = String(mode).toUpperCase() === 'CREDIT';
+    const isCash = String(mode).toUpperCase() === 'CASH';
+
+    // Broadcast order alert to POS
     broadcastNewKioskOrder({
       orderId: activeOrderId,
       orderNo: orderNo,
@@ -592,44 +515,50 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
       packageName: selectedPackage.name,
       amount: totalAmount,
       payMode: String(mode),
-      payStatus: String(mode).toUpperCase() === 'CASH' ? 'PENDING' : 'PAID',
-      isDealer: false,
+      payStatus: isCash ? 'PENDING' : (isCredit ? 'PENDING' : 'PAID'),
+      isDealer: isDealerOrder,
+      dealerName: selectedDealer?.name || (isDealerOrder ? customerDetails.customerName : undefined),
       timestamp: new Date().toISOString(),
     });
 
-    // Update payment mode in SQL Server dbo.CarWashOrder (async background update)
+    // Update payment mode in SQL Server dbo.CarWashOrder
     if (activeOrderId) {
-      const isCash = String(mode).toUpperCase() === 'CASH';
-      updateOrderPayment(activeOrderId, {
-        payMode: String(mode),
-        confirmPaid: !isCash,
-        changedBy: 'KIOSK',
-        remarks: !isCash
-          ? `Payment completed via ${mode} at Kiosk`
-          : 'Cash payment selected at Kiosk - pay at counter',
-      }).catch((err: any) => {
+      try {
+        await updateOrderPayment(activeOrderId, {
+          payMode: String(mode),
+          confirmPaid: !isCash && !isCredit,
+          changedBy: isDealerOrder ? `DEALER:${selectedDealer?.code || selectedDealer?.name || 'DEALER'}` : 'KIOSK',
+          remarks: isCredit
+            ? `Dealer credit authorized for ${selectedDealer?.name || customerDetails.customerName} - Bill: ${orderNo}`
+            : !isCash
+              ? `Payment completed via ${mode} at Kiosk`
+              : 'Cash payment selected at Kiosk - pay at counter',
+        });
+      } catch (err: any) {
         console.warn('Payment update warning:', err?.message);
-      });
+      }
     }
 
     const newOrder: KioskOrder = {
       orderId: activeOrderId,
       orderNo: orderNo,
       billNumber: orderNo,
-      userType: 'CUSTOMER',
+      userType: isDealerOrder ? 'DEALER' : 'CUSTOMER',
+      selectedDealer: selectedDealer,
       vehicle: selectedVehicle,
       serviceCategory: selectedCategory,
       selectedPackage: selectedPackage,
       customerDetails: customerDetails,
       paymentMode: mode,
-      paymentStatus: String(mode).toUpperCase() === 'CASH' ? 'PENDING' : 'PAID',
+      paymentStatus: isCash ? 'PENDING' : (isCredit ? 'PENDING' : 'PAID'),
       packagePrice: pkgAmount,
-      dealerPrice: selectedPackage.dealerPrice,
+      dealerPrice: selectedPackage.dealerPrice || pkgAmount,
       gstPercent,
       totalAmount,
       gstAmount,
       additionalServices: selectedAdditionalServices,
       additionalAmount: extraAmt,
+      outstandingAmount: isCredit ? totalAmount : 0,
       createdAt: new Date().toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
     };
 
@@ -640,66 +569,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
 
   // ================= 8. DEALER FLOW: AUTOMATIC CREDIT ORDER PLACEMENT =================
   const handlePlaceDealerCreditOrder = async () => {
-    if (!selectedDealer || !selectedVehicle || !selectedCategory || !selectedPackage || !customerDetails) {
-      return;
-    }
-
-    const orderNo = activeOrderNo || `RB${String(billCounter).padStart(6, '0')}`;
-    const totalAmount = selectedPackage.price;
-    const gstPercent = selectedPackage.gstPercent || 9;
-    const gstAmount = Number(((totalAmount * (gstPercent / 100)) / (1 + (gstPercent / 100))).toFixed(2));
-
-    if (activeOrderId) {
-      try {
-        await updateOrderPayment(activeOrderId, {
-          payMode: 'CREDIT',
-          confirmPaid: true,
-          changedBy: `DEALER:${selectedDealer.code}`,
-          remarks: `Dealer credit order authorized by ${selectedDealer.name}`,
-        });
-      } catch (err: any) {
-        console.warn('Dealer payment update warning:', err?.message);
-      }
-    }
-
-    const newDealerOrder: KioskOrder = {
-      orderId: activeOrderId,
-      orderNo: orderNo,
-      billNumber: orderNo,
-      userType: 'DEALER',
-      selectedDealer: selectedDealer,
-      vehicle: selectedVehicle,
-      serviceCategory: selectedCategory,
-      selectedPackage: selectedPackage,
-      customerDetails: customerDetails,
-      paymentMode: 'CREDIT',
-      paymentStatus: 'PAID',
-      totalAmount,
-      gstAmount,
-      createdAt: new Date().toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    };
-
-    setPaymentMode('CREDIT');
-    setCompletedOrder(newDealerOrder);
-    setBillCounter((prev) => prev + 1);
-
-    // Broadcast dealer credit order to POS with popup & chime alert
-    broadcastNewKioskOrder({
-      orderId: activeOrderId,
-      orderNo: orderNo,
-      customerName: customerDetails.customerName,
-      vehiclePlate: customerDetails.vehicleNumber,
-      vehicleType: selectedVehicle.name,
-      packageName: selectedPackage.name,
-      amount: totalAmount,
-      payMode: 'CREDIT',
-      payStatus: 'PAID',
-      isDealer: true,
-      dealerName: selectedDealer.name,
-      timestamp: new Date().toISOString(),
-    });
-
-    navigateToPage('PAGE_6_SUCCESS', '/success');
+    await handleConfirmPayment('CREDIT');
   };
 
   // ================= RESET STATE: NEW CUSTOMER OR DEALER =================
@@ -830,17 +700,19 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
           />
         )}
 
-        {/* CUSTOMER FLOW: Page 5 - Payment Mode (Active Paymodes from SQL Server) */}
+        {/* Page 5: Payment Mode Selection (Both Customer & Dealer) */}
         {currentPage === 'PAGE_5_PAYMENT' && selectedVehicle && selectedCategory && selectedPackage && customerDetails && (
           <Page5PaymentScreen
             vehicle={selectedVehicle}
             category={selectedCategory}
             selectedPackage={selectedPackage}
             customerDetails={customerDetails}
+            isDealer={userType === 'DEALER'}
+            dealer={selectedDealer}
             initialPaymentMode={paymentMode}
             orderNo={activeOrderNo}
             savedOrder={createdOrderData}
-            onConfirmPayment={handleConfirmCustomerPayment}
+            onConfirmPayment={handleConfirmPayment}
             onBack={() => navigateToPage('PAGE_4_DETAILS', '/details')}
             onExitToPos={handleOpenStaffLogin}
             onPaymentProcessingChange={setIsPaymentProcessing}

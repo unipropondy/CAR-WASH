@@ -587,7 +587,7 @@ async function getDealerCreditHistory(req, res) {
       const pool = await getPool(1, 500);
       const request = pool.request();
       const whereConditions = [
-        `(o.DealerId IS NOT NULL OR RTRIM(LTRIM(o.PayMode)) = 'CREDIT')`
+        `(o.DealerId IS NOT NULL OR RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT')`
       ];
 
       if (dId && !isNaN(dId)) {
@@ -598,7 +598,13 @@ async function getDealerCreditHistory(req, res) {
       if (status && status.toUpperCase() !== 'ALL') {
         const normStatus = status.trim().toUpperCase();
         request.input('status', sql.NVarChar(30), normStatus);
-        whereConditions.push(`ISNULL(o.CreditStatus, 'PENDING') = @status`);
+        if (normStatus === 'PAID') {
+          whereConditions.push(`(o.CreditStatus = 'PAID' OR o.PaymentStatus = 'PAID' OR (ISNULL(o.OutstandingAmount, 0) <= 0 AND ISNULL(o.PaidAmount, 0) > 0))`);
+        } else if (normStatus === 'PENDING') {
+          whereConditions.push(`((RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' AND ISNULL(o.CreditStatus, 'PENDING') IN ('PENDING', 'PARTIALLY_PAID')) OR (RTRIM(LTRIM(ISNULL(o.PayMode, ''))) != 'CREDIT' AND o.PaymentStatus = 'PENDING'))`);
+        } else {
+          whereConditions.push(`ISNULL(o.CreditStatus, 'PENDING') = @status`);
+        }
       }
 
       if (search && search.trim()) {
@@ -641,9 +647,15 @@ async function getDealerCreditHistory(req, res) {
           ISNULL(sp.PackageName, 'Standard Wash') AS PackageName,
           o.AdditionalServices,
           o.TotalAmount,
-          ISNULL(o.PaidAmount, 0) AS PaidAmount,
-          ISNULL(o.OutstandingAmount, CASE WHEN o.CreditStatus = 'PAID' THEN 0 ELSE o.TotalAmount END) AS OutstandingAmount,
-          ISNULL(o.CreditStatus, CASE WHEN ISNULL(o.PaidAmount, 0) >= o.TotalAmount THEN 'PAID' ELSE 'PENDING' END) AS CreditStatus,
+          ISNULL(o.PaidAmount, CASE WHEN o.PaymentStatus = 'PAID' THEN o.TotalAmount ELSE 0 END) AS PaidAmount,
+          CASE WHEN RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' 
+               THEN ISNULL(o.OutstandingAmount, CASE WHEN o.CreditStatus = 'PAID' THEN 0 ELSE o.TotalAmount END) 
+               ELSE (CASE WHEN o.PaymentStatus = 'PAID' THEN 0 ELSE o.TotalAmount END) 
+          END AS OutstandingAmount,
+          CASE WHEN RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' 
+               THEN ISNULL(o.CreditStatus, CASE WHEN ISNULL(o.PaidAmount, 0) >= o.TotalAmount THEN 'PAID' ELSE 'PENDING' END)
+               ELSE (CASE WHEN o.PaymentStatus = 'PAID' THEN 'PAID' ELSE 'PENDING' END)
+          END AS CreditStatus,
           o.StatusCode,
           o.PaymentStatus,
           o.DayId
@@ -821,8 +833,9 @@ async function getDealerOutstandingBills(req, res) {
       const pool = await getPool(1, 500);
       const request = pool.request();
       const whereConditions = [
-        `(o.DealerId IS NOT NULL OR RTRIM(LTRIM(o.PayMode)) = 'CREDIT')`,
+        `(RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' OR o.CreditStatus IS NOT NULL)`,
         `ISNULL(o.OutstandingAmount, o.TotalAmount) > 0.001`,
+        `ISNULL(o.PaymentStatus, 'PENDING') != 'PAID'`,
         `ISNULL(o.CreditStatus, 'PENDING') IN ('PENDING', 'PARTIALLY_PAID')`
       ];
 
@@ -1308,7 +1321,7 @@ async function getDealerPaymentHistory(req, res) {
         }
       }
 
-      const payments = result.recordset.map((p) => ({
+      const settlementPayments = result.recordset.map((p) => ({
         paymentId: p.PaymentId,
         receiptNo: p.ReceiptNo,
         dealerId: p.DealerId,
@@ -1323,10 +1336,78 @@ async function getDealerPaymentHistory(req, res) {
         settledBills: billsMap[p.PaymentId] || [],
       }));
 
+      // Also query direct dealer order payments from dbo.CarWashPaymentTransaction
+      let directPayments = [];
+      try {
+        const txRequest = pool.request();
+        let txQuery = `
+          SELECT 
+            tx.TransactionId,
+            tx.TransactionNo,
+            o.OrderId,
+            o.OrderNo,
+            o.DealerId,
+            dm.DealerName,
+            dm.UniqueCode AS DealerCode,
+            o.VehicleNumber,
+            ISNULL(sp.PackageName, 'Wash Service') AS PackageName,
+            tx.CreatedDate AS PaymentDate,
+            tx.Amount AS PaymentAmount,
+            RTRIM(tx.PayMode) AS PaymentMode,
+            tx.PaymentReference,
+            tx.ProcessedBy
+          FROM dbo.CarWashPaymentTransaction tx
+          JOIN dbo.CarWashOrder o ON tx.OrderId = o.OrderId
+          LEFT JOIN dbo.DealerMaster dm ON o.DealerId = dm.DealerId
+          LEFT JOIN dbo.ServicePackageMaster sp ON o.PackageId = sp.PackageId
+          WHERE tx.TransactionType = 'PAYMENT' AND tx.PaymentStatus = 'PAID'
+        `;
+        if (dId && !isNaN(dId)) {
+          txRequest.input('txDealerId', sql.Int, dId);
+          txQuery += ` AND o.DealerId = @txDealerId`;
+        } else {
+          txQuery += ` AND o.DealerId IS NOT NULL`;
+        }
+        txQuery += ` ORDER BY tx.CreatedDate DESC;`;
+
+        const txResult = await txRequest.query(txQuery);
+
+        directPayments = txResult.recordset.map((tx) => ({
+          paymentId: `TX-${tx.TransactionId}`,
+          receiptNo: tx.TransactionNo || tx.OrderNo,
+          dealerId: tx.DealerId,
+          dealerName: tx.DealerName || `Dealer #${tx.DealerId}`,
+          dealerCode: tx.DealerCode || 'DLR',
+          paymentDate: tx.PaymentDate,
+          paymentAmount: Number(tx.PaymentAmount),
+          paymentMode: (tx.PaymentMode || 'CASH').trim(),
+          referenceNo: tx.PaymentReference || tx.OrderNo,
+          remarks: `Direct Order Payment for #${tx.OrderNo} (${tx.VehicleNumber} - ${tx.PackageName})`,
+          processedBy: tx.ProcessedBy || 'KIOSK',
+          settledBills: [
+            {
+              orderId: tx.OrderId,
+              billNumber: tx.OrderNo,
+              allocatedAmount: Number(tx.PaymentAmount),
+              previousOutstanding: 0,
+              newOutstanding: 0,
+              billStatusAfterPayment: 'PAID',
+            }
+          ],
+        }));
+      } catch (txErr) {
+        console.warn('[getDealerPaymentHistory] direct payments query notice:', txErr.message);
+      }
+
+      // Combine both settlement receipts and direct order payments
+      const allPayments = [...settlementPayments, ...directPayments].sort(
+        (a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()
+      );
+
       return res.json({
         success: true,
-        count: payments.length,
-        data: payments,
+        count: allPayments.length,
+        data: allPayments,
       });
     } catch (dbErr) {
       console.warn('[DealerController.getDealerPaymentHistory] DB offline, using local store:', dbErr.message);
@@ -1370,7 +1451,7 @@ async function getDealerVehicleHistorySummary(req, res) {
           COUNT(DISTINCT o.VehicleNumber) AS TotalVehiclesServiced,
           ISNULL(SUM(o.TotalAmount), 0) AS TotalAmount,
           ISNULL(SUM(o.PaidAmount), 0) AS TotalPaidAmount,
-          ISNULL(SUM(CASE WHEN ISNULL(o.CreditStatus, 'PENDING') IN ('PENDING', 'PARTIALLY_PAID') THEN ISNULL(o.OutstandingAmount, o.TotalAmount) ELSE 0 END), 0) AS TotalOutstandingCredit,
+          ISNULL(SUM(CASE WHEN (RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' OR o.CreditStatus IS NOT NULL) AND ISNULL(o.CreditStatus, 'PENDING') IN ('PENDING', 'PARTIALLY_PAID') THEN ISNULL(o.OutstandingAmount, o.TotalAmount) ELSE 0 END), 0) AS TotalOutstandingCredit,
           MAX(o.CreatedDate) AS LastVisitDate
         FROM dbo.DealerMaster dm
         LEFT JOIN dbo.CarWashOrder o ON o.DealerId = dm.DealerId
@@ -1494,9 +1575,9 @@ async function getDealerDetailedVisits(req, res) {
       if (status && status.trim() && status.trim().toUpperCase() !== 'ALL') {
         const normStatus = status.trim().toUpperCase();
         if (normStatus === 'PAID') {
-          whereConditions.push(`(o.CreditStatus = 'PAID' OR (ISNULL(o.OutstandingAmount, 0) <= 0 AND ISNULL(o.PaidAmount, 0) > 0))`);
+          whereConditions.push(`(o.CreditStatus = 'PAID' OR o.PaymentStatus = 'PAID' OR (ISNULL(o.OutstandingAmount, 0) <= 0 AND ISNULL(o.PaidAmount, 0) > 0))`);
         } else if (normStatus === 'PENDING') {
-          whereConditions.push(`(o.CreditStatus = 'PENDING' OR o.CreditStatus = 'PARTIALLY_PAID' OR ISNULL(o.OutstandingAmount, 0) > 0)`);
+          whereConditions.push(`((RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' AND ISNULL(o.CreditStatus, 'PENDING') IN ('PENDING', 'PARTIALLY_PAID')) OR (RTRIM(LTRIM(ISNULL(o.PayMode, ''))) != 'CREDIT' AND o.PaymentStatus = 'PENDING'))`);
         } else {
           request.input('creditStatus', sql.NVarChar(50), normStatus);
           whereConditions.push(`o.CreditStatus = @creditStatus`);
@@ -1519,11 +1600,12 @@ async function getDealerDetailedVisits(req, res) {
           ISNULL(sp.PackageName, 'Standard Wash') AS PackageName,
           o.AdditionalServices,
           o.TotalAmount,
-          ISNULL(o.PaidAmount, 0) AS PaidAmount,
-          ISNULL(o.OutstandingAmount, 0) AS OutstandingAmount,
-          ISNULL(o.CreditStatus, 'PENDING') AS CreditStatus,
+          ISNULL(o.PaidAmount, CASE WHEN o.PaymentStatus = 'PAID' THEN o.TotalAmount ELSE 0 END) AS PaidAmount,
+          CASE WHEN RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' THEN ISNULL(o.OutstandingAmount, o.TotalAmount) ELSE (CASE WHEN o.PaymentStatus = 'PAID' THEN 0 ELSE o.TotalAmount END) END AS OutstandingAmount,
+          CASE WHEN RTRIM(LTRIM(ISNULL(o.PayMode, ''))) = 'CREDIT' THEN ISNULL(o.CreditStatus, 'PENDING') ELSE o.PaymentStatus END AS PaymentStatus,
           o.StatusCode,
-          o.PaymentStatus
+          o.PayMode,
+          o.PaymentStatus AS OrderPaymentStatus
         FROM dbo.CarWashOrder o
         JOIN dbo.DealerMaster dm ON o.DealerId = dm.DealerId
         LEFT JOIN dbo.VehicleTypeMaster vt ON o.VehicleTypeId = vt.VehicleTypeId
@@ -1551,8 +1633,9 @@ async function getDealerDetailedVisits(req, res) {
         totalAmount: Number(r.TotalAmount),
         paidAmount: Number(r.PaidAmount),
         outstandingAmount: Number(r.OutstandingAmount),
-        paymentStatus: r.CreditStatus, // 'PENDING' | 'PARTIALLY_PAID' | 'PAID'
-        washStatus: r.PaymentStatus,
+        paymentStatus: r.PaymentStatus, // 'PENDING' | 'PARTIALLY_PAID' | 'PAID'
+        payMode: (r.PayMode || '').trim(),
+        washStatus: r.OrderPaymentStatus,
       }));
 
       return res.json({

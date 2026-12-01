@@ -26,6 +26,10 @@ router.post('/', packageController.createPackage);
 // 5. PUT /api/service-packages/:id - Update package
 router.put('/:id', packageController.updatePackage);
 
+// 9. PUT/PATCH /api/service-packages/:id/popular - Toggle or set popular status
+router.put('/:id/popular', packageController.togglePackagePopular);
+router.patch('/:id/popular', packageController.togglePackagePopular);
+
 // 6. DELETE /api/service-packages/:id - Delete or deactivate package
 router.delete('/:id', packageController.deletePackage);
 

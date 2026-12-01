@@ -8,6 +8,7 @@ export interface VehicleTypeRecord {
   description: string;
   displayOrder: number;
   isActive: boolean;
+  isPopular?: boolean;
   createdDate?: string;
   imageUrl?: string;
   hasImage?: boolean;
@@ -82,6 +83,7 @@ export interface ServiceCategoryRecord {
   description: string;
   displayOrder: number;
   isActive: boolean;
+  isPopular?: boolean;
   createdDate?: string;
   imageUrl?: string;
   imageContentType?: string;
@@ -170,6 +172,7 @@ export interface ServicePackageRecord {
   durationMinutes?: number | null;
   displayOrder: number;
   isActive: boolean;
+  isPopular?: boolean;
   createdDate?: string;
   features: string[];
 }
@@ -186,7 +189,17 @@ export async function fetchAllPackages(categoryId?: number, includeAll: boolean 
     throw new Error(err.message || 'Failed to fetch service packages');
   }
   const data = await res.json();
-  return data.data || [];
+  const rawList: any[] = data.data || [];
+  return rawList.map((p) => ({
+    ...p,
+    isPopular:
+      p.isPopular !== undefined
+        ? Boolean(p.isPopular)
+        : Boolean(
+            (p.packageName && /most popular/i.test(p.packageName)) ||
+            (p.name && /most popular/i.test(p.name))
+          ),
+  }));
 }
 
 export async function createPackage(payload: {
@@ -202,6 +215,7 @@ export async function createPackage(payload: {
   durationMinutes?: number;
   displayOrder?: number;
   isActive?: boolean;
+  isPopular?: boolean;
   features?: string[];
 }): Promise<ServicePackageRecord> {
   const res = await apiFetch('/api/service-packages', {
@@ -241,20 +255,42 @@ export async function deletePackage(id: number): Promise<any> {
 }
 
 /* ==================== 3b. SERVICE ADD-ONS (dbo.ServiceAddonMaster) ==================== */
+export type AddonPackageStatus =
+  | 'RECOMMENDED'
+  | 'OPTIONAL'
+  | 'EXTERIOR'
+  | 'INTERIOR'
+  | 'ALREADY_INCLUDED'
+  | 'NOT_AVAILABLE';
+
+export interface PackageAddonMappingRecord {
+  mappingId?: number;
+  packageId: number;
+  packageName?: string;
+  packageCode?: string;
+  status: AddonPackageStatus;
+  isActive?: boolean;
+  displayOrder?: number;
+}
+
 export interface ServiceAddonRecord {
   addonId: number;
   addonCode: string;
   addonName: string;
-  category: 'EXTERIOR' | 'INTERIOR';
+  category: string;
   customerPrice: number;
   dealerPrice: number;
   icon?: string;
   description?: string;
   displayOrder: number;
   isActive: boolean;
+  packageStatus?: AddonPackageStatus;
+  mappingId?: number;
+  mappingDisplayOrder?: number;
   packageIds?: number[];
   packageNames?: string[];
   packageCodes?: string[];
+  packageMappings?: PackageAddonMappingRecord[];
   createdDate?: string;
   modifiedDate?: string;
 }
@@ -277,7 +313,7 @@ export async function fetchAllAddons(activeOnly: boolean = false, packageId?: nu
 export async function createAddon(payload: {
   addonCode: string;
   addonName: string;
-  category: 'EXTERIOR' | 'INTERIOR';
+  category: string;
   customerPrice: number;
   dealerPrice: number;
   icon?: string;
@@ -285,6 +321,7 @@ export async function createAddon(payload: {
   displayOrder?: number;
   isActive?: boolean;
   packageIds?: number[];
+  packageMappings?: PackageAddonMappingRecord[];
 }): Promise<any> {
   const res = await apiFetch('/api/carwash/addons', {
     method: 'POST',
@@ -298,7 +335,13 @@ export async function createAddon(payload: {
   return data;
 }
 
-export async function updateAddon(id: number, payload: Partial<ServiceAddonRecord> & { packageIds?: number[] }): Promise<any> {
+export async function updateAddon(
+  id: number,
+  payload: Partial<ServiceAddonRecord> & {
+    packageIds?: number[];
+    packageMappings?: PackageAddonMappingRecord[];
+  }
+): Promise<any> {
   const res = await apiFetch(`/api/carwash/addons/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -318,6 +361,27 @@ export async function deleteAddon(id: number): Promise<any> {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || 'Failed to delete add-on service');
+  }
+  return data;
+}
+
+export async function savePackageAddonMappings(
+  packageId: number,
+  addonMappings: Array<{
+    addonId: number;
+    status: AddonPackageStatus;
+    isActive?: boolean;
+    displayOrder?: number;
+  }>
+): Promise<any> {
+  const res = await apiFetch(`/api/carwash/addons/package/${packageId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ addonMappings }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'Failed to save package add-on configuration');
   }
   return data;
 }

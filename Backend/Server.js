@@ -39,6 +39,7 @@ const addonRoutes = require('./routes/addonRoutes');
 const promotionRoutes = require('./routes/promotionRoutes');
 const { getPool, checkInitialConnection, startConnectionMonitor, markStartupReported } = require('./config/db');
 const promotionController = require('./controllers/promotionController');
+const companySettingsController = require('./controllers/companySettingsController');
 const logger = require('./utils/logger');
 
 const app = express();
@@ -93,6 +94,7 @@ app.use('/api', authRoutes); // Allows both /api/login and /api/auth/login
 const uploadsPath = path.join(__dirname, 'uploads');
 const promotionsPath = path.join(uploadsPath, 'promotions');
 const logosPath = path.join(uploadsPath, 'logos');
+const kioskPath = path.join(uploadsPath, 'kiosk');
 if (!fs.existsSync(uploadsPath)) {
   fs.mkdirSync(uploadsPath, { recursive: true });
 }
@@ -102,9 +104,14 @@ if (!fs.existsSync(promotionsPath)) {
 if (!fs.existsSync(logosPath)) {
   fs.mkdirSync(logosPath, { recursive: true });
 }
+if (!fs.existsSync(kioskPath)) {
+  fs.mkdirSync(kioskPath, { recursive: true });
+}
 app.use('/uploads', express.static(uploadsPath));
 // Database fallback for promotion images when file is not on local disk (e.g. cloud/ephemeral hosts)
 app.get('/uploads/promotions/:filename', promotionController.servePromotionImageByFilename);
+// Database fallback for kiosk header images when file is not on local disk
+app.get('/uploads/kiosk/:filename', companySettingsController.serveKioskHeaderImageByFilename);
 
 // Fast Connectivity Ping
 app.get('/api/ping', (req, res) => {

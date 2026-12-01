@@ -38,57 +38,73 @@ const ALLOWED_TRANSITIONS = {
 
 // In-memory cache for Paymodes (5 minutes TTL)
 let paymodeCache = {
-  data: null,
+  raw: null,
   timestamp: 0,
 };
 
 /**
  * 1. GET /api/carwash/paymodes
- * Fetch active payment modes directly from dbo.Paymode
+ * Fetch active payment modes directly from dbo.Paymode.
+ * If userType is 'DEALER' (or isDealer=true / query from dealer route), includes CREDIT.
+ * Otherwise, excludes CREDIT so standard customers never see or select Credit.
  */
 async function getPaymodes(req, res) {
   try {
-    if (paymodeCache.data && (Date.now() - paymodeCache.timestamp < 300000)) {
-      return res.status(200).json(paymodeCache.data);
+    const { userType, isDealer, accountType } = req.query || {};
+    const isDealerUser = (
+      isDealer === 'true' || 
+      isDealer === '1' || 
+      String(userType || '').toUpperCase() === 'DEALER' || 
+      String(accountType || '').toUpperCase() === 'DEALER' ||
+      Boolean(req.baseUrl && req.baseUrl.includes('/dealers'))
+    );
+
+    let rawPaymodes = [];
+    if (paymodeCache.raw && (Date.now() - paymodeCache.timestamp < 300000)) {
+      rawPaymodes = paymodeCache.raw;
+    } else {
+      const pool = await getPool();
+      const result = await pool.request().query(`
+        SELECT 
+          Position, 
+          RTRIM(PayMode) AS PayMode, 
+          Description, 
+          Active,
+          ExtraCharges,
+          Commission,
+          ISNULL(YeahPayEnabled, 0) AS YeahPayEnabled,
+          DeviceSN,
+          DeviceSalt
+        FROM dbo.Paymode
+        WHERE Active = 1
+        ORDER BY Position ASC;
+      `);
+
+      rawPaymodes = result.recordset.map((row) => ({
+        position: Number(row.Position),
+        payMode: (row.PayMode || '').trim(),
+        description: row.Description || '',
+        active: Boolean(row.Active),
+        extraCharges: row.ExtraCharges ? Number(row.ExtraCharges) : 0,
+        commission: row.Commission ? Number(row.Commission) : 0,
+        yeahPayEnabled: Boolean(row.YeahPayEnabled),
+        deviceSN: (row.DeviceSN || '').trim(),
+        deviceSalt: (row.DeviceSalt || '').trim(),
+      }));
+
+      paymodeCache = { raw: rawPaymodes, timestamp: Date.now() };
     }
 
-    const pool = await getPool();
-    const result = await pool.request().query(`
-      SELECT 
-        Position, 
-        RTRIM(PayMode) AS PayMode, 
-        Description, 
-        Active,
-        ExtraCharges,
-        Commission,
-        ISNULL(YeahPayEnabled, 0) AS YeahPayEnabled,
-        DeviceSN,
-        DeviceSalt
-      FROM dbo.Paymode
-      WHERE Active = 1
-      ORDER BY Position ASC;
-    `);
+    // Filter paymodes based on whether the requester is a Dealer or standard Customer
+    const filteredPaymodes = isDealerUser
+      ? rawPaymodes
+      : rawPaymodes.filter((pm) => pm.payMode.toUpperCase() !== 'CREDIT');
 
-    const paymodes = result.recordset.map((row) => ({
-      position: Number(row.Position),
-      payMode: (row.PayMode || '').trim(),
-      description: row.Description || '',
-      active: Boolean(row.Active),
-      extraCharges: row.ExtraCharges ? Number(row.ExtraCharges) : 0,
-      commission: row.Commission ? Number(row.Commission) : 0,
-      yeahPayEnabled: Boolean(row.YeahPayEnabled),
-      deviceSN: (row.DeviceSN || '').trim(),
-      deviceSalt: (row.DeviceSalt || '').trim(),
-    }));
-
-    const payload = {
+    return res.status(200).json({
       success: true,
-      count: paymodes.length,
-      data: paymodes,
-    };
-    paymodeCache = { data: payload, timestamp: Date.now() };
-
-    return res.status(200).json(payload);
+      count: filteredPaymodes.length,
+      data: filteredPaymodes,
+    });
   } catch (err) {
     console.error('[CarWash getPaymodes Error]', err);
     return res.status(500).json({
@@ -209,11 +225,11 @@ async function createOrder(req, res) {
       ? Number(settingsResult.recordset[0].GSTPercentage || 0)
       : 0;
 
-    // Check if this is a Dealer Credit Order
-    const isDealerByInfo = Boolean(dealerId) ||
+    // Check if this is a Dealer Order and whether Credit payment mode was specified
+    const isDealer = Boolean(dealerId) ||
       (safeVehicleNumber && (safeVehicleNumber.includes('DLR-') || safeVehicleNumber.includes('FLEET'))) ||
       (safeCustomerName && (safeCustomerName.toUpperCase() === 'UNIPRO' || safeCustomerName.toUpperCase().includes('DEALER')));
-    const isCreditOrder = (payMode && String(payMode).trim().toUpperCase() === 'CREDIT') || isDealerByInfo;
+    const isCreditOrder = Boolean(isDealer && payMode && String(payMode).trim().toUpperCase() === 'CREDIT');
 
     // Official pricing calculations - All prices are treated as GST Exclusive by default
     let standardPrice = Number(officialPkg.Price);
@@ -238,8 +254,8 @@ async function createOrder(req, res) {
 
     const currencyCode = (officialPkg.CurrencyCode || 'SGD').trim();
 
-    // Use dealer price if this is a dealer credit order, otherwise standard customer price
-    const packagePrice = isCreditOrder ? Number(officialDealerPrice.toFixed(2)) : Number(standardPrice.toFixed(2));
+    // Use dealer price if this is a dealer order, otherwise standard customer price
+    const packagePrice = isDealer ? Number(officialDealerPrice.toFixed(2)) : Number(standardPrice.toFixed(2));
     const orderDealerPrice = Number(officialDealerPrice.toFixed(2));
     const extraAmount = Number(additionalAmount) || 0;
     const baseAmount = Number((packagePrice + extraAmount).toFixed(2));
@@ -294,12 +310,12 @@ async function createOrder(req, res) {
       }
     }
 
-    const finalDealerId = dealerId ? parseInt(dealerId, 10) : (isDealerByInfo ? 1 : null);
+    const finalDealerId = dealerId ? parseInt(dealerId, 10) : (isDealer ? 1 : null);
     const finalPaidAmount = 0;
     const finalOutstandingAmount = isCreditOrder ? finalTotalAmount : null;
     const finalCreditStatus = isCreditOrder ? 'PENDING' : null;
     const finalPayMode = isCreditOrder ? 'CREDIT' : (payMode ? String(payMode).trim().toUpperCase() : null);
-    const finalPaymentStatus = isCreditOrder ? 'PAID' : 'PENDING';
+    const finalPaymentStatus = 'PENDING';
     const finalStatusCode = isCreditOrder ? STATUS_CODES.PAID : STATUS_CODES.DETAILS_SAVED;
 
     // 3. Insert into dbo.CarWashOrder
@@ -390,15 +406,18 @@ async function createOrder(req, res) {
         txnReq.input('processedBy', sql.NVarChar(100), safeCustomerName);
         txnReq.input('dayId', sql.Int, activeDayId);
         await txnReq.query(`
-          INSERT INTO dbo.CarWashPaymentTransaction (
-            TransactionNo, OrderId, OrderNo, PayMode, TransactionType,
-            Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
-            ProcessedBy, CreatedDate, DayId
-          ) VALUES (
-            @txnNo, @orderId, @orderNo, @payMode, @txnType,
-            @amount, @gstAmount, @netAmount, @currencyCode, @paymentStatus,
-            @processedBy, SYSDATETIME(), @dayId
-          );
+          IF NOT EXISTS (SELECT 1 FROM dbo.CarWashPaymentTransaction WHERE OrderId = @orderId AND PayMode = 'CREDIT')
+          BEGIN
+            INSERT INTO dbo.CarWashPaymentTransaction (
+              TransactionNo, OrderId, OrderNo, PayMode, TransactionType,
+              Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+              ProcessedBy, CreatedDate, DayId
+            ) VALUES (
+              @txnNo, @orderId, @orderNo, @payMode, @txnType,
+              @amount, @gstAmount, @netAmount, @currencyCode, @paymentStatus,
+              @processedBy, SYSDATETIME(), @dayId
+            );
+          END
         `);
       } catch (txnErr) {
         console.warn('[createOrder] Transaction record notice:', txnErr.message);
@@ -508,6 +527,8 @@ async function updatePayment(req, res) {
     }
 
     const trimmedPayMode = payMode.trim().toUpperCase();
+    const isCash = trimmedPayMode === 'CASH';
+    const isCredit = trimmedPayMode === 'CREDIT';
 
     // 1. Fetch current order with NOLOCK before opening transaction
     const checkReq = pool.request();
@@ -515,7 +536,7 @@ async function updatePayment(req, res) {
     const checkResult = await checkReq.query(`
       SELECT 
         OrderId, OrderNo, CustomerName, VehicleNumber, TotalAmount, GSTAmount, CurrencyCode,
-        PayMode, PaymentStatus, StatusCode, DayId
+        PayMode, PaymentStatus, StatusCode, DayId, DealerId
       FROM dbo.CarWashOrder WITH (NOLOCK)
       WHERE OrderId = @orderId;
     `);
@@ -526,6 +547,14 @@ async function updatePayment(req, res) {
 
     const currentOrder = checkResult.recordset[0];
     const oldStatusCode = currentOrder.StatusCode;
+
+    // Credit payment is exclusively permitted for registered Dealer orders
+    if (isCredit && !currentOrder.DealerId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Credit payment mode is exclusively available for registered Dealer accounts.',
+      });
+    }
 
     // Check active business day
     const activeDayReq = pool.request();
@@ -539,8 +568,8 @@ async function updatePayment(req, res) {
     // Resolve target DayId: preserve order's existing DayId or link to active day
     const targetDayId = currentOrder.DayId || (activeDay ? activeDay.DayId : null);
 
-    // If day is closed and this is a new cash/card confirmation not linked to an open day
-    if (!targetDayId && (confirmPaid || !isCash)) {
+    // If day is closed and this is a new payment confirmation not linked to an open day
+    if (!targetDayId && (confirmPaid || (!isCash && !isCredit))) {
       return res.status(403).json({
         success: false,
         dayClosed: true,
@@ -548,7 +577,7 @@ async function updatePayment(req, res) {
       });
     }
 
-    // Prevent duplicate payment confirmation
+    // Prevent duplicate payment confirmation if already fully paid
     if (confirmPaid && currentOrder.PaymentStatus === 'PAID') {
       return res.status(400).json({
         success: false,
@@ -556,19 +585,37 @@ async function updatePayment(req, res) {
       });
     }
 
-    // Determine new payment status and status code
-    const isCash = trimmedPayMode === 'CASH';
+    // Determine new payment status, status code, and credit fields
     let newPaymentStatus = currentOrder.PaymentStatus || 'PENDING';
     let newStatusCode = oldStatusCode;
     let updatePaidDate = false;
+    let newCreditStatus = null;
+    let newPaidAmount = 0;
+    let newOutstandingAmount = null;
 
-    if (confirmPaid || !isCash) {
+    if (isCredit) {
+      // Dealer Credit Flow: Do NOT treat transaction as fully paid
+      newPaymentStatus = 'PENDING';
+      newStatusCode = STATUS_CODES.PAID; // Authorized to enter car wash queue / bays
+      updatePaidDate = false;
+      newCreditStatus = 'PENDING';
+      newPaidAmount = 0;
+      newOutstandingAmount = Number(currentOrder.TotalAmount);
+    } else if (confirmPaid || !isCash) {
+      // Immediate Card / PayNow / Confirmed Payment
       newPaymentStatus = 'PAID';
       newStatusCode = oldStatusCode < STATUS_CODES.PAID ? STATUS_CODES.PAID : oldStatusCode;
       updatePaidDate = true;
+      newCreditStatus = null;
+      newPaidAmount = Number(currentOrder.TotalAmount);
+      newOutstandingAmount = 0;
     } else {
+      // Cash Flow: Payment pending cashier collection at counter
       newPaymentStatus = 'PENDING';
       newStatusCode = oldStatusCode <= STATUS_CODES.PAYMENT_PENDING ? STATUS_CODES.PAYMENT_PENDING : oldStatusCode;
+      newCreditStatus = null;
+      newPaidAmount = 0;
+      newOutstandingAmount = 0;
     }
 
     // Validate status transition
@@ -593,6 +640,9 @@ async function updatePayment(req, res) {
     updReq.input('paymentStatus', sql.VarChar(20), newPaymentStatus);
     updReq.input('paymentReference', sql.NVarChar(150), paymentReference || null);
     updReq.input('statusCode', sql.Int, newStatusCode);
+    updReq.input('paidAmount', sql.Decimal(18, 2), newPaidAmount);
+    updReq.input('outstandingAmount', sql.Decimal(18, 2), newOutstandingAmount);
+    updReq.input('creditStatus', sql.NVarChar(30), newCreditStatus);
 
     let sqlQuery = `
       UPDATE dbo.CarWashOrder
@@ -601,7 +651,10 @@ async function updatePayment(req, res) {
         PayMode = @payMode,
         PaymentStatus = @paymentStatus,
         PaymentReference = ISNULL(@paymentReference, PaymentReference),
-        StatusCode = @statusCode
+        StatusCode = @statusCode,
+        PaidAmount = @paidAmount,
+        OutstandingAmount = @outstandingAmount,
+        CreditStatus = @creditStatus
     `;
 
     if (updatePaidDate) {
@@ -612,8 +665,42 @@ async function updatePayment(req, res) {
 
     await updReq.query(sqlQuery);
 
-    // Record Payment Transaction into dbo.CarWashPaymentTransaction when paid
-    if (confirmPaid || !isCash) {
+    // Record Payment Transaction into dbo.CarWashPaymentTransaction
+    if (isCredit) {
+      // Record Credit Transaction against dealer account, preventing duplicates
+      const txReq = new sql.Request(transaction);
+      const txNo = `TX-CR-${currentOrder.OrderNo}-${Date.now().toString().slice(-4)}`;
+      txReq.input('txNo', sql.NVarChar(40), txNo);
+      txReq.input('orderId', sql.Int, orderId);
+      txReq.input('orderNo', sql.NVarChar(30), currentOrder.OrderNo);
+      txReq.input('dayId', sql.Int, targetDayId);
+      txReq.input('payMode', sql.Char(10), 'CREDIT');
+      txReq.input('txType', sql.VarChar(20), 'CREDIT');
+      const netAmountVal = Number((Number(currentOrder.TotalAmount) - Number(currentOrder.GSTAmount || 0)).toFixed(2));
+      txReq.input('amount', sql.Decimal(18, 2), currentOrder.TotalAmount);
+      txReq.input('gstAmount', sql.Decimal(18, 2), currentOrder.GSTAmount != null ? currentOrder.GSTAmount : 0);
+      txReq.input('netAmount', sql.Decimal(18, 2), netAmountVal);
+      txReq.input('currCode', sql.NVarChar(10), currentOrder.CurrencyCode || 'SGD');
+      txReq.input('paymentStatus', sql.VarChar(20), 'CREDIT');
+      txReq.input('payRef', sql.NVarChar(150), paymentReference || null);
+      txReq.input('processedBy', sql.NVarChar(100), changedBy);
+
+      await txReq.query(`
+        IF NOT EXISTS (SELECT 1 FROM dbo.CarWashPaymentTransaction WHERE OrderId = @orderId AND PayMode = 'CREDIT')
+        BEGIN
+          INSERT INTO dbo.CarWashPaymentTransaction (
+            TransactionNo, OrderId, OrderNo, DayId, PayMode, TransactionType,
+            Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+            PaymentReference, ProcessedBy, CreatedDate
+          )
+          VALUES (
+            @txNo, @orderId, @orderNo, @dayId, @payMode, @txType,
+            @amount, @gstAmount, @netAmount, @currCode, @paymentStatus,
+            @payRef, @processedBy, GETDATE()
+          );
+        END
+      `);
+    } else if (confirmPaid || !isCash) {
       const txReq = new sql.Request(transaction);
       const txNo = `TX-${currentOrder.OrderNo}-${Date.now().toString().slice(-4)}`;
       txReq.input('txNo', sql.NVarChar(40), txNo);
@@ -632,25 +719,30 @@ async function updatePayment(req, res) {
       txReq.input('processedBy', sql.NVarChar(100), changedBy);
 
       await txReq.query(`
-        INSERT INTO dbo.CarWashPaymentTransaction (
-          TransactionNo, OrderId, OrderNo, DayId, PayMode, TransactionType,
-          Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
-          PaymentReference, ProcessedBy, CreatedDate
-        )
-        VALUES (
-          @txNo, @orderId, @orderNo, @dayId, @payMode, @txType,
-          @amount, @gstAmount, @netAmount, @currCode, @paymentStatus,
-          @payRef, @processedBy, GETDATE()
-        );
+        IF NOT EXISTS (SELECT 1 FROM dbo.CarWashPaymentTransaction WHERE OrderId = @orderId AND PayMode = @payMode AND TransactionType = 'PAYMENT')
+        BEGIN
+          INSERT INTO dbo.CarWashPaymentTransaction (
+            TransactionNo, OrderId, OrderNo, DayId, PayMode, TransactionType,
+            Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+            PaymentReference, ProcessedBy, CreatedDate
+          )
+          VALUES (
+            @txNo, @orderId, @orderNo, @dayId, @payMode, @txType,
+            @amount, @gstAmount, @netAmount, @currCode, @paymentStatus,
+            @payRef, @processedBy, GETDATE()
+          );
+        END
       `);
     }
 
     // Insert history record if status changed or remarks provided
     const histRemarks =
       remarks ||
-      (confirmPaid
-        ? `Payment confirmed (${trimmedPayMode}) - S$ ${currentOrder.TotalAmount.toFixed(2)} received`
-        : `Payment mode selected at Kiosk: ${trimmedPayMode}`);
+      (isCredit
+        ? `Dealer credit authorized - S$ ${currentOrder.TotalAmount.toFixed(2)} (Payment Pending Settlement)`
+        : confirmPaid
+          ? `Payment confirmed (${trimmedPayMode}) - S$ ${currentOrder.TotalAmount.toFixed(2)} received`
+          : `Payment mode selected at Kiosk: ${trimmedPayMode}`);
 
     const histReq = new sql.Request(transaction);
     histReq.input('orderId', sql.Int, orderId);
@@ -681,6 +773,9 @@ async function updatePayment(req, res) {
         paymentReference,
         statusCode: newStatusCode,
         statusName: STATUS_NAMES[newStatusCode],
+        outstandingAmount: newOutstandingAmount,
+        paidAmount: newPaidAmount,
+        creditStatus: newCreditStatus,
       },
     });
   } catch (err) {
@@ -1072,10 +1167,10 @@ async function getOrders(req, res) {
     const normalizedFilter = filter.toUpperCase();
     if (normalizedFilter === 'PENDING_PAYMENT' || normalizedFilter === 'PENDING') {
       // Only actual unpaid orders: CASH with PENDING status or status 10/20 where paymentStatus is not PAID, excluding commercial dealer credit
-      whereConditions.push(`(o.PaymentStatus = 'PENDING' AND (RTRIM(ISNULL(o.PayMode, '')) = 'CASH' OR o.StatusCode IN (10, 20)) AND RTRIM(ISNULL(o.PayMode, '')) != 'CREDIT' AND o.DealerId IS NULL)`);
+      whereConditions.push(`(o.PaymentStatus = 'PENDING' AND (RTRIM(ISNULL(o.PayMode, '')) = 'CASH' OR o.StatusCode IN (10, 20)) AND RTRIM(ISNULL(o.PayMode, '')) != 'CREDIT')`);
     } else if (normalizedFilter === 'PAID_WAITING' || normalizedFilter === 'WAITING') {
       // Paid and waiting for bay assignment, including dealer credit accounts awaiting bay
-      whereConditions.push(`(((o.StatusCode IN (30, 40) OR (o.PaymentStatus = 'PAID' AND o.StatusCode < 50) OR (RTRIM(ISNULL(o.PayMode, '')) = 'CREDIT' AND o.StatusCode < 50) OR (o.DealerId IS NOT NULL AND o.StatusCode < 50))) AND o.StatusCode NOT IN (50, 60, 70, 80))`);
+      whereConditions.push(`(((o.StatusCode IN (30, 40) OR (o.PaymentStatus = 'PAID' AND o.StatusCode < 50) OR (RTRIM(ISNULL(o.PayMode, '')) = 'CREDIT' AND o.StatusCode < 50))) AND o.StatusCode NOT IN (50, 60, 70, 80) AND NOT (RTRIM(ISNULL(o.PayMode, '')) = 'CASH' AND o.PaymentStatus = 'PENDING'))`);
     } else if (normalizedFilter === 'IN_SERVICE') {
       whereConditions.push(`o.StatusCode = 50`);
     } else if (normalizedFilter === 'COMPLETED') {

@@ -122,6 +122,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
   const isWalkIn = !order.customerDetails?.vehicleNumber || order.customerDetails.vehicleNumber === 'WALK-IN';
   const displayPlate = isWalkIn ? 'WALK-IN' : order.customerDetails.vehicleNumber;
   const isPaid = String(order.paymentStatus).toUpperCase() === 'PAID';
+  const isCredit = String(order.paymentMode || '').toUpperCase() === 'CREDIT';
   const vehicleImgSource = getVehicleImageSource(order.vehicle);
 
   return (
@@ -129,7 +130,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
       <KioskBackground />
       {/* Top Center Logo & Header */}
       <KioskTopHeader
-        subtitle={isDealer ? "DEALER ORDER CONFIRMED" : "ORDER CONFIRMED & QUEUED"}
+        subtitle={isCredit ? "DEALER CREDIT AUTHORIZED" : "ORDER CONFIRMED & QUEUED"}
         screenName="Page6SuccessScreen.tsx"
         onExitToPos={onExitToPos}
       />
@@ -137,7 +138,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
       {/* Main Title & Status Prompt Header */}
       <View style={styles.promptHeader}>
         <Text style={styles.mainTitle}>
-          {isDealer ? "Dealer Order Registered" : "Order Placed Successfully!"}
+          {isCredit ? "Dealer Credit Registered" : "Order Placed Successfully!"}
         </Text>
         <View style={styles.titleUnderlineAccent} />
       </View>
@@ -267,19 +268,19 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
                 <View style={styles.metaRow}>
                   <Text style={styles.metaLabel}>Payment</Text>
                   <View style={styles.paymentBadgesRow}>
-                    <View style={[styles.payModePill, isDealer && styles.creditPayModePill]}>
-                      <Text style={[styles.payModePillText, isDealer && styles.creditPayModePillText]}>
+                    <View style={[styles.payModePill, isCredit && styles.creditPayModePill]}>
+                      <Text style={[styles.payModePillText, isCredit && styles.creditPayModePillText]}>
                         {order.paymentMode || 'CASH'}
                       </Text>
                     </View>
-                    <View style={[styles.paidPill, isDealer ? styles.pendingPill : (!isPaid && styles.pendingPill)]}>
+                    <View style={[styles.paidPill, isCredit ? styles.pendingPill : (!isPaid && styles.pendingPill)]}>
                       <Ionicons 
-                        name={isDealer ? "time-outline" : (isPaid ? "checkmark-circle" : "time-outline")} 
+                        name={isCredit ? "business-outline" : (isPaid ? "checkmark-circle" : "time-outline")} 
                         size={12} 
-                        color={isDealer ? "#D97706" : (isPaid ? "#059669" : "#D97706")} 
+                        color={isCredit ? "#2563EB" : (isPaid ? "#059669" : "#D97706")} 
                       />
-                      <Text style={[styles.paidPillText, isDealer ? styles.pendingPillText : (!isPaid && styles.pendingPillText)]}>
-                        {isDealer ? 'PENDING' : (order.paymentStatus || 'PAID')}
+                      <Text style={[styles.paidPillText, isCredit ? { color: '#2563EB' } : (!isPaid && styles.pendingPillText)]}>
+                        {isCredit ? 'CREDIT' : (order.paymentStatus || (isPaid ? 'PAID' : 'PENDING'))}
                       </Text>
                     </View>
                   </View>
@@ -296,7 +297,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
                   return (
                     <View>
                       <Text style={styles.totalBannerLabel}>
-                        {isDealer ? "TOTAL BILLED TO ACCOUNT" : "TOTAL AMOUNT PAID"}
+                        {isCredit ? "TOTAL BILLED TO ACCOUNT" : (isPaid ? "TOTAL AMOUNT PAID" : "TOTAL AMOUNT DUE (PAY AT COUNTER)")}
                       </Text>
                       <Text style={styles.totalBannerGst}>
                         Base: ${baseVal.toFixed(2)}{effectiveGstRate > 0 || gstVal > 0 ? ` • GST (${effectiveGstRate}%): $${gstVal.toFixed(2)}` : ''}

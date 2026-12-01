@@ -18,6 +18,7 @@ export interface CompanySettings {
   ShowHalalLogo?: boolean;
   PrinterIP?: string;
   TaxMode?: string;
+  KioskHeaderImage?: string | null;
   UpdatedOn?: string;
 }
 
@@ -123,6 +124,148 @@ export function getCompanyBannerUrl(settings?: CompanySettings | null): string {
   const base = getApiBaseUrl();
   const v = settings?.UpdatedOn ? new Date(settings.UpdatedOn).getTime() : 1;
   return `${base}/api/company-settings/banner?v=${v}`;
+}
+
+/**
+ * Returns the full URL to the Kiosk Header Image.
+ * If KioskHeaderImage is null or empty, falls back to the Company Banner URL.
+ */
+export function getKioskHeaderImageUrl(settings?: CompanySettings | null): string | null {
+  const imagePath = settings?.KioskHeaderImage;
+  const base = getApiBaseUrl().replace(/\/+$/, '');
+  const v = settings?.UpdatedOn ? new Date(settings.UpdatedOn).getTime() : Date.now();
+
+  if (imagePath && typeof imagePath === 'string' && imagePath.trim().length > 0) {
+    const cleanPath = imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
+    if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
+      return cleanPath.includes('?') ? `${cleanPath}&v=${v}` : `${cleanPath}?v=${v}`;
+    }
+    return `${base}${cleanPath}?v=${v}`;
+  }
+
+  // Fallback to existing company banner endpoint if available
+  return `${base}/api/company-settings/banner?v=${v}`;
+}
+
+/**
+ * Upload or replace the Kiosk Header Image.
+ * Supports File object or Base64 string.
+ * Automatically falls back to /api/company-settings/banner if the dedicated
+ * /kiosk-header endpoint is not yet deployed on the active backend server.
+ */
+export async function uploadKioskHeaderImage(
+  fileOrBase64: File | Blob | string,
+  fileName?: string
+): Promise<{ kioskHeaderImage: string }> {
+  const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
+  const dedicatedUrl = `${baseUrl}/api/company-settings/kiosk-header`;
+  const bannerFallbackUrl = `${baseUrl}/api/company-settings/banner`;
+
+  let response: Response | null = null;
+  let useFallback = false;
+
+  // 1. First attempt: Dedicated /api/company-settings/kiosk-header endpoint
+  try {
+    if (typeof fileOrBase64 === 'string') {
+      response = await apiFetch(dedicatedUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: fileOrBase64,
+          fileName: fileName || 'kiosk_header.png',
+        }),
+      });
+    } else {
+      const formData = new FormData();
+      formData.append('image', fileOrBase64, fileName || (fileOrBase64 as File).name || 'kiosk_header.png');
+      response = await fetch(dedicatedUrl, {
+        method: 'POST',
+        body: formData,
+      });
+    }
+
+    if (response.status === 404) {
+      useFallback = true;
+    }
+  } catch (err) {
+    useFallback = true;
+  }
+
+  // 2. Fallback attempt: Existing /api/company-settings/banner endpoint (already deployed on Railway & DB)
+  if (useFallback || !response || !response.ok) {
+    try {
+      if (typeof fileOrBase64 === 'string') {
+        response = await apiFetch(bannerFallbackUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image: fileOrBase64,
+            fileName: fileName || 'banner.png',
+          }),
+        });
+      } else {
+        const formData = new FormData();
+        formData.append('banner', fileOrBase64, fileName || (fileOrBase64 as File).name || 'banner.png');
+        response = await fetch(bannerFallbackUrl, {
+          method: 'POST',
+          body: formData,
+        });
+      }
+    } catch (fallbackErr: any) {
+      throw new Error(fallbackErr.message || 'Failed to upload header banner to server.');
+    }
+  }
+
+  if (!response || !response.ok) {
+    const errJson = await response?.json().catch(() => ({}));
+    throw new Error(errJson?.message || `Upload failed with HTTP ${response?.status || '500'}`);
+  }
+
+  const json = await response.json().catch(() => ({}));
+  const newImagePath = json.kioskHeaderImage || json.imageUrl || '/api/company-settings/banner';
+
+  // Refresh and update cache
+  if (cachedSettings) {
+    const updated = {
+      ...cachedSettings,
+      KioskHeaderImage: newImagePath,
+      UpdatedOn: new Date().toISOString(),
+    };
+    setCachedCompanySettings(updated);
+  } else {
+    fetchCompanySettings().catch(() => {});
+  }
+
+  return { kioskHeaderImage: newImagePath };
+}
+
+/**
+ * Remove the Kiosk Header Image.
+ */
+export async function removeKioskHeaderImage(): Promise<void> {
+  const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
+  const url = `${baseUrl}/api/company-settings/kiosk-header`;
+
+  const response = await apiFetch(url, {
+    method: 'DELETE',
+  });
+
+  if (!response.ok) {
+    const errJson = await response.json().catch(() => ({}));
+    throw new Error(errJson.message || `Failed to remove kiosk header image (HTTP ${response.status})`);
+  }
+
+  // Update cache
+  if (cachedSettings) {
+    const updated = {
+      ...cachedSettings,
+      KioskHeaderImage: null,
+      UpdatedOn: new Date().toISOString(),
+    };
+    setCachedCompanySettings(updated);
+  } else {
+    fetchCompanySettings().catch(() => {});
+  }
 }
 
 

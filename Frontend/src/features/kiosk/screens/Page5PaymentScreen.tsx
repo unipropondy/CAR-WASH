@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { KioskTopHeader } from '../components/KioskTopHeader';
 import { KioskBackground } from '../components/KioskBackground';
-import { PaymentMode, VehicleOption, ServiceCategory, ServicePackage, CustomerDetails } from '../types/kiosk.types';
+import { PaymentMode, VehicleOption, ServiceCategory, ServicePackage, CustomerDetails, DealerOption } from '../types/kiosk.types';
 import { fetchPaymodes, PayModeOption, CreatedOrderResponse } from '../../../services/carwashOrderApi';
 import { processYeahPayPayment } from '../../../services/yeahpayApi';
 import { getCachedGstRate, getCachedCompanySettings } from '../../../services/companySettingsApi';
@@ -28,6 +28,8 @@ interface Page5PaymentScreenProps {
   category: ServiceCategory;
   selectedPackage: ServicePackage;
   customerDetails: CustomerDetails;
+  isDealer?: boolean;
+  dealer?: DealerOption;
   initialPaymentMode?: PaymentMode;
   onConfirmPayment: (mode: PaymentMode) => void;
   onBack: () => void;
@@ -42,6 +44,8 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
   category,
   selectedPackage,
   customerDetails,
+  isDealer = false,
+  dealer,
   initialPaymentMode,
   onConfirmPayment,
   onBack,
@@ -102,7 +106,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
     try {
       setLoadingPaymodes(true);
       setPaymodeError('');
-      const data = await fetchPaymodes();
+      const data = await fetchPaymodes(isDealer);
       setPaymodes(data);
     } catch (err: any) {
       setPaymodeError(err?.message || 'Failed to load payment modes from server.');
@@ -113,7 +117,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
 
   useEffect(() => {
     loadPaymodes();
-  }, []);
+  }, [isDealer]);
 
   // YeahPay Terminal Modal States
   const [terminalModalVisible, setTerminalModalVisible] = useState(false);
@@ -318,7 +322,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
       <KioskBackground />
       {/* Top Center Logo & Header */}
       <KioskTopHeader
-        subtitle="STEP 4 OF 5: PAYMENT"
+        subtitle={isDealer ? "DEALER STEP 5 OF 5: PAYMENT" : "STEP 5 OF 5: PAYMENT"}
         screenName="PaymentScreen.tsx"
         onExitToPos={onExitToPos}
         onBack={onBack}
@@ -327,7 +331,9 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
 
       {/* Main Title & Prompt Header */}
       <View style={styles.promptHeader}>
-        <Text style={styles.mainTitle}>Select Payment Method</Text>
+        <Text style={styles.mainTitle}>
+          {isDealer ? "Select Payment / Credit Method" : "Select Payment Method"}
+        </Text>
         <View style={styles.titleUnderlineAccent} />
       </View>
 
@@ -385,17 +391,30 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 </View>
               </View>
 
-              {customerDetails?.customerName && customerDetails.customerName !== 'Walk-in Customer' && customerDetails.customerName !== 'Walk-in' && (
+              {isDealer ? (
                 <View style={styles.customerInfoBlock}>
                   <Text style={styles.customerNameTag}>
-                    👤 {customerDetails.customerName}
+                    🏢 {dealer?.name || customerDetails.customerName}
                   </Text>
-                  {customerDetails.mobileNumber && customerDetails.mobileNumber !== '-' && (
+                  {(dealer?.phone || (customerDetails.mobileNumber && customerDetails.mobileNumber !== '-')) && (
                     <Text style={styles.customerMobileTag}>
-                      • 📞 +65 {customerDetails.mobileNumber}
+                      • 📞 {dealer?.phone || customerDetails.mobileNumber}
                     </Text>
                   )}
                 </View>
+              ) : (
+                customerDetails?.customerName && customerDetails.customerName !== 'Walk-in Customer' && customerDetails.customerName !== 'Walk-in' && (
+                  <View style={styles.customerInfoBlock}>
+                    <Text style={styles.customerNameTag}>
+                      👤 {customerDetails.customerName}
+                    </Text>
+                    {customerDetails.mobileNumber && customerDetails.mobileNumber !== '-' && (
+                      <Text style={styles.customerMobileTag}>
+                        • 📞 +65 {customerDetails.mobileNumber}
+                      </Text>
+                    )}
+                  </View>
+                )
               )}
             </View>
           </View>

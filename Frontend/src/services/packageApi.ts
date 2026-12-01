@@ -140,6 +140,7 @@ export interface ServicePackageDto {
   durationMinutes?: number | null;
   displayOrder: number;
   isActive: boolean;
+  isPopular?: boolean;
   features: string[];
 }
 
@@ -181,6 +182,7 @@ export const DEFAULT_FALLBACK_PACKAGES: ServicePackage[] = [
     durationMinutes: 30,
     displayOrder: 2,
     isActive: true,
+    isPopular: true,
     features: ['Snow Foam Hand Wash', 'Tyre Dressing & Shine', 'Rim Detailing', 'Water Wax Finish', 'Interior Vacuuming', 'Dashboard Cleaning & Shine', 'Dettol Interior Wipe-Down'],
   },
   {
@@ -238,6 +240,7 @@ export const POLISHING_FALLBACK_PACKAGES: ServicePackage[] = [
     durationMinutes: 90,
     displayOrder: 2,
     isActive: true,
+    isPopular: true,
     features: ['Champion Package', '3-Layer Detailed Polishing & Sealant', 'Clay Bar Treatment', 'Glass Polishing', 'Glass Shield Coating'],
   },
   {
@@ -354,6 +357,13 @@ export async function fetchPackagesByCategory(
         durationMinutes: item.durationMinutes,
         displayOrder: item.displayOrder,
         isActive: item.isActive,
+        isPopular:
+          item.isPopular !== undefined
+            ? Boolean(item.isPopular)
+            : Boolean(
+                (item.packageName && /most popular/i.test(item.packageName)) ||
+                ((item as any).name && /most popular/i.test((item as any).name))
+              ),
         features: feats,
       };
     });
@@ -374,3 +384,21 @@ export async function fetchPackagesByCategory(
     );
   }
 }
+
+/**
+ * Toggle or set a service package's Most Popular status (1 or 0)
+ */
+export async function togglePackagePopular(packageId: number, isPopular?: boolean): Promise<boolean> {
+  try {
+    const res = await apiFetch(`/api/service-packages/${packageId}/popular`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(isPopular !== undefined ? { isPopular } : {}),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('Failed to toggle package popular status:', err);
+    return false;
+  }
+}
+

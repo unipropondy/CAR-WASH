@@ -29,6 +29,7 @@ async function getCompanySettings(req, res) {
         ShowHalalLogo,
         PrinterIP,
         TaxMode,
+        KioskHeaderImage,
         UpdatedOn
       FROM dbo.CompanySettings
     `);
@@ -74,9 +75,12 @@ async function updateCompanySettings(req, res) {
       currency,
       currencySymbol,
       taxMode,
+      kioskHeaderImage,
+      KioskHeaderImage,
     } = req.body;
 
     const finalReportEmail = reportEmail !== undefined ? reportEmail : ReportEmail;
+    const finalKioskHeaderImage = kioskHeaderImage !== undefined ? kioskHeaderImage : KioskHeaderImage;
 
     const pool = await getPool();
 
@@ -116,6 +120,7 @@ async function updateCompanySettings(req, res) {
         .input('currency', sql.NVarChar(10), currency !== undefined ? currency : null)
         .input('currencySymbol', sql.NVarChar(10), currencySymbol !== undefined ? currencySymbol : null)
         .input('taxMode', sql.NVarChar(20), taxMode !== undefined ? taxMode : null)
+        .input('kioskHeaderImage', sql.NVarChar(sql.MAX), finalKioskHeaderImage !== undefined ? finalKioskHeaderImage : null)
         .query(`
           UPDATE dbo.CompanySettings
           SET
@@ -129,6 +134,7 @@ async function updateCompanySettings(req, res) {
             Currency = COALESCE(@currency, Currency),
             CurrencySymbol = COALESCE(@currencySymbol, CurrencySymbol),
             TaxMode = COALESCE(@taxMode, TaxMode),
+            KioskHeaderImage = CASE WHEN @kioskHeaderImage IS NOT NULL THEN @kioskHeaderImage ELSE KioskHeaderImage END,
             UpdatedOn = GETDATE()
           WHERE Id = @id;
         `);
@@ -151,6 +157,7 @@ async function updateCompanySettings(req, res) {
         HalalLogoUrl,
         PrinterIP,
         TaxMode,
+        KioskHeaderImage,
         UpdatedOn
       FROM dbo.CompanySettings
     `);
@@ -320,6 +327,278 @@ async function uploadCompanyBanner(req, res) {
   });
 }
 
+const KIOSK_UPLOADS_DIR = path.join(__dirname, '..', 'uploads', 'kiosk');
+if (!fs.existsSync(KIOSK_UPLOADS_DIR)) {
+  fs.mkdirSync(KIOSK_UPLOADS_DIR, { recursive: true });
+}
+
+const kioskHeaderUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
+  fileFilter: (req, file, cb) => {
+    const allowed = ['.jpg', '.jpeg', '.png'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowed.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid image format. Allowed formats: PNG, JPG, JPEG.'), false);
+    }
+  },
+});
+
+/**
+ * GET /api/company-settings/kiosk-header
+ * Stream the kiosk header image from disk or SQL Server
+ */
+async function getKioskHeaderImage(req, res) {
+  try {
+    const pool = await getPool();
+    const result = await pool.request().query(
+      `SELECT TOP 1 KioskHeaderImage, KioskHeaderImageData, KioskHeaderImageMimeType FROM dbo.CompanySettings`
+    );
+    const row = result.recordset && result.recordset[0];
+    if (!row || (!row.KioskHeaderImage && !row.KioskHeaderImageData)) {
+      return res.status(404).json({ success: false, message: 'No kiosk header image configured.' });
+    }
+
+    // 1. Check if file exists on disk
+    if (row.KioskHeaderImage) {
+      const sanitizedRel = String(row.KioskHeaderImage).replace(/^\/+/, '');
+      const localPath = path.join(__dirname, '..', sanitizedRel);
+      if (fs.existsSync(localPath)) {
+        const ext = path.extname(localPath).toLowerCase();
+        const mime = row.KioskHeaderImageMimeType || (ext === '.png' ? 'image/png' : 'image/jpeg');
+        res.set('Content-Type', mime);
+        res.set('Cache-Control', 'public, max-age=86400');
+        return res.send(fs.readFileSync(localPath));
+      }
+    }
+
+    // 2. Fallback to SQL Server binary storage
+    if (row.KioskHeaderImageData) {
+      res.set('Content-Type', row.KioskHeaderImageMimeType || 'image/png');
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(row.KioskHeaderImageData);
+    }
+
+    return res.status(404).json({ success: false, message: 'Kiosk header image file not found.' });
+  } catch (err) {
+    console.error('[getKioskHeaderImage Error]', err);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve kiosk header image.' });
+  }
+}
+
+/**
+ * Express static fallback for /uploads/kiosk/:filename
+ */
+async function serveKioskHeaderImageByFilename(req, res) {
+  try {
+    const { filename } = req.params;
+    const safeName = path.basename(filename);
+    const filePath = path.join(KIOSK_UPLOADS_DIR, safeName);
+
+    if (fs.existsSync(filePath)) {
+      const ext = path.extname(safeName).toLowerCase();
+      const mime = ext === '.png' ? 'image/png' : 'image/jpeg';
+      res.set('Content-Type', mime);
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(filePath);
+    }
+
+    const pool = await getPool();
+    const result = await pool.request().query(
+      `SELECT TOP 1 KioskHeaderImageData, KioskHeaderImageMimeType FROM dbo.CompanySettings WHERE KioskHeaderImage LIKE '%${safeName}%' OR KioskHeaderImageData IS NOT NULL`
+    );
+    const row = result.recordset && result.recordset[0];
+    if (row && row.KioskHeaderImageData) {
+      try {
+        if (!fs.existsSync(KIOSK_UPLOADS_DIR)) fs.mkdirSync(KIOSK_UPLOADS_DIR, { recursive: true });
+        fs.writeFileSync(filePath, row.KioskHeaderImageData);
+      } catch (writeErr) {}
+      res.set('Content-Type', row.KioskHeaderImageMimeType || 'image/png');
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(row.KioskHeaderImageData);
+    }
+
+    return res.status(404).json({ success: false, message: 'Image not found' });
+  } catch (err) {
+    console.error('[serveKioskHeaderImageByFilename Error]', err);
+    return res.status(500).json({ success: false, message: 'Failed to serve kiosk image' });
+  }
+}
+
+/**
+ * POST /api/company-settings/kiosk-header
+ * Upload or replace Kiosk Header Image (multipart or base64)
+ */
+async function uploadKioskHeaderImage(req, res) {
+  const processUpload = async () => {
+    try {
+      let imageBuffer = null;
+      let mimeType = 'image/png';
+      let originalExt = '.png';
+
+      if (req.file) {
+        imageBuffer = req.file.buffer;
+        mimeType = req.file.mimetype || 'image/png';
+        const ext = path.extname(req.file.originalname).toLowerCase();
+        if (ext) originalExt = ext;
+        if (!['.png', '.jpg', '.jpeg'].includes(originalExt)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid image format. Allowed formats: PNG, JPG, JPEG.',
+          });
+        }
+      } else if (req.body && (req.body.image || req.body.kioskHeaderImage)) {
+        const raw = req.body.image || req.body.kioskHeaderImage;
+        if (typeof raw === 'string') {
+          if (raw.startsWith('data:')) {
+            const match = raw.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) {
+              mimeType = match[1].toLowerCase();
+              imageBuffer = Buffer.from(match[2], 'base64');
+              if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+                originalExt = '.jpg';
+              } else if (mimeType === 'image/png') {
+                originalExt = '.png';
+              } else {
+                return res.status(400).json({
+                  success: false,
+                  message: `Invalid image format: ${mimeType}. Allowed formats: PNG, JPG, JPEG.`,
+                });
+              }
+            }
+          } else {
+            imageBuffer = Buffer.from(raw, 'base64');
+            if (req.body.fileName) {
+              const fExt = path.extname(req.body.fileName).toLowerCase();
+              if (['.png', '.jpg', '.jpeg'].includes(fExt)) originalExt = fExt;
+            }
+          }
+        }
+      }
+
+      if (!imageBuffer || imageBuffer.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'No image data provided. Please select a PNG, JPG, or JPEG file.',
+        });
+      }
+
+      // Allowed formats: PNG, JPG, JPEG
+      const allowedExts = ['.png', '.jpg', '.jpeg'];
+      if (!allowedExts.includes(originalExt)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid image format. Supported formats: PNG, JPG, JPEG.',
+        });
+      }
+
+      if (!fs.existsSync(KIOSK_UPLOADS_DIR)) {
+        fs.mkdirSync(KIOSK_UPLOADS_DIR, { recursive: true });
+      }
+
+      const filename = `kiosk_header_${Date.now()}${originalExt}`;
+      const fullPath = path.join(KIOSK_UPLOADS_DIR, filename);
+      fs.writeFileSync(fullPath, imageBuffer);
+
+      const relativePath = `/uploads/kiosk/${filename}`;
+
+      const pool = await getPool();
+
+      // Check and delete previous local file if existing
+      const prevRes = await pool.request().query(`SELECT TOP 1 KioskHeaderImage FROM dbo.CompanySettings`);
+      const oldPath = prevRes.recordset && prevRes.recordset[0] && prevRes.recordset[0].KioskHeaderImage;
+      if (oldPath && typeof oldPath === 'string' && oldPath.startsWith('/uploads/kiosk/')) {
+        const oldFile = path.join(__dirname, '..', oldPath.replace(/^\/+/, ''));
+        if (fs.existsSync(oldFile) && oldFile !== fullPath) {
+          try { fs.unlinkSync(oldFile); } catch (e) {}
+        }
+      }
+
+      await pool.request()
+        .input('kioskHeaderImage', sql.NVarChar(sql.MAX), relativePath)
+        .input('kioskHeaderImageData', sql.VarBinary(sql.MAX), imageBuffer)
+        .input('kioskHeaderImageMimeType', sql.NVarChar(100), mimeType)
+        .query(`
+          UPDATE dbo.CompanySettings 
+          SET 
+            KioskHeaderImage = @kioskHeaderImage,
+            KioskHeaderImageData = @kioskHeaderImageData,
+            KioskHeaderImageMimeType = @kioskHeaderImageMimeType,
+            UpdatedOn = GETDATE()
+          WHERE Id = '1'
+        `);
+
+      return res.json({
+        success: true,
+        message: 'Kiosk header image uploaded successfully.',
+        kioskHeaderImage: relativePath,
+        imageUrl: relativePath,
+      });
+    } catch (e) {
+      console.error('[uploadKioskHeaderImage Error]', e);
+      return res.status(500).json({ success: false, message: e.message });
+    }
+  };
+
+  const isMultipart = Boolean(
+    req.headers &&
+    typeof req.headers['content-type'] === 'string' &&
+    req.headers['content-type'].includes('multipart/form-data')
+  );
+
+  if (isMultipart) {
+    const uploadMiddleware = kioskHeaderUpload.single('image');
+    uploadMiddleware(req, res, async (err) => {
+      if (err) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      await processUpload();
+    });
+  } else {
+    await processUpload();
+  }
+}
+
+/**
+ * DELETE /api/company-settings/kiosk-header
+ * Remove Kiosk Header Image
+ */
+async function deleteKioskHeaderImage(req, res) {
+  try {
+    const pool = await getPool();
+
+    // Remove file from disk
+    const prevRes = await pool.request().query(`SELECT TOP 1 KioskHeaderImage FROM dbo.CompanySettings`);
+    const oldPath = prevRes.recordset && prevRes.recordset[0] && prevRes.recordset[0].KioskHeaderImage;
+    if (oldPath && typeof oldPath === 'string' && oldPath.startsWith('/uploads/kiosk/')) {
+      const oldFile = path.join(__dirname, '..', oldPath.replace(/^\/+/, ''));
+      if (fs.existsSync(oldFile)) {
+        try { fs.unlinkSync(oldFile); } catch (e) {}
+      }
+    }
+
+    await pool.request().query(`
+      UPDATE dbo.CompanySettings
+      SET 
+        KioskHeaderImage = NULL,
+        KioskHeaderImageData = NULL,
+        KioskHeaderImageMimeType = NULL,
+        UpdatedOn = GETDATE()
+      WHERE Id = '1'
+    `);
+
+    return res.json({
+      success: true,
+      message: 'Kiosk header image removed successfully.',
+    });
+  } catch (err) {
+    console.error('[deleteKioskHeaderImage Error]', err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
 module.exports = {
   getCompanySettings,
   updateCompanySettings,
@@ -327,5 +606,9 @@ module.exports = {
   getCompanyBanner,
   uploadCompanyLogo,
   uploadCompanyBanner,
+  getKioskHeaderImage,
+  uploadKioskHeaderImage,
+  deleteKioskHeaderImage,
+  serveKioskHeaderImageByFilename,
 };
 

@@ -126,9 +126,13 @@ export interface OrderStatusHistoryItem {
 
 /**
  * 1. Fetch active payment modes from dbo.Paymode
+ * If isDealer is true, includes Dealer-only modes like CREDIT.
+ * Otherwise, excludes CREDIT so standard customers only see public modes.
  */
-export async function fetchPaymodes(): Promise<PayModeOption[]> {
-  const url = `${getBaseUrl()}/paymodes`;
+export async function fetchPaymodes(isDealer?: boolean): Promise<PayModeOption[]> {
+  const url = isDealer 
+    ? `${getBaseUrl()}/paymodes?userType=DEALER` 
+    : `${getBaseUrl()}/paymodes?userType=CUSTOMER`;
   const res = await apiFetch(url);
   if (!res.ok) {
     throw new Error(`Failed to fetch paymodes: HTTP ${res.status}`);

@@ -53,6 +53,7 @@ async function getPackages(req, res) {
         p.DurationMinutes,
         p.DisplayOrder,
         p.IsActive,
+        p.IsPopular,
         p.CreatedDate
       FROM dbo.ServicePackageMaster p
       LEFT JOIN dbo.ServiceCategoryMaster c ON p.ServiceCategoryId = c.ServiceCategoryId
@@ -131,6 +132,7 @@ async function getPackages(req, res) {
         durationMinutes: row.DurationMinutes,
         displayOrder: row.DisplayOrder ?? 0,
         isActive: Boolean(row.IsActive),
+        isPopular: Boolean(row.IsPopular),
         createdDate: row.CreatedDate,
         features: features,
         featureList: featuresByPkg[row.PackageId] || [],
@@ -222,6 +224,7 @@ async function createPackage(req, res) {
       durationMinutes,
       displayOrder = 1,
       isActive = true,
+      isPopular = false,
       features = [],
     } = req.body || {};
 
@@ -269,6 +272,7 @@ async function createPackage(req, res) {
     insertReq.input('duration', sql.Int, durationMinutes ? parseInt(durationMinutes, 10) : null);
     insertReq.input('order', sql.Int, parseInt(displayOrder || '1', 10));
     insertReq.input('active', sql.Bit, isActive ? 1 : 0);
+    insertReq.input('popular', sql.Bit, (isPopular === true || isPopular === 1 || isPopular === '1') ? 1 : 0);
 
     const result = await insertReq.query(`
       INSERT INTO dbo.ServicePackageMaster (
@@ -284,9 +288,10 @@ async function createPackage(req, res) {
         DurationMinutes,
         DisplayOrder,
         IsActive,
+        IsPopular,
         CreatedDate
       )
-      OUTPUT INSERTED.PackageId, INSERTED.ServiceCategoryId, INSERTED.PackageCode, INSERTED.PackageName, INSERTED.Price, INSERTED.DealerPrice, INSERTED.GSTPercent, INSERTED.IsActive, INSERTED.CreatedDate
+      OUTPUT INSERTED.PackageId, INSERTED.ServiceCategoryId, INSERTED.PackageCode, INSERTED.PackageName, INSERTED.Price, INSERTED.DealerPrice, INSERTED.GSTPercent, INSERTED.IsActive, INSERTED.IsPopular, INSERTED.CreatedDate
       VALUES (
         @catId,
         @code,
@@ -300,6 +305,7 @@ async function createPackage(req, res) {
         @duration,
         @order,
         @active,
+        @popular,
         GETDATE()
       );
     `);
@@ -374,6 +380,7 @@ async function updatePackage(req, res) {
       durationMinutes,
       displayOrder,
       isActive,
+      isPopular,
       features,
     } = req.body || {};
 
@@ -431,6 +438,10 @@ async function updatePackage(req, res) {
     if (isActive !== undefined) {
       reqDb.input('act', sql.Bit, isActive ? 1 : 0);
       updates.push(`IsActive = @act`);
+    }
+    if (isPopular !== undefined) {
+      reqDb.input('pop', sql.Bit, (isPopular === true || isPopular === 1 || isPopular === '1') ? 1 : 0);
+      updates.push(`IsPopular = @pop`);
     }
 
     if (updates.length > 0) {
@@ -773,6 +784,66 @@ async function getAllPackageVehicleTypePrices(req, res) {
   }
 }
 
+/**
+ * 9. PUT/PATCH /api/service-packages/:id/popular
+ * Quick toggle or set popular status (1 or 0)
+ */
+async function togglePackagePopular(req, res) {
+  try {
+    const packageId = parseInt(req.params.id, 10);
+    if (isNaN(packageId)) {
+      return res.status(400).json({ success: false, message: 'Invalid Package ID' });
+    }
+    const { isPopular } = req.body || {};
+    const pool = await getPool();
+    const request = pool.request().input('id', sql.Int, packageId);
+
+    let query;
+    if (isPopular !== undefined) {
+      const popBit = (isPopular === true || isPopular === 1 || isPopular === '1') ? 1 : 0;
+      request.input('pop', sql.Bit, popBit);
+      query = `
+        UPDATE dbo.ServicePackageMaster
+        SET IsPopular = @pop
+        OUTPUT inserted.PackageId, inserted.PackageName, inserted.IsPopular
+        WHERE PackageId = @id;
+      `;
+    } else {
+      query = `
+        UPDATE dbo.ServicePackageMaster
+        SET IsPopular = CASE WHEN IsPopular = 1 THEN 0 ELSE 1 END
+        OUTPUT inserted.PackageId, inserted.PackageName, inserted.IsPopular
+        WHERE PackageId = @id;
+      `;
+    }
+
+    const result = await request.query(query);
+    if (!result.recordset || result.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Package not found' });
+    }
+
+    invalidatePackageCache();
+
+    const updatedRow = result.recordset[0];
+    return res.status(200).json({
+      success: true,
+      message: `Package "${updatedRow.PackageName}" ${updatedRow.IsPopular ? 'marked as Most Popular' : 'set to Normal'}.`,
+      data: {
+        packageId: updatedRow.PackageId,
+        packageName: updatedRow.PackageName,
+        isPopular: Boolean(updatedRow.IsPopular),
+      },
+    });
+  } catch (err) {
+    console.error('[togglePackagePopular Error]', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update popular status',
+      error: err.message,
+    });
+  }
+}
+
 module.exports = {
   getPackages,
   getPackageFeatures,
@@ -782,4 +853,5 @@ module.exports = {
   getPackageVehicleTypePrices,
   upsertPackageVehicleTypePrice,
   getAllPackageVehicleTypePrices,
+  togglePackagePopular,
 };

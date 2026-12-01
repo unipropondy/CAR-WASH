@@ -77,6 +77,7 @@ export interface ServicePackage {
   durationMinutes?: number | null;
   displayOrder?: number;
   isActive?: boolean;
+  isPopular?: boolean;
   description: string;
   features: string[];
   /** Vehicle-type-specific prices loaded from ServicePackageVehicleTypePrice table */

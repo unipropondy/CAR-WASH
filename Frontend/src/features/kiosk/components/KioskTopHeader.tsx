@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { makeShadow } from '../../../theme/shadows';
 import { useKioskLanguageStore } from '../store/kioskLanguageStore';
@@ -14,6 +15,7 @@ import {
   fetchCompanySettings,
   subscribeCompanySettings,
   getCompanyBannerUrl,
+  getKioskHeaderImageUrl,
 } from '../../../services/companySettingsApi';
 
 export interface KioskTopHeaderProps {
@@ -29,22 +31,56 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
   subtitle,
   screenName,
   onExitToPos,
-  showExitPos = false,
+  showExitPos,
   onBack,
   backLabel = 'Back',
 }) => {
   const { language } = useKioskLanguageStore();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
-  const { isTallKiosk, isLandscapeShort, contentMaxWidth, horizontalPadding, scaleSize } = useKioskResponsive();
+  const { isTallKiosk, isLandscape, isLandscapeShort, contentMaxWidth, horizontalPadding, scaleSize } = useKioskResponsive();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+
   const [isHelpRequested, setIsHelpRequested] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(() => getCachedCompanySettings());
+  // Default to 3.6 (the exact aspect ratio of the RedBay kiosk header banner: 8794x2445)
+  const [aspectRatio, setAspectRatio] = useState<number>(3.6);
 
-  React.useEffect(() => {
+  const shouldShowExitPos = showExitPos === true;
+
+  useEffect(() => {
     const unsub = subscribeCompanySettings((s) => { if (s) setCompanySettings(s); });
-    fetchCompanySettings().then(setCompanySettings).catch(() => {});
+    fetchCompanySettings().then(setCompanySettings).catch(() => { });
     return unsub;
   }, []);
+
+  const kioskHeaderImageUrl = getKioskHeaderImageUrl(companySettings);
+  const hasCustomHeader = Boolean(kioskHeaderImageUrl);
+
+  // Dynamically detect true image aspect ratio to prevent stretching or distortion
+  useEffect(() => {
+    if (kioskHeaderImageUrl) {
+      if (typeof window !== 'undefined' && typeof (window as any).Image !== 'undefined') {
+        const img = new (window as any).Image();
+        img.onload = () => {
+          if (img.naturalWidth && img.naturalHeight) {
+            setAspectRatio(img.naturalWidth / img.naturalHeight);
+          }
+        };
+        img.src = kioskHeaderImageUrl;
+      } else {
+        Image.getSize(
+          kioskHeaderImageUrl,
+          (w, h) => {
+            if (w > 0 && h > 0) {
+              setAspectRatio(w / h);
+            }
+          },
+          () => {}
+        );
+      }
+    }
+  }, [kioskHeaderImageUrl]);
 
   const handleRequestHelp = async () => {
     setIsHelpRequested(true);
@@ -60,66 +96,150 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
     }, 20000);
   };
 
+  // Responsive full-width banner height that scales perfectly with screen width
+  const calculatedHeight = Math.round(screenWidth / (aspectRatio || 3.6));
+  const bannerHeight = isLandscape
+    ? Math.min(calculatedHeight, Math.round(screenHeight * (isLandscapeShort ? 0.22 : 0.28)))
+    : calculatedHeight;
+
+  // Height for the curved racing wave red section - enlarged for comfortable 48px touch targets
+  const sectionHeight = isLandscapeShort ? 68 : isTallKiosk ? 84 : 76;
+
   const dynamicLogoWidth = scaleSize(160, 130, 210);
   const dynamicLogoHeight = scaleSize(40, 32, 52);
 
   return (
-    <View style={styles.headerWrapper}>
-      <View style={[styles.floatingRow, { maxWidth: contentMaxWidth, paddingHorizontal: horizontalPadding }]}>
-        {/* Left: Back Button */}
-        <View style={styles.sideCol}>
-          {onBack ? (
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={onBack}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={backLabel || "Go back"}
-            >
-              <Ionicons name="arrow-back" size={22} color="#0F172A" />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.placeholder} />
-          )}
-        </View>
-
-        {/* Center: RedBay Logo in Black Pill Badge */}
-        <TouchableOpacity
-          style={styles.logoPill}
-          activeOpacity={onExitToPos ? 0.85 : 1}
-          onLongPress={onExitToPos}
-          delayLongPress={1800}
-        >
+    <View style={styles.headerWrapper} pointerEvents="box-none">
+      {/* 1. Full-Width Kiosk Header Image: Edge-to-edge from left to right */}
+      {kioskHeaderImageUrl ? (
+        <View style={[styles.fullWidthBannerContainer, { height: bannerHeight }]}>
           <Image
-            source={{ uri: getCompanyBannerUrl(companySettings) }}
-            style={[styles.logoImage, { width: dynamicLogoWidth, height: dynamicLogoHeight }]}
-            resizeMode="contain"
+            source={{ uri: kioskHeaderImageUrl }}
+            style={[styles.fullWidthBannerImage, { width: '100%', height: '100%' }]}
+            resizeMode="cover"
+            accessibilityLabel="Kiosk Header Banner"
           />
-        </TouchableOpacity>
+        </View>
+      ) : null}
 
-        {/* Right: Help Button (+ optional Staff POS button if explicitly enabled) */}
-        <View style={[styles.sideCol, styles.sideColRight]}>
-          {showExitPos && onExitToPos && (
+      {/* 2. Directly below image: Full-width RED section styled like the bottom racing UI */}
+      <View style={[styles.redSectionContainer, { height: sectionHeight }]} pointerEvents="box-none">
+        {/* Layered Racing Wave SVG: Charcoal under-layer, Red gradient swoosh, White racing stripe */}
+        <Svg
+          width={screenWidth}
+          height={sectionHeight}
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        >
+          <Defs>
+            <LinearGradient id="kioskHeaderRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#B30512" stopOpacity="1" />
+              <Stop offset="45%" stopColor="#E90617" stopOpacity="1" />
+              <Stop offset="100%" stopColor="#F43F5E" stopOpacity="1" />
+            </LinearGradient>
+            <LinearGradient id="kioskHeaderDarkGrad" x1="0%" y1="0%" x2="100%" y2="50%">
+              <Stop offset="0%" stopColor="#0B0F19" stopOpacity="0.95" />
+              <Stop offset="50%" stopColor="#1E293B" stopOpacity="0.98" />
+              <Stop offset="100%" stopColor="#090D16" stopOpacity="0.95" />
+            </LinearGradient>
+          </Defs>
+
+          {/* Charcoal / Asphalt Wave Accent Layer (referring to bottom UI) */}
+          <Path
+            d={`M -20,-5 L ${screenWidth + 20},-5 L ${screenWidth + 20},${sectionHeight * 0.84} Q ${screenWidth * 0.38},${sectionHeight * 1.05} -20,${sectionHeight * 0.88} Z`}
+            fill="url(#kioskHeaderDarkGrad)"
+          />
+
+          {/* Dynamic Racing Red Swoosh Wave (referring to bottom UI) */}
+          <Path
+            d={`M -20,-5 L ${screenWidth + 20},-5 L ${screenWidth + 20},${sectionHeight * 0.72} Q ${screenWidth * 0.52},${sectionHeight * 0.98} -20,${sectionHeight * 0.78} Z`}
+            fill="url(#kioskHeaderRedGrad)"
+          />
+
+          {/* White Accent Highlight Racing Stripe (referring to bottom UI) */}
+          <Path
+            d={`M -20,${sectionHeight * 0.78} Q ${screenWidth * 0.52},${sectionHeight * 0.98} ${screenWidth + 20},${sectionHeight * 0.72}`}
+            stroke="#FFFFFF"
+            strokeWidth="2.5"
+            strokeOpacity="0.9"
+            fill="none"
+          />
+        </Svg>
+
+        {/* Foreground Content: Staff POS on Left, Clean Center (no step badge), ? Help on Right */}
+        <View
+          style={[styles.redSectionContent, { maxWidth: contentMaxWidth, paddingHorizontal: horizontalPadding }]}
+          pointerEvents="box-none"
+        >
+          {/* Left: Back Button & Staff POS (Staff POS shown ONLY on customer login) */}
+          <View style={styles.leftCol} pointerEvents="box-none">
+            {onBack && (
+              <TouchableOpacity
+                style={styles.backBtnRed}
+                onPress={onBack}
+                activeOpacity={0.7}
+                hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                accessibilityRole="button"
+                accessibilityLabel={backLabel || "Go back"}
+              >
+                <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+              </TouchableOpacity>
+            )}
+
+            {shouldShowExitPos && onExitToPos && (
+              <TouchableOpacity
+                style={styles.staffBtnRed}
+                onPress={onExitToPos}
+                activeOpacity={0.7}
+                hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                accessibilityRole="button"
+                accessibilityLabel="Exit to Staff POS"
+              >
+                <Ionicons name="apps-outline" size={16} color="#FFFFFF" style={styles.staffIcon} />
+                <Text style={styles.staffBtnTextRed}>{t.staffPos || 'Staff POS'}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Center: Clean spacing - Step buttons/badges removed as requested */}
+          <View style={styles.centerCol} pointerEvents="box-none">
+            {!hasCustomHeader ? (
+              <TouchableOpacity
+                style={styles.defaultLogoPill}
+                activeOpacity={onExitToPos ? 0.85 : 1}
+                onLongPress={onExitToPos}
+                delayLongPress={1800}
+              >
+                <Image
+                  source={{ uri: getCompanyBannerUrl(companySettings) }}
+                  style={[styles.defaultLogoImage, { width: dynamicLogoWidth, height: dynamicLogoHeight }]}
+                  resizeMode="contain"
+                />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {/* Right: Help Button with stable dimensions and consistent icon alignment */}
+          <View style={styles.rightCol} pointerEvents="box-none">
             <TouchableOpacity
-              style={styles.staffBtn}
-              onPress={onExitToPos}
-              activeOpacity={0.8}
+              style={[styles.helpBtnRed, isHelpRequested && styles.helpBtnRedActive]}
+              onPress={handleRequestHelp}
+              activeOpacity={0.7}
+              hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+              accessibilityRole="button"
+              accessibilityLabel="Request staff help"
             >
-              <Text style={styles.staffBtnText}>{t.staffPos || 'Staff POS'}</Text>
+              <Ionicons
+                name={isHelpRequested ? "checkmark-circle" : "help-circle"}
+                size={22}
+                color={isHelpRequested ? "#DC2626" : RED_BAY_COLORS.primary}
+                style={styles.helpIcon}
+              />
+              <Text style={[styles.helpBtnTextRed, isHelpRequested && styles.helpBtnTextRedActive]}>
+                {isHelpRequested ? 'Help Sent' : 'Help'}
+              </Text>
             </TouchableOpacity>
-          )}
-
-          <TouchableOpacity
-            style={[styles.helpBtn, isHelpRequested && styles.helpBtnActive]}
-            onPress={handleRequestHelp}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Request staff help"
-          >
-            <Text style={[styles.helpBtnText, isHelpRequested && styles.helpBtnTextActive]}>
-              {isHelpRequested ? '🚨 Help Sent' : '? Help'}
-            </Text>
-          </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -139,94 +259,134 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
 const styles = StyleSheet.create({
   headerWrapper: {
     width: '100%',
-    paddingTop: 14,
-    paddingBottom: 6,
-    zIndex: 10,
+    zIndex: 20,
     backgroundColor: 'transparent',
+    overflow: 'visible',
   },
-  floatingRow: {
+  fullWidthBannerContainer: {
+    width: '100%',
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  fullWidthBannerImage: {
+    width: '100%',
+    height: '100%',
+  },
+  redSectionContainer: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'visible',
+    justifyContent: 'center',
+    zIndex: 20,
+  },
+  redSectionContent: {
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    zIndex: 30,
+    paddingTop: 6,
+    paddingBottom: 16,
   },
-  sideCol: {
-    width: 100,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  sideColRight: {
-    alignItems: 'flex-end',
+  leftCol: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 120,
+    zIndex: 40,
   },
-  placeholder: {
-    width: 44,
-    height: 44,
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+  centerCol: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    ...makeShadow('#000000', { width: 0, height: 2 }, 0.08, 6, 2),
+    paddingHorizontal: 8,
+    zIndex: 30,
   },
-  logoPill: {
+  rightCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    minWidth: 120,
+    zIndex: 40,
+  },
+  backBtnRed: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    ...makeShadow('#000000', { width: 0, height: 2 }, 0.25, 4, 2),
+  },
+  staffBtnRed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    zIndex: 50,
+    ...makeShadow('#000000', { width: 0, height: 2 }, 0.25, 4, 2),
+  },
+  staffIcon: {
+    marginRight: 6,
+  },
+  staffBtnTextRed: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  defaultLogoPill: {
     backgroundColor: '#000000',
-    borderRadius: 24,
+    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: '#1E293B',
-    paddingHorizontal: 20,
-    paddingVertical: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...makeShadow('#000000', { width: 0, height: 4 }, 0.22, 10, 3),
-  },
-  logoImage: {
-    width: 160,
-    height: 40,
-  },
-  staffBtn: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  staffBtnText: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  helpBtn: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#FCA5A5',
-    borderRadius: 18,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    ...makeShadow('#E11D48', { width: 0, height: 2 }, 0.12, 6, 2),
   },
-  helpBtnActive: {
+  defaultLogoImage: {
+    width: 160,
+    height: 38,
+  },
+  helpBtnRed: {
+    height: 48,
+    minWidth: 124,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    ...makeShadow('#000000', { width: 0, height: 2 }, 0.25, 6, 2),
+  },
+  helpBtnRedActive: {
     backgroundColor: '#FEF2F2',
-    borderColor: RED_BAY_COLORS.primary,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
   },
-  helpBtnText: {
-    color: '#E11D48',
-    fontSize: 15,
+  helpIcon: {
+    marginRight: 6,
+  },
+  helpBtnTextRed: {
+    color: RED_BAY_COLORS.primary,
+    fontSize: 14,
     fontWeight: '900',
     letterSpacing: 0.3,
   },
-  helpBtnTextActive: {
-    color: '#991B1B',
+  helpBtnTextRedActive: {
+    color: '#DC2626',
+    fontWeight: '800',
   },
 });

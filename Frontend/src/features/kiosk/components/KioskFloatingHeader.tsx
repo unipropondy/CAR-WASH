@@ -34,7 +34,7 @@ export const KioskFloatingHeader: React.FC<KioskFloatingHeaderProps> = ({
 
   React.useEffect(() => {
     const unsub = subscribeCompanySettings((s) => { if (s) setCompanySettings(s); });
-    fetchCompanySettings().then(setCompanySettings).catch(() => {});
+    fetchCompanySettings().then(setCompanySettings).catch(() => { });
     return unsub;
   }, []);
 

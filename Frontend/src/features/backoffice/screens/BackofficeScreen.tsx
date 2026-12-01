@@ -42,6 +42,7 @@ import { DealerCreditHistoryView } from '../components/DealerCreditHistoryView';
 import { DealerCreditSettlementView } from '../components/DealerCreditSettlementView';
 import { DealerVehicleHistoryView } from '../components/DealerVehicleHistoryView';
 import { OffersPromotionsView } from '../components/OffersPromotionsView';
+import { KioskSettingsView } from '../components/KioskSettingsView';
 
 // ── Services & APIs ──
 import {
@@ -95,7 +96,10 @@ import {
   createAddon,
   updateAddon,
   deleteAddon,
+  savePackageAddonMappings,
   ServiceAddonRecord,
+  AddonPackageStatus,
+  PackageAddonMappingRecord,
   fetchAuditLogs,
   AuditLogRecord,
   getExportUrl,
@@ -105,6 +109,7 @@ import {
   fetchVehicleTypePricesForPackage,
   updateVehicleTypePrice,
   VehicleTypePrice,
+  togglePackagePopular,
 } from '../../../services/packageApi';
 
 import {
@@ -336,6 +341,7 @@ type NavId =
   | 'dealer-settlement'
   | 'dealer-history'
   | 'promotions'
+  | 'kiosk'
   | 'paymodes'
   | 'users'
   | 'user-groups'
@@ -1258,6 +1264,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   const [pDuration, setPDuration] = useState('20');
   const [pOrder, setPOrder] = useState('1');
   const [pActive, setPActive] = useState(true);
+  const [pPopular, setPPopular] = useState(false);
   const [pFeatures, setPFeatures] = useState('');
   const [packageSortAsc, setPackageSortAsc] = useState<boolean>(true);
 
@@ -1266,6 +1273,10 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   const [pkgVehiclePricesLoading, setPkgVehiclePricesLoading] = useState(false);
   const [pkgVehiclePricesSaving, setPkgVehiclePricesSaving] = useState(false);
   const [pkgSaving, setPkgSaving] = useState(false);
+
+  // Package-wise Add-on Configuration state inside the edit/add package modal
+  const [pkgAddonCategory, setPkgAddonCategory] = useState<'EXTERIOR' | 'INTERIOR'>('EXTERIOR');
+  const [pkgAddonStatuses, setPkgAddonStatuses] = useState<Record<number, AddonPackageStatus>>({});
 
   // Standalone Vehicle Rates Modal (opened directly from package row)
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
@@ -1280,15 +1291,15 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   const [editingAddon, setEditingAddon] = useState<ServiceAddonRecord | null>(null);
   const [adCode, setAdCode] = useState('');
   const [adName, setAdName] = useState('');
-  const [adCategory, setAdCategory] = useState<'EXTERIOR' | 'INTERIOR'>('EXTERIOR');
+  const [adCategory, setAdCategory] = useState<string>('EXTERIOR');
   const [adCustomerPrice, setAdCustomerPrice] = useState('10.00');
   const [adDealerPrice, setAdDealerPrice] = useState('7.50');
   const [adDesc, setAdDesc] = useState('');
   const [adOrder, setAdOrder] = useState('1');
   const [adActive, setAdActive] = useState(true);
-  const [adPackageIds, setAdPackageIds] = useState<number[]>([]);
+  const [adPackageStatuses, setAdPackageStatuses] = useState<Record<number, AddonPackageStatus>>({});
   const [addonSearch, setAddonSearch] = useState('');
-  const [addonCategoryFilter, setAddonCategoryFilter] = useState<'ALL' | 'INTERIOR' | 'EXTERIOR'>('ALL');
+  const [addonCategoryFilter, setAddonCategoryFilter] = useState<string>('ALL');
   const [addonPackageFilter, setAddonPackageFilter] = useState<string>('ALL');
   const [addonSortAsc, setAddonSortAsc] = useState<boolean>(true);
 
@@ -1762,6 +1773,23 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         .map((f) => f.trim())
         .filter((f) => f.length > 0);
 
+      const addonMappings = addonsList
+        .filter((a) => {
+          const s = pkgAddonStatuses[a.addonId];
+          return (
+            s === 'RECOMMENDED' ||
+            s === 'OPTIONAL' ||
+            s === 'ALREADY_INCLUDED' ||
+            s === 'NOT_AVAILABLE'
+          );
+        })
+        .map((a) => ({
+          addonId: a.addonId,
+          status: pkgAddonStatuses[a.addonId],
+          isActive: true,
+          displayOrder: a.displayOrder ?? 1,
+        }));
+
       if (editingPkg) {
         await updatePackage(editingPkg.packageId, {
           serviceCategoryId: catId,
@@ -1775,6 +1803,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           durationMinutes: parseInt(pDuration || '20', 10),
           displayOrder: parseInt(pOrder || '1', 10),
           isActive: pActive,
+          isPopular: pPopular,
           features: featArray,
         });
 
@@ -1796,9 +1825,13 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           }
         }
 
+        if (pCode.trim().toUpperCase() !== 'A_LA_CARTE') {
+          await savePackageAddonMappings(editingPkg.packageId, addonMappings);
+        }
+
         showAlert('Success', `Package "${pName}" updated.`);
       } else {
-        await createPackage({
+        const createdPkg = await createPackage({
           serviceCategoryId: catId,
           packageCode: pCode.trim(),
           packageName: pName.trim(),
@@ -1810,8 +1843,16 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           durationMinutes: parseInt(pDuration || '20', 10),
           displayOrder: parseInt(pOrder || '1', 10),
           isActive: pActive,
+          isPopular: pPopular,
           features: featArray,
         });
+        if (
+          createdPkg?.packageId &&
+          addonMappings.length > 0 &&
+          pCode.trim().toUpperCase() !== 'A_LA_CARTE'
+        ) {
+          await savePackageAddonMappings(createdPkg.packageId, addonMappings);
+        }
         showAlert('Success', `Package "${pName}" created.`);
       }
       setPkgModalOpen(false);
@@ -1868,7 +1909,66 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
     }
   };
 
+  const handleTogglePackagePopular = async (pkg: ServicePackageRecord) => {
+    const nextPopular = !pkg.isPopular;
+    // Optimistic UI update for snappy and reliable feel
+    setPackages((prev) =>
+      prev.map((p) => (p.packageId === pkg.packageId ? { ...p, isPopular: nextPopular } : p))
+    );
+    try {
+      await togglePackagePopular(pkg.packageId, nextPopular);
+    } catch (err: any) {
+      // Revert if failed
+      setPackages((prev) =>
+        prev.map((p) => (p.packageId === pkg.packageId ? { ...p, isPopular: pkg.isPopular } : p))
+      );
+      showAlert('Error', err.message || 'Failed to update popular status');
+    }
+  };
+
   // 3c2. À La Carte Add-on Handlers
+  const configurablePackages = React.useMemo(
+    () =>
+      packages.filter(
+        (p) => p.isActive !== false && (p.packageCode || '').toUpperCase() !== 'A_LA_CARTE'
+      ),
+    [packages]
+  );
+
+  const isValidAddonPackageStatus = (s?: string | null): s is AddonPackageStatus =>
+    s === 'RECOMMENDED' ||
+    s === 'OPTIONAL' ||
+    s === 'EXTERIOR' ||
+    s === 'INTERIOR' ||
+    s === 'ALREADY_INCLUDED' ||
+    s === 'NOT_AVAILABLE';
+
+  const isActiveAddonPackageStatus = (s?: string | null): boolean =>
+    s === 'RECOMMENDED' ||
+    s === 'OPTIONAL' ||
+    s === 'EXTERIOR' ||
+    s === 'INTERIOR' ||
+    s === 'ALREADY_INCLUDED';
+
+  const buildPackageStatusMap = (addon?: ServiceAddonRecord | null): Record<number, AddonPackageStatus> => {
+    const map: Record<number, AddonPackageStatus> = {};
+    if (!addon) return map;
+    if (Array.isArray(addon.packageMappings)) {
+      for (const m of addon.packageMappings) {
+        if (m.isActive !== false && isValidAddonPackageStatus(m.status)) {
+          map[m.packageId] = m.status;
+        }
+      }
+      return map;
+    }
+    if (Array.isArray(addon.packageIds)) {
+      for (const id of addon.packageIds) {
+        map[id] = 'OPTIONAL';
+      }
+    }
+    return map;
+  };
+
   const handleSaveAddon = async () => {
     if (!adCode.trim() || !adName.trim()) {
       showAlert('Validation Error', 'Add-on Code and Name are required.');
@@ -1882,6 +1982,16 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
     const cPrice = parseFloat(cleanCustomerPrice);
     const cleanDealerPrice = adDealerPrice.replace(/[^0-9.]/g, '');
     const dPrice = cleanDealerPrice && !isNaN(parseFloat(cleanDealerPrice)) ? parseFloat(cleanDealerPrice) : cPrice * 0.75;
+    const parsedOrder = parseInt(adOrder || '1', 10);
+
+    const packageMappings: PackageAddonMappingRecord[] = configurablePackages
+      .filter((pkg) => isValidAddonPackageStatus(adPackageStatuses[pkg.packageId]))
+      .map((pkg) => ({
+        packageId: pkg.packageId,
+        status: adPackageStatuses[pkg.packageId],
+        isActive: true,
+        displayOrder: isNaN(parsedOrder) ? 1 : parsedOrder,
+      }));
 
     try {
       if (editingAddon) {
@@ -1892,9 +2002,9 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           customerPrice: cPrice,
           dealerPrice: dPrice,
           description: adDesc.trim(),
-          displayOrder: parseInt(adOrder || '1', 10),
+          displayOrder: isNaN(parsedOrder) ? 1 : parsedOrder,
           isActive: adActive,
-          packageIds: adPackageIds,
+          packageMappings,
         });
         showAlert('Success', `Add-on service "${adName}" updated.`);
       } else {
@@ -1905,9 +2015,9 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           customerPrice: cPrice,
           dealerPrice: dPrice,
           description: adDesc.trim(),
-          displayOrder: parseInt(adOrder || '1', 10),
+          displayOrder: isNaN(parsedOrder) ? 1 : parsedOrder,
           isActive: adActive,
-          packageIds: adPackageIds,
+          packageMappings,
         });
         showAlert('Success', `Add-on service "${adName}" created.`);
       }
@@ -1961,9 +2071,74 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
     }
   };
 
+  const getAddonCategoryTheme = (category?: string) => {
+    const cat = (category || '').toUpperCase();
+    if (cat === 'RECOMMENDED') {
+      return {
+        label: 'Recommended',
+        icon: 'star' as const,
+        color: '#FACC15',
+        bg: 'rgba(234, 179, 8, 0.25)',
+        border: '#EAB308',
+        badgeBg: 'rgba(234, 179, 8, 0.15)',
+        badgeBorder: 'rgba(234, 179, 8, 0.4)',
+      };
+    }
+    if (cat === 'INTERIOR') {
+      return {
+        label: 'Interior',
+        icon: 'sparkles' as const,
+        color: '#C084FC',
+        bg: 'rgba(168, 85, 247, 0.25)',
+        border: '#A855F7',
+        badgeBg: 'rgba(168, 85, 247, 0.15)',
+        badgeBorder: 'rgba(168, 85, 247, 0.4)',
+      };
+    }
+    if (cat === 'EXTERIOR') {
+      return {
+        label: 'Exterior',
+        icon: 'car-sport' as const,
+        color: '#60A5FA',
+        bg: 'rgba(59, 130, 246, 0.25)',
+        border: '#3B82F6',
+        badgeBg: 'rgba(59, 130, 246, 0.15)',
+        badgeBorder: 'rgba(59, 130, 246, 0.4)',
+      };
+    }
+    if (cat === 'OPTIONAL') {
+      return {
+        label: 'Optional',
+        icon: 'options' as const,
+        color: '#2DD4BF',
+        bg: 'rgba(20, 184, 166, 0.25)',
+        border: '#14B8A6',
+        badgeBg: 'rgba(20, 184, 166, 0.15)',
+        badgeBorder: 'rgba(20, 184, 166, 0.4)',
+      };
+    }
+    return {
+      label: category || 'Other',
+      icon: 'pricetag' as const,
+      color: '#94A3B8',
+      bg: 'rgba(148, 163, 184, 0.25)',
+      border: '#94A3B8',
+      badgeBg: 'rgba(148, 163, 184, 0.15)',
+      badgeBorder: 'rgba(148, 163, 184, 0.4)',
+    };
+  };
+
+  const addonCategories = useMemo(() => {
+    const base = ['EXTERIOR', 'INTERIOR', 'RECOMMENDED', 'OPTIONAL'];
+    const dynamicCats = addonsList
+      .map((a) => (a.category || '').toUpperCase())
+      .filter(Boolean);
+    return Array.from(new Set([...base, ...dynamicCats]));
+  }, [addonsList]);
+
   const filteredAddons = useMemo(() => {
     return addonsList.filter((addon) => {
-      if (addonCategoryFilter !== 'ALL' && addon.category !== addonCategoryFilter) {
+      if (addonCategoryFilter !== 'ALL' && (addon.category || '').toUpperCase() !== addonCategoryFilter.toUpperCase()) {
         return false;
       }
       if (addonPackageFilter !== 'ALL') {
@@ -4214,9 +4389,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 setPDuration('20');
                 setPOrder('1');
                 setPActive(true);
+                setPPopular(false);
                 setPFeatures('');
                 setPkgVehiclePrices([]);
                 setPkgVehiclePricesLoading(false);
+                setPkgAddonCategory('EXTERIOR');
+                setPkgAddonStatuses({});
                 setPkgModalOpen(true);
               }}
             >
@@ -4225,7 +4403,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             </Pressable>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ minWidth: 1090, flexDirection: 'column' }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ minWidth: 1220, flexDirection: 'column' }}>
             <View style={styles.tableHeader}>
               <Text style={[styles.th, { width: 140, paddingRight: 10 }]}>CATEGORY</Text>
               <Text style={[styles.th, { width: 170, paddingRight: 10 }]}>CODE</Text>
@@ -4246,6 +4424,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
               </TouchableOpacity>
               <Text style={[styles.th, { width: 130, textAlign: 'center', paddingRight: 8 }]}>VEHICLE RATES</Text>
               <Text style={[styles.th, { width: 100, textAlign: 'center', paddingRight: 8 }]}>STATUS</Text>
+              <Text style={[styles.th, { width: 110, textAlign: 'center', paddingRight: 8 }]}>POPULAR</Text>
               <Text style={[styles.th, { width: 85, textAlign: 'center' }]}>ACTIONS</Text>
             </View>
 
@@ -4329,6 +4508,53 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     </Text>
                   </TouchableOpacity>
                 </View>
+                {/* Popular Toggle Button */}
+                <View style={{ width: 110, paddingRight: 8, alignItems: 'center', justifyContent: 'center' }}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => handleTogglePackagePopular(pkg)}
+                    style={[
+                      styles.statusBadge,
+                      pkg.isPopular
+                        ? {
+                            backgroundColor: 'rgba(239, 68, 68, 0.16)',
+                            borderColor: 'rgba(239, 68, 68, 0.45)',
+                            borderWidth: 1,
+                          }
+                        : {
+                            backgroundColor: 'rgba(100, 116, 139, 0.12)',
+                            borderColor: 'rgba(100, 116, 139, 0.25)',
+                            borderWidth: 1,
+                          },
+                      {
+                        cursor: 'pointer',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        minWidth: 88,
+                        paddingVertical: 5,
+                        paddingHorizontal: 8,
+                        borderRadius: 20,
+                      } as any,
+                    ]}
+                  >
+                    <Ionicons
+                      name={pkg.isPopular ? 'flame' : 'remove-circle-outline'}
+                      size={12}
+                      color={pkg.isPopular ? '#EF4444' : '#94A3B8'}
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        pkg.isPopular ? { color: '#EF4444', fontWeight: '800' } : { color: '#94A3B8', fontWeight: '600' },
+                      ]}
+                    >
+                      {pkg.isPopular ? 'Popular' : 'Normal'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={[styles.actionRow, { width: 85, justifyContent: 'center' }]}>
                   <TouchableOpacity
                     style={styles.btnAction}
@@ -4345,7 +4571,26 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                       setPDuration(String(pkg.durationMinutes || 20));
                       setPOrder(String(pkg.displayOrder));
                       setPActive(pkg.isActive);
+                      setPPopular(Boolean(pkg.isPopular));
                       setPFeatures((pkg.features || []).join('\n'));
+                      // Load saved package add-on statuses (no default selection for unconfigured add-ons)
+                      const initialAddonMap: Record<number, AddonPackageStatus> = {};
+                      for (const addon of addonsList) {
+                        const match = (addon.packageMappings || []).find(
+                          (m) => m.packageId === pkg.packageId && m.isActive !== false
+                        );
+                        if (
+                          match &&
+                          (match.status === 'RECOMMENDED' ||
+                            match.status === 'OPTIONAL' ||
+                            match.status === 'ALREADY_INCLUDED' ||
+                            match.status === 'NOT_AVAILABLE')
+                        ) {
+                          initialAddonMap[addon.addonId] = match.status;
+                        }
+                      }
+                      setPkgAddonCategory('EXTERIOR');
+                      setPkgAddonStatuses(initialAddonMap);
                       // Load vehicle type prices
                       setPkgVehiclePrices([]);
                       setPkgVehiclePricesLoading(true);
@@ -4393,7 +4638,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 setAdDesc('');
                 setAdOrder('1');
                 setAdActive(true);
-                setAdPackageIds([]);
+                setAdPackageStatuses({});
                 setAddonModalOpen(true);
               }}
             >
@@ -4463,47 +4708,34 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </Text>
               </Pressable>
 
-              <Pressable
-                style={[
-                  styles.groupPill,
-                  addonCategoryFilter === 'INTERIOR' && {
-                    backgroundColor: 'rgba(168, 85, 247, 0.25)',
-                    borderColor: '#A855F7',
-                  },
-                ]}
-                onPress={() => setAddonCategoryFilter('INTERIOR')}
-              >
-                <Ionicons name="sparkles" size={12} color="#C084FC" style={{ marginRight: 4 }} />
-                <Text
-                  style={[
-                    styles.groupPillText,
-                    addonCategoryFilter === 'INTERIOR' && { color: '#C084FC', fontWeight: '700' },
-                  ]}
-                >
-                  Interior ({addonsList.filter((a) => a.category === 'INTERIOR').length})
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[
-                  styles.groupPill,
-                  addonCategoryFilter === 'EXTERIOR' && {
-                    backgroundColor: 'rgba(59, 130, 246, 0.25)',
-                    borderColor: '#3B82F6',
-                  },
-                ]}
-                onPress={() => setAddonCategoryFilter('EXTERIOR')}
-              >
-                <Ionicons name="car-sport" size={12} color="#60A5FA" style={{ marginRight: 4 }} />
-                <Text
-                  style={[
-                    styles.groupPillText,
-                    addonCategoryFilter === 'EXTERIOR' && { color: '#60A5FA', fontWeight: '700' },
-                  ]}
-                >
-                  Exterior ({addonsList.filter((a) => a.category === 'EXTERIOR').length})
-                </Text>
-              </Pressable>
+              {addonCategories.map((cat) => {
+                const theme = getAddonCategoryTheme(cat);
+                const count = addonsList.filter((a) => (a.category || '').toUpperCase() === cat).length;
+                const isActive = addonCategoryFilter.toUpperCase() === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    style={[
+                      styles.groupPill,
+                      isActive && {
+                        backgroundColor: theme.bg,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    onPress={() => setAddonCategoryFilter(cat)}
+                  >
+                    <Ionicons name={theme.icon} size={12} color={isActive ? theme.color : C.textSec} style={{ marginRight: 4 }} />
+                    <Text
+                      style={[
+                        styles.groupPillText,
+                        isActive && { color: theme.color, fontWeight: '700' },
+                      ]}
+                    >
+                      {theme.label} ({count})
+                    </Text>
+                  </Pressable>
+                );
+              })}
 
               {/* Reset button if any filter is active */}
               {(addonSearch || addonCategoryFilter !== 'ALL' || addonPackageFilter !== 'ALL') && (
@@ -4568,23 +4800,26 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             return (
               <View key={addon.addonId} style={styles.tableRow}>
                 <View style={{ flex: 0.8, paddingRight: 6 }}>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      addon.category === 'EXTERIOR'
-                        ? { backgroundColor: 'rgba(59, 130, 246, 0.15)', borderColor: 'rgba(59, 130, 246, 0.4)' }
-                        : { backgroundColor: 'rgba(168, 85, 247, 0.15)', borderColor: 'rgba(168, 85, 247, 0.4)' },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        addon.category === 'EXTERIOR' ? { color: '#60A5FA' } : { color: '#C084FC' },
-                      ]}
-                    >
-                      {addon.category}
-                    </Text>
-                  </View>
+                  {(() => {
+                    const theme = getAddonCategoryTheme(addon.category);
+                    return (
+                      <View
+                        style={[
+                          styles.statusBadge,
+                          { backgroundColor: theme.badgeBg, borderColor: theme.badgeBorder },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusBadgeText,
+                            { color: theme.color },
+                          ]}
+                        >
+                          {addon.category}
+                        </Text>
+                      </View>
+                    );
+                  })()}
                 </View>
                 <View style={{ flex: 1.3, paddingRight: 10, minWidth: 0 }}>
                   <Text style={[styles.td, styles.textAccent, { fontWeight: '700', fontSize: 11 }]} numberOfLines={1}>
@@ -4597,77 +4832,142 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                   </Text>
                 </View>
                 <View style={{ flex: 2.3, paddingRight: 10 }}>
-                  {packageCount === 0 ? (
-                    <View
-                      style={{
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        borderWidth: 1,
-                        borderColor: 'rgba(239, 68, 68, 0.3)',
-                        borderRadius: 4,
-                        paddingHorizontal: 6,
-                        paddingVertical: 2,
-                        alignSelf: 'flex-start',
-                      }}
-                    >
-                      <Text style={{ color: '#F87171', fontSize: 10, fontWeight: '600' }}>No Packages</Text>
-                    </View>
-                  ) : isAllPackages ? (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4,
-                        backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                        borderWidth: 1,
-                        borderColor: 'rgba(16, 185, 129, 0.4)',
-                        borderRadius: 4,
-                        paddingHorizontal: 7,
-                        paddingVertical: 3,
-                        alignSelf: 'flex-start',
-                      }}
-                    >
-                      <Ionicons name="checkmark-done-circle" size={12} color="#10B981" />
-                      <Text style={{ color: '#34D399', fontSize: 11, fontWeight: '700' }}>
-                        All Packages ({packageCount})
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
-                      {addon.packageNames!.slice(0, 2).map((pName, idx) => (
+                  {(() => {
+                    const activeMappings = (addon.packageMappings || []).filter(
+                      (m) => m.isActive !== false && m.status !== 'NOT_AVAILABLE'
+                    );
+                    const totalActiveCount = activeMappings.length > 0 ? activeMappings.length : packageCount;
+
+                    if (totalActiveCount === 0) {
+                      return (
                         <View
-                          key={idx}
                           style={{
-                            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
                             borderWidth: 1,
-                            borderColor: 'rgba(239, 68, 68, 0.35)',
+                            borderColor: 'rgba(239, 68, 68, 0.3)',
                             borderRadius: 4,
                             paddingHorizontal: 6,
                             paddingVertical: 2,
+                            alignSelf: 'flex-start',
                           }}
                         >
-                          <Text style={{ color: '#FCA5A5', fontSize: 10, fontWeight: '700' }} numberOfLines={1}>
-                            {pName.replace(/\s+Package$/i, '')}
-                          </Text>
+                          <Text style={{ color: '#F87171', fontSize: 10, fontWeight: '600' }}>No Packages</Text>
                         </View>
-                      ))}
-                      {packageCount > 2 && (
-                        <View
-                          style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                            borderWidth: 1,
-                            borderColor: 'rgba(255, 255, 255, 0.2)',
-                            borderRadius: 4,
-                            paddingHorizontal: 6,
-                            paddingVertical: 2,
-                          }}
-                        >
-                          <Text style={{ color: '#E5E7EB', fontSize: 10, fontWeight: '700' }}>
-                            +{packageCount - 2} more
-                          </Text>
+                      );
+                    }
+
+                    const statusBadgeMeta = (status: AddonPackageStatus) => {
+                      if (status === 'RECOMMENDED') return { tag: 'REC', color: '#FBBF24', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.4)' };
+                      if (status === 'EXTERIOR') return { tag: 'EXT', color: '#60A5FA', bg: 'rgba(37, 99, 235, 0.18)', border: 'rgba(59, 130, 246, 0.45)' };
+                      if (status === 'INTERIOR') return { tag: 'INT', color: '#A78BFA', bg: 'rgba(124, 58, 237, 0.18)', border: 'rgba(139, 92, 246, 0.45)' };
+                      if (status === 'ALREADY_INCLUDED') return { tag: 'INC', color: '#34D399', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.4)' };
+                      return { tag: 'OPT', color: '#60A5FA', bg: 'rgba(59, 130, 246, 0.15)', border: 'rgba(59, 130, 246, 0.4)' };
+                    };
+
+                    if (activeMappings.length > 0) {
+                      return (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                          {activeMappings.slice(0, 3).map((m) => {
+                            const meta = statusBadgeMeta(m.status);
+                            const shortName = (m.packageName || m.packageCode || `Pkg #${m.packageId}`)
+                              .replace(/\s*\(Most Popular\)\s*/i, '')
+                              .replace(/\s+Package$/i, '');
+                            return (
+                              <View
+                                key={m.packageId}
+                                style={{
+                                  backgroundColor: meta.bg,
+                                  borderWidth: 1,
+                                  borderColor: meta.border,
+                                  borderRadius: 4,
+                                  paddingHorizontal: 6,
+                                  paddingVertical: 2,
+                                }}
+                              >
+                                <Text style={{ color: meta.color, fontSize: 10, fontWeight: '700' }} numberOfLines={1}>
+                                  {shortName} • {meta.tag}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                          {activeMappings.length > 3 && (
+                            <View
+                              style={{
+                                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                                borderWidth: 1,
+                                borderColor: 'rgba(255, 255, 255, 0.2)',
+                                borderRadius: 4,
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                              }}
+                            >
+                              <Text style={{ color: '#E5E7EB', fontSize: 10, fontWeight: '700' }}>
+                                +{activeMappings.length - 3} more
+                              </Text>
+                            </View>
+                          )}
                         </View>
-                      )}
-                    </View>
-                  )}
+                      );
+                    }
+
+                    return isAllPackages ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(16, 185, 129, 0.4)',
+                          borderRadius: 4,
+                          paddingHorizontal: 7,
+                          paddingVertical: 3,
+                          alignSelf: 'flex-start',
+                        }}
+                      >
+                        <Ionicons name="checkmark-done-circle" size={12} color="#10B981" />
+                        <Text style={{ color: '#34D399', fontSize: 11, fontWeight: '700' }}>
+                          All Packages ({packageCount})
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                        {addon.packageNames!.slice(0, 2).map((pName, idx) => (
+                          <View
+                            key={idx}
+                            style={{
+                              backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                              borderWidth: 1,
+                              borderColor: 'rgba(239, 68, 68, 0.35)',
+                              borderRadius: 4,
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                            }}
+                          >
+                            <Text style={{ color: '#FCA5A5', fontSize: 10, fontWeight: '700' }} numberOfLines={1}>
+                              {pName.replace(/\s+Package$/i, '')}
+                            </Text>
+                          </View>
+                        ))}
+                        {packageCount > 2 && (
+                          <View
+                            style={{
+                              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                              borderWidth: 1,
+                              borderColor: 'rgba(255, 255, 255, 0.2)',
+                              borderRadius: 4,
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                            }}
+                          >
+                            <Text style={{ color: '#E5E7EB', fontSize: 10, fontWeight: '700' }}>
+                              +{packageCount - 2} more
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
                 </View>
                 <Text style={[styles.td, { flex: 0.8, color: '#22C55E', fontWeight: '800', paddingRight: 4 }]}>
                   ${addon.customerPrice.toFixed(2)}
@@ -4727,13 +5027,13 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                       setEditingAddon(addon);
                       setAdCode(addon.addonCode);
                       setAdName(addon.addonName);
-                      setAdCategory(addon.category);
+                      setAdCategory(addon.category || 'EXTERIOR');
                       setAdCustomerPrice(String(addon.customerPrice));
                       setAdDealerPrice(String(addon.dealerPrice));
                       setAdDesc(addon.description || '');
                       setAdOrder(String(addon.displayOrder));
                       setAdActive(addon.isActive);
-                      setAdPackageIds(addon.packageIds || []);
+                      setAdPackageStatuses(buildPackageStatusMap(addon));
                       setAddonModalOpen(true);
                     }}
                   >
@@ -5798,6 +6098,199 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                   )}
                 </View>
               )}
+              {/* Package Add-on Configuration with EXTERIOR / INTERIOR Toggle */}
+              {pCode.trim().toUpperCase() !== 'A_LA_CARTE' && (() => {
+                const activeAddons = addonsList.filter((a) => a.isActive !== false);
+                const categoryAddons = activeAddons.filter(
+                  (a) => (a.category || 'EXTERIOR').toUpperCase() === pkgAddonCategory
+                );
+                const activeConfiguredCount = activeAddons.filter((a) => {
+                  const s = pkgAddonStatuses[a.addonId];
+                  return s === 'RECOMMENDED' || s === 'OPTIONAL' || s === 'ALREADY_INCLUDED';
+                }).length;
+                const statusOptions: Array<{
+                  value: AddonPackageStatus;
+                  label: string;
+                  color: string;
+                  bg: string;
+                  border: string;
+                }> = [
+                  { value: 'RECOMMENDED', label: 'Recommended', color: '#FBBF24', bg: 'rgba(245, 158, 11, 0.2)', border: '#F59E0B' },
+                  { value: 'OPTIONAL', label: 'Optional', color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.2)', border: '#38BDF8' },
+                  { value: 'ALREADY_INCLUDED', label: 'Already Included', color: '#34D399', bg: 'rgba(16, 185, 129, 0.2)', border: '#10B981' },
+                  { value: 'NOT_AVAILABLE', label: 'Not Available', color: '#9CA3AF', bg: 'rgba(156, 163, 175, 0.16)', border: '#6B7280' },
+                ];
+
+                return (
+                  <View style={styles.formGroup}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={styles.fieldLabel}>
+                        PACKAGE CONFIGURATION ({activeConfiguredCount} of {activeAddons.length} active)
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPkgAddonStatuses((prev) => {
+                              const next = { ...prev };
+                              categoryAddons.forEach((a) => {
+                                next[a.addonId] = 'OPTIONAL';
+                              });
+                              return next;
+                            });
+                          }}
+                          style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(56, 189, 248, 0.18)' }}
+                        >
+                          <Text style={{ color: '#38BDF8', fontSize: 11, fontWeight: '700' }}>All Optional</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPkgAddonStatuses((prev) => {
+                              const next = { ...prev };
+                              categoryAddons.forEach((a) => {
+                                next[a.addonId] = 'NOT_AVAILABLE';
+                              });
+                              return next;
+                            });
+                          }}
+                          style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
+                        >
+                          <Text style={{ color: '#9CA3AF', fontSize: 11, fontWeight: '700' }}>All Not Available</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPkgAddonStatuses((prev) => {
+                              const next = { ...prev };
+                              categoryAddons.forEach((a) => {
+                                delete next[a.addonId];
+                              });
+                              return next;
+                            });
+                          }}
+                          style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(239, 68, 68, 0.14)' }}
+                        >
+                          <Text style={{ color: '#F87171', fontSize: 11, fontWeight: '700' }}>Clear All</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    {/* EXTERIOR / INTERIOR Category Toggle Buttons */}
+                    <View style={[styles.groupPickerRow, { marginBottom: 8 }]}>
+                      {(['EXTERIOR', 'INTERIOR'] as const).map((cat) => {
+                        const isSelected = pkgAddonCategory === cat;
+                        const catCount = activeAddons.filter(
+                          (a) => (a.category || 'EXTERIOR').toUpperCase() === cat
+                        ).length;
+                        return (
+                          <Pressable
+                            key={cat}
+                            style={[styles.groupPill, isSelected && styles.groupPillActive]}
+                            onPress={() => setPkgAddonCategory(cat)}
+                          >
+                            <Text style={[styles.groupPillText, isSelected && { color: C.white, fontWeight: '700' }]}>
+                              {cat} ({catCount})
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {/* Filtered Add-ons List */}
+                    <View
+                      style={{
+                        backgroundColor: '#1E1E28',
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: '#2E2E3E',
+                        padding: 8,
+                        maxHeight: 260,
+                      }}
+                    >
+                      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={true}>
+                        {categoryAddons.length === 0 ? (
+                          <Text style={[styles.textSec, { fontSize: 12, fontStyle: 'italic', padding: 8 }]}>
+                            No active {pkgAddonCategory} add-on services found.
+                          </Text>
+                        ) : (
+                          <View style={{ gap: 8 }}>
+                            {categoryAddons.map((addon) => {
+                              const currentStatus: AddonPackageStatus | undefined = pkgAddonStatuses[addon.addonId];
+                              const isActiveConfigured =
+                                currentStatus === 'RECOMMENDED' ||
+                                currentStatus === 'OPTIONAL' ||
+                                currentStatus === 'ALREADY_INCLUDED';
+                              return (
+                                <View
+                                  key={addon.addonId}
+                                  style={{
+                                    paddingVertical: 8,
+                                    paddingHorizontal: 10,
+                                    borderRadius: 6,
+                                    borderWidth: 1,
+                                    borderColor: !isActiveConfigured ? '#2A2A38' : '#3B3B4E',
+                                    backgroundColor: !isActiveConfigured ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.05)',
+                                    gap: 6,
+                                  }}
+                                >
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700', flex: 1, paddingRight: 8 }} numberOfLines={1}>
+                                      {addon.addonName}
+                                    </Text>
+                                    <Text style={{ color: '#9CA3AF', fontSize: 10 }}>
+                                      {addon.addonCode} • ${Number(addon.customerPrice || 0).toFixed(2)}
+                                    </Text>
+                                  </View>
+
+                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                    {statusOptions.map((opt) => {
+                                      const isActiveOpt = currentStatus === opt.value;
+                                      return (
+                                        <TouchableOpacity
+                                          key={opt.value}
+                                          activeOpacity={0.75}
+                                          onPress={() =>
+                                            setPkgAddonStatuses((prev) => {
+                                              const next = { ...prev };
+                                              if (prev[addon.addonId] === opt.value) {
+                                                delete next[addon.addonId];
+                                              } else {
+                                                next[addon.addonId] = opt.value;
+                                              }
+                                              return next;
+                                            })
+                                          }
+                                          style={{
+                                            paddingVertical: 4,
+                                            paddingHorizontal: 8,
+                                            borderRadius: 5,
+                                            borderWidth: 1,
+                                            borderColor: isActiveOpt ? opt.border : '#374151',
+                                            backgroundColor: isActiveOpt ? opt.bg : 'transparent',
+                                          }}
+                                        >
+                                          <Text
+                                            style={{
+                                              color: isActiveOpt ? opt.color : '#9CA3AF',
+                                              fontSize: 11,
+                                              fontWeight: isActiveOpt ? '700' : '500',
+                                            }}
+                                          >
+                                            {opt.label}
+                                          </Text>
+                                        </TouchableOpacity>
+                                      );
+                                    })}
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </ScrollView>
+                    </View>
+                  </View>
+                );
+              })()}
+
               <View style={styles.formGroup}>
                 <Text style={styles.fieldLabel}>STATUS</Text>
                 <View style={styles.groupPickerRow}>
@@ -5826,6 +6319,39 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                       <Ionicons name="close-circle" size={15} color={!pActive ? '#FFFFFF' : C.textSec} />
                       <Text style={[styles.groupPillText, !pActive && { color: C.white, fontWeight: '700' }]}>
                         Inactive
+                      </Text>
+                    </View>
+                  </Pressable>
+                </View>
+              </View>
+              <View style={styles.formGroup}>
+                <Text style={styles.fieldLabel}>MOST POPULAR PACKAGE</Text>
+                <View style={styles.groupPickerRow}>
+                  <Pressable
+                    style={[
+                      styles.groupPill,
+                      pPopular && { backgroundColor: '#DC2626', borderColor: '#EF4444' },
+                    ]}
+                    onPress={() => setPPopular(true)}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="flame" size={15} color={pPopular ? '#FFFFFF' : C.textSec} />
+                      <Text style={[styles.groupPillText, pPopular && { color: C.white, fontWeight: '700' }]}>
+                        Most Popular (1)
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.groupPill,
+                      !pPopular && { backgroundColor: '#334155', borderColor: '#475569' },
+                    ]}
+                    onPress={() => setPPopular(false)}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="remove-circle-outline" size={15} color={!pPopular ? '#FFFFFF' : C.textSec} />
+                      <Text style={[styles.groupPillText, !pPopular && { color: C.white, fontWeight: '700' }]}>
+                        Normal (0)
                       </Text>
                     </View>
                   </Pressable>
@@ -5992,7 +6518,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
               <View style={styles.formGroup}>
                 <Text style={styles.fieldLabel}>CATEGORY *</Text>
                 <View style={styles.groupPickerRow}>
-                  {(['EXTERIOR', 'INTERIOR'] as const).map((cat) => (
+                  {(['EXTERIOR', 'INTERIOR', ...(adCategory !== 'EXTERIOR' && adCategory !== 'INTERIOR' ? [adCategory] : [])] as string[]).map((cat) => (
                     <Pressable
                       key={cat}
                       style={[styles.groupPill, adCategory === cat && styles.groupPillActive]}
@@ -6064,24 +6590,38 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
               </View>
 
-              {/* Applicable Packages Multi-Select */}
+              {/* Package-Wise Configuration */}
               <View style={styles.formGroup}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                   <Text style={styles.fieldLabel}>
-                    APPLICABLE PACKAGES ({adPackageIds.length} of {packages.length} selected)
+                    PACKAGE CONFIGURATION ({configurablePackages.filter((p) => isActiveAddonPackageStatus(adPackageStatuses[p.packageId])).length} of {configurablePackages.length} active)
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
                     <TouchableOpacity
-                      onPress={() => setAdPackageIds(packages.map((p) => p.packageId))}
-                      style={{ paddingVertical: 2, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(239, 68, 68, 0.2)' }}
+                      onPress={() => {
+                        const next: Record<number, AddonPackageStatus> = {};
+                        configurablePackages.forEach((p) => { next[p.packageId] = 'OPTIONAL'; });
+                        setAdPackageStatuses(next);
+                      }}
+                      style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(56, 189, 248, 0.18)' }}
                     >
-                      <Text style={{ color: '#EF4444', fontSize: 11, fontWeight: '700' }}>Select All</Text>
+                      <Text style={{ color: '#38BDF8', fontSize: 11, fontWeight: '700' }}>All Optional</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={() => setAdPackageIds([])}
-                      style={{ paddingVertical: 2, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
+                      onPress={() => {
+                        const next: Record<number, AddonPackageStatus> = {};
+                        configurablePackages.forEach((p) => { next[p.packageId] = 'NOT_AVAILABLE'; });
+                        setAdPackageStatuses(next);
+                      }}
+                      style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
                     >
-                      <Text style={{ color: '#9CA3AF', fontSize: 11, fontWeight: '700' }}>Clear All</Text>
+                      <Text style={{ color: '#9CA3AF', fontSize: 11, fontWeight: '700' }}>All Not Available</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setAdPackageStatuses({})}
+                      style={{ paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, backgroundColor: 'rgba(239, 68, 68, 0.14)' }}
+                    >
+                      <Text style={{ color: '#F87171', fontSize: 11, fontWeight: '700' }}>Clear All</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -6093,66 +6633,149 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     borderWidth: 1,
                     borderColor: '#2E2E3E',
                     padding: 8,
-                    maxHeight: 180,
+                    maxHeight: 260,
                   }}
                 >
                   <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={true}>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {packages.map((pkg) => {
-                        const isSelected = adPackageIds.includes(pkg.packageId);
+                    <View style={{ gap: 8 }}>
+                      {configurablePackages.map((pkg) => {
+                        const currentStatus: AddonPackageStatus | undefined = adPackageStatuses[pkg.packageId];
+                        const isActiveConfigured = isActiveAddonPackageStatus(currentStatus);
+                        const categoryFlowOptions: Array<{
+                          value: AddonPackageStatus;
+                          label: string;
+                          color: string;
+                          bg: string;
+                          border: string;
+                        }> = [
+                          { value: 'EXTERIOR', label: 'EXTERIOR', color: '#60A5FA', bg: 'rgba(37, 99, 235, 0.22)', border: '#3B82F6' },
+                          { value: 'INTERIOR', label: 'INTERIOR', color: '#A78BFA', bg: 'rgba(124, 58, 237, 0.22)', border: '#8B5CF6' },
+                        ];
+                        const statusOptions: Array<{
+                          value: AddonPackageStatus;
+                          label: string;
+                          color: string;
+                          bg: string;
+                          border: string;
+                        }> = [
+                          { value: 'RECOMMENDED', label: 'Recommended', color: '#FBBF24', bg: 'rgba(245, 158, 11, 0.2)', border: '#F59E0B' },
+                          { value: 'OPTIONAL', label: 'Optional', color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.2)', border: '#38BDF8' },
+                          { value: 'ALREADY_INCLUDED', label: 'Already Included', color: '#34D399', bg: 'rgba(16, 185, 129, 0.2)', border: '#10B981' },
+                          { value: 'NOT_AVAILABLE', label: 'Not Available', color: '#9CA3AF', bg: 'rgba(156, 163, 175, 0.16)', border: '#6B7280' },
+                        ];
+
                         return (
-                          <TouchableOpacity
+                          <View
                             key={pkg.packageId}
-                            activeOpacity={0.7}
-                            onPress={() => {
-                              setAdPackageIds((prev) =>
-                                prev.includes(pkg.packageId)
-                                  ? prev.filter((id) => id !== pkg.packageId)
-                                  : [...prev, pkg.packageId]
-                              );
-                            }}
                             style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 8,
-                              paddingVertical: 6,
+                              paddingVertical: 8,
                               paddingHorizontal: 10,
                               borderRadius: 6,
                               borderWidth: 1,
-                              borderColor: isSelected ? '#EF4444' : '#374151',
-                              backgroundColor: isSelected ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                              minWidth: '47%',
-                              flexGrow: 1,
+                              borderColor: !isActiveConfigured ? '#2A2A38' : '#3B3B4E',
+                              backgroundColor: !isActiveConfigured ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.05)',
+                              gap: 6,
                             }}
                           >
-                            <Ionicons
-                              name={isSelected ? 'checkbox' : 'square-outline'}
-                              size={18}
-                              color={isSelected ? '#EF4444' : '#9CA3AF'}
-                            />
-                            <View style={{ flex: 1 }}>
-                              <Text
-                                style={{
-                                  color: isSelected ? '#FFFFFF' : '#D1D5DB',
-                                  fontSize: 12,
-                                  fontWeight: isSelected ? '700' : '500',
-                                }}
-                                numberOfLines={1}
-                              >
-                                {pkg.packageName}
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                                {pkg.packageName.replace(/\s*\(Most Popular\)\s*/i, '')}
                               </Text>
                               <Text style={{ color: '#9CA3AF', fontSize: 10 }}>
                                 {pkg.packageCode} • ${pkg.price?.toFixed(2)}
                               </Text>
                             </View>
-                          </TouchableOpacity>
+
+                            {/* EXTERIOR / INTERIOR Status Buttons */}
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                              {categoryFlowOptions.map((opt) => {
+                                const isActiveOpt = currentStatus === opt.value;
+                                return (
+                                  <TouchableOpacity
+                                    key={opt.value}
+                                    activeOpacity={0.75}
+                                    onPress={() =>
+                                      setAdPackageStatuses((prev) => {
+                                        const next = { ...prev };
+                                        if (prev[pkg.packageId] === opt.value) {
+                                          delete next[pkg.packageId];
+                                        } else {
+                                          next[pkg.packageId] = opt.value;
+                                        }
+                                        return next;
+                                      })
+                                    }
+                                    style={{
+                                      paddingVertical: 3,
+                                      paddingHorizontal: 10,
+                                      borderRadius: 5,
+                                      borderWidth: 1,
+                                      borderColor: isActiveOpt ? opt.border : '#374151',
+                                      backgroundColor: isActiveOpt ? opt.bg : 'transparent',
+                                    }}
+                                  >
+                                    <Text
+                                      style={{
+                                        color: isActiveOpt ? opt.color : '#9CA3AF',
+                                        fontSize: 10.5,
+                                        fontWeight: isActiveOpt ? '700' : '600',
+                                      }}
+                                    >
+                                      {opt.label}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                              {statusOptions.map((opt) => {
+                                const isActiveOpt = currentStatus === opt.value;
+                                return (
+                                  <TouchableOpacity
+                                    key={opt.value}
+                                    activeOpacity={0.75}
+                                    onPress={() =>
+                                      setAdPackageStatuses((prev) => {
+                                        const next = { ...prev };
+                                        if (prev[pkg.packageId] === opt.value) {
+                                          delete next[pkg.packageId];
+                                        } else {
+                                          next[pkg.packageId] = opt.value;
+                                        }
+                                        return next;
+                                      })
+                                    }
+                                    style={{
+                                      paddingVertical: 4,
+                                      paddingHorizontal: 8,
+                                      borderRadius: 5,
+                                      borderWidth: 1,
+                                      borderColor: isActiveOpt ? opt.border : '#374151',
+                                      backgroundColor: isActiveOpt ? opt.bg : 'transparent',
+                                    }}
+                                  >
+                                    <Text
+                                      style={{
+                                        color: isActiveOpt ? opt.color : '#9CA3AF',
+                                        fontSize: 11,
+                                        fontWeight: isActiveOpt ? '700' : '500',
+                                      }}
+                                    >
+                                      {opt.label}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          </View>
                         );
                       })}
                     </View>
                   </ScrollView>
                 </View>
                 <Text style={{ color: '#9CA3AF', fontSize: 11, marginTop: 4, fontStyle: 'italic' }}>
-                  * This add-on service will only be offered to customers who choose one of the selected packages.
+                  * Configure how this add-on appears in Kiosk for each wash package independently.
                 </Text>
               </View>
 
@@ -6811,6 +7434,23 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             }}
           />
         );
+      case 'kiosk':
+        return (
+          <KioskSettingsView
+            onShowAlert={showAlert}
+            onConfirm={(title, message, onYes) => {
+              setPopup({
+                visible: true,
+                type: 'confirm',
+                title,
+                message,
+                confirmText: 'Remove',
+                confirmButtonColor: '#EF4444',
+                onConfirm: onYes,
+              });
+            }}
+          />
+        );
       case 'users':
         return renderUsers();
       case 'user-groups':
@@ -6890,6 +7530,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         <Text style={styles.navGroupLabel}>SYSTEM</Text>
         {[
           { id: 'promotions', icon: 'images-outline', label: 'Offers & Promotions' },
+          { id: 'kiosk', icon: 'tv-outline', label: 'Kiosk' },
           { id: 'paymodes', icon: 'wallet-outline', label: 'Payment Modes' },
           { id: 'users', icon: 'people-outline', label: 'User Management' },
           { id: 'settings', icon: 'settings-outline', label: 'Configuration' },
@@ -6963,6 +7604,8 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
               <Text style={styles.topbarPageName}>
                 {activeNav === 'promotions'
                   ? 'OFFERS & PROMOTIONS'
+                  : activeNav === 'kiosk'
+                  ? 'KIOSK SETTINGS'
                   : activeNav === 'paymodes'
                   ? 'PAYMENT MODES'
                   : activeNav.replace('-', ' ').toUpperCase()}
