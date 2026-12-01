@@ -100,7 +100,7 @@ async function getPaymodeById(req, res) {
     const payMode = rawMode.trim().toUpperCase();
     const pool = await getPool();
     const result = await pool.request()
-      .input('payMode', sql.Char(10), payMode)
+      .input('payMode', sql.NVarChar(30), payMode)
       .query(`
         SELECT 
           Position, 
@@ -183,8 +183,8 @@ async function createPaymode(req, res) {
       return res.status(400).json({ success: false, message: 'PayMode code is required (e.g. CASH, NETS, PAYNOW)' });
     }
 
-    if (rawMode.length > 10) {
-      return res.status(400).json({ success: false, message: 'PayMode code cannot exceed 10 characters' });
+    if (rawMode.length > 30) {
+      return res.status(400).json({ success: false, message: 'PayMode code cannot exceed 30 characters' });
     }
 
     const desc = (description || '').trim();
@@ -200,7 +200,7 @@ async function createPaymode(req, res) {
 
     // Check duplicate
     const checkDup = await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .query(`SELECT TOP 1 PayMode FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     if (checkDup.recordset && checkDup.recordset.length > 0) {
@@ -227,7 +227,7 @@ async function createPaymode(req, res) {
 
     const insertReq = pool.request();
     insertReq.input('position', sql.Decimal(18, 0), finalPos);
-    insertReq.input('payMode', sql.Char(10), rawMode);
+    insertReq.input('payMode', sql.NVarChar(30), rawMode);
     insertReq.input('description', sql.VarChar(50), desc);
     insertReq.input('commission', sql.Decimal(18, 2), finalCommission);
     insertReq.input('active', sql.Bit, finalActive);
@@ -337,7 +337,7 @@ async function updatePaymode(req, res) {
 
     // Verify existing record
     const checkResult = await pool.request()
-      .input('payMode', sql.Char(10), currentPayMode)
+      .input('payMode', sql.NVarChar(30), currentPayMode)
       .query(`SELECT TOP 1 Position, PayMode, Description FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     if (!checkResult.recordset || checkResult.recordset.length === 0) {
@@ -348,11 +348,11 @@ async function updatePaymode(req, res) {
     let targetPayMode = currentPayMode;
     if (newPayMode && newPayMode.trim().toUpperCase() !== currentPayMode) {
       const candidateMode = newPayMode.trim().toUpperCase();
-      if (candidateMode.length > 10) {
-        return res.status(400).json({ success: false, message: 'New PayMode code cannot exceed 10 characters' });
+      if (candidateMode.length > 30) {
+        return res.status(400).json({ success: false, message: 'New PayMode code cannot exceed 30 characters' });
       }
       const dupCheck = await pool.request()
-        .input('newMode', sql.Char(10), candidateMode)
+        .input('newMode', sql.NVarChar(30), candidateMode)
         .query(`SELECT TOP 1 PayMode FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @newMode;`);
 
       if (dupCheck.recordset && dupCheck.recordset.length > 0) {
@@ -379,8 +379,8 @@ async function updatePaymode(req, res) {
     const finalYeahPay = yeahPayEnabled !== undefined ? (yeahPayEnabled ? 1 : 0) : 0;
 
     const updReq = pool.request();
-    updReq.input('currentPayMode', sql.Char(10), currentPayMode);
-    updReq.input('targetPayMode', sql.Char(10), targetPayMode);
+    updReq.input('currentPayMode', sql.NVarChar(30), currentPayMode);
+    updReq.input('targetPayMode', sql.NVarChar(30), targetPayMode);
     updReq.input('description', sql.VarChar(50), desc);
     updReq.input('position', sql.Decimal(18, 0), finalPos);
     updReq.input('commission', sql.Decimal(18, 2), finalCommission);
@@ -470,7 +470,7 @@ async function togglePaymodeStatus(req, res) {
 
     // Check if mode exists
     const check = await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .query(`SELECT TOP 1 Active FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     if (!check.recordset || check.recordset.length === 0) {
@@ -481,7 +481,7 @@ async function togglePaymodeStatus(req, res) {
     const newActive = active !== undefined ? Boolean(active) : (isActive !== undefined ? Boolean(isActive) : !currentActive);
 
     await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .input('active', sql.Bit, newActive ? 1 : 0)
       .query(`
         UPDATE dbo.Paymode
@@ -524,7 +524,7 @@ async function deletePaymode(req, res) {
 
     // Check existence
     const check = await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .query(`SELECT TOP 1 PayMode, Description FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     if (!check.recordset || check.recordset.length === 0) {
@@ -533,7 +533,7 @@ async function deletePaymode(req, res) {
 
     // Check usage in orders
     const orderUsageCheck = await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .query(`SELECT COUNT(1) AS TotalOrders FROM dbo.CarWashOrder WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     const totalOrders = orderUsageCheck.recordset[0]?.TotalOrders || 0;
@@ -550,7 +550,7 @@ async function deletePaymode(req, res) {
 
     // Perform delete
     await pool.request()
-      .input('payMode', sql.Char(10), rawMode)
+      .input('payMode', sql.NVarChar(30), rawMode)
       .query(`DELETE FROM dbo.Paymode WHERE RTRIM(UPPER(PayMode)) = @payMode;`);
 
     return res.status(200).json({

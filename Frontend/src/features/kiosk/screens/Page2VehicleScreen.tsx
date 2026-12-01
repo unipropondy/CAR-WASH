@@ -155,30 +155,43 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
     scaleFont, 
     scaleSize, 
     clamp, 
-    width 
+    width,
+    height,
   } = useKioskResponsive();
 
   const isVeryNarrow = width < 480;
   // Always 2 per row for kiosk screen alignment, matching service package screen
   const cardWidthPercent = isVeryNarrow ? '47.5%' : '48.5%';
 
-  const dynamicVehicleMinHeight = isTallKiosk 
-    ? scaleSize(320, 270, 410)
+  // Match KioskBackground bottom wave height so cards fit neatly above the red wave without overlap
+  const bottomWavesHeight = Math.min(Math.max(height * 0.16, 120), 220);
+  const bottomWaveClearance = Math.round(bottomWavesHeight * 0.78);
+
+  const estimatedHeaderAndPrompt = Math.round(height * 0.25) + 105;
+  const usableGridHeight = Math.max(height - estimatedHeaderAndPrompt - bottomWaveClearance - 24, 420);
+  const maxCardHeightToFit3Rows = Math.floor((usableGridHeight - (isTallKiosk ? 28 : 24)) / 3);
+
+  const rawVehicleMinHeight = isTallKiosk 
+    ? scaleSize(250, 200, 315)
     : isLandscapeShort 
-    ? scaleSize(210, 180, 260)
-    : scaleSize(275, 235, 350);
+    ? scaleSize(200, 175, 245)
+    : scaleSize(220, 185, 275);
+
+  const dynamicVehicleMinHeight = !isLandscapeShort
+    ? Math.min(rawVehicleMinHeight, maxCardHeightToFit3Rows)
+    : rawVehicleMinHeight;
 
   const dynamicImageShowcaseHeight = isTallKiosk
-    ? scaleSize(155, 125, 205)
+    ? scaleSize(120, 100, 155)
     : isLandscapeShort
-    ? scaleSize(90, 75, 110)
-    : scaleSize(130, 108, 165);
+    ? scaleSize(85, 72, 105)
+    : scaleSize(105, 88, 132);
 
   const dynamicVehicleImgHeight = isTallKiosk
-    ? scaleSize(140, 115, 185)
+    ? scaleSize(110, 92, 142)
     : isLandscapeShort
-    ? scaleSize(80, 68, 100)
-    : scaleSize(118, 98, 150);
+    ? scaleSize(76, 64, 96)
+    : scaleSize(96, 80, 120);
 
   const dynamicVehicleNameFont = scaleFont(17, 15, 21);
   const dynamicSizeHintFont = scaleFont(11.5, 10.5, 13);
@@ -290,7 +303,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
           style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent, 
-            { paddingHorizontal: horizontalPadding }, 
+            { paddingHorizontal: horizontalPadding, paddingBottom: bottomWaveClearance }, 
             isTallKiosk && styles.scrollContentTall
           ]}
           showsVerticalScrollIndicator={false}
@@ -413,8 +426,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   promptHeaderTall: {
-    paddingTop: 14,
-    paddingBottom: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
     paddingHorizontal: 24,
   },
   titleUnderlineAccent: {
@@ -493,49 +506,49 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   scrollContent: {
-    paddingVertical: 16,
+    paddingTop: 10,
     paddingHorizontal: 16,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     flexGrow: 1,
   },
   scrollContentTall: {
-    paddingVertical: 28,
+    paddingTop: 12,
     paddingHorizontal: 24,
   },
   portraitGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 16,
+    rowGap: 12,
     columnGap: 12,
     width: '100%',
   },
   portraitGridTall: {
-    rowGap: 20,
-    columnGap: 16,
+    rowGap: 14,
+    columnGap: 14,
   },
   vehicleCard: {
     width: '48.5%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 16,
+    borderRadius: 20,
+    padding: 12,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'space-between',
     position: 'relative',
     overflow: 'hidden',
-    gap: 8,
+    gap: 6,
     ...makeShadow('#000000', { width: 0, height: 6 }, 0.06, 14, 3),
   },
   vehicleCard3Col: {
     width: '31.8%',
   },
   vehicleCardTall: {
-    borderRadius: 26,
-    padding: 22,
-    gap: 12,
+    borderRadius: 24,
+    padding: 16,
+    gap: 8,
     ...makeShadow('#000000', { width: 0, height: 8 }, 0.08, 16, 3),
   },
   vehicleCardShort: {
@@ -634,10 +647,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 42,
+    height: 38,
     borderRadius: 12,
     backgroundColor: RED_BAY_COLORS.primary,
-    marginTop: 8,
+    marginTop: 4,
     ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 3 }, 0.22, 6, 2),
   },
   selectBtnSelected: {

@@ -1045,9 +1045,6 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
               <Text style={[styles.addonPriceTagText, { fontSize: sheetPriceSize }, isAdded && { color: RED_BAY_COLORS.primary }]}>
                 +${itemPrice.toFixed(2)}
               </Text>
-              {isDealer && (
-                <Text style={styles.dealerDiscountTag}>-25%</Text>
-              )}
             </View>
           )}
         </View>
@@ -1182,9 +1179,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                   À La Carte Services & Upgrades
                 </Text>
                 <Text style={styles.aLaCarteModalSub} numberOfLines={2}>
-                  {isDealer
-                    ? `Recommended add-ons for ${selectedPackage?.name ?? ''} (25% dealer discount).`
-                    : `Recommended add-ons for ${selectedPackage?.name ?? ''}. Pick any upgrades or continue directly.`}
+                  {`Recommended add-ons for ${selectedPackage?.name ?? ''}. Pick any upgrades or continue directly.`}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1969,11 +1964,6 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                                     </Text>
                                   </View>
                                 ) : null}
-                                {hasDealerDiscount && (
-                                  <View style={styles.dealerDiscountBadge}>
-                                    <Text style={styles.dealerDiscountBadgeText}>DEALER (20% OFF)</Text>
-                                  </View>
-                                )}
                               </View>
                             </View>
 

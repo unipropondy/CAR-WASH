@@ -2409,8 +2409,8 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
       setPmModalError('PayMode code is required (e.g. CASH, NETS, PAYNOW).');
       return;
     }
-    if (pmCode.trim().length > 10) {
-      setPmModalError('PayMode code cannot exceed 10 characters.');
+    if (pmCode.trim().length > 30) {
+      setPmModalError('PayMode code cannot exceed 30 characters.');
       return;
     }
     if (!pmDesc.trim()) {
@@ -3785,7 +3785,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
 
               <View style={styles.formRow}>
                 <View style={[styles.formGroup, { flex: 1.2, marginBottom: 0 }]}>
-                  <Text style={styles.fieldLabel}>PAYMODE CODE * (MAX 10 CHARS)</Text>
+                  <Text style={styles.fieldLabel}>PAYMODE CODE * (MAX 30 CHARS)</Text>
                   <TextInput
                     style={styles.fieldInput}
                     value={pmCode}
@@ -3793,7 +3793,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     placeholder="e.g. CASH, NETS, PAYNOW"
                     placeholderTextColor={C.textMuted}
                     autoCapitalize="characters"
-                    maxLength={10}
+                    maxLength={30}
                   />
                 </View>
                 <View style={[styles.formGroup, { flex: 0.8, marginBottom: 0 }]}>

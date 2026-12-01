@@ -108,7 +108,7 @@ async function processOrderPayment(req, res) {
 
       await pool.request()
         .input('orderId', sql.Int, numericOrderId)
-        .input('payMode', sql.Char(10), payMode)
+        .input('payMode', sql.NVarChar(30), payMode)
         .input('paymentRef', sql.NVarChar(100), result.bizOrderId || bizOrderId)
         .input('statusCode', sql.Int, targetStatusCode)
         .input('changedBy', sql.NVarChar(50), cashierName)

@@ -42,32 +42,32 @@ export const KioskPopularRibbon: React.FC = () => {
 
         {/* 1. Realistic Drop Shadow onto the card */}
         <Path
-          d="M 18,3 L 58,3 L 100,45 L 100,85 L 96,85 L 18,7 Z"
+          d="M 12,3 L 58,3 L 100,45 L 100,91 L 96,91 L 12,7 Z"
           fill="rgba(0, 0, 0, 0.28)"
         />
 
         {/* 2. 3D Fold Corner Shadow Tabs (folds under top and right borders) */}
-        <Path d="M 18,0 L 10,0 L 18,8 Z" fill="url(#popFoldTop)" />
-        <Path d="M 100,82 L 100,90 L 92,82 Z" fill="url(#popFoldRight)" />
+        <Path d="M 12,0 L 4,0 L 12,8 Z" fill="url(#popFoldTop)" />
+        <Path d="M 100,88 L 100,96 L 92,88 Z" fill="url(#popFoldRight)" />
 
         {/* 3. Main 45-degree Ribbon Band (from top edge to right edge) */}
         <Path
-          d="M 18,0 L 58,0 L 100,42 L 100,82 Z"
+          d="M 12,0 L 58,0 L 100,42 L 100,88 Z"
           fill="url(#popRibbonGrad)"
         />
 
         {/* 4. Top Edge Highlight Sheen */}
         <Path
-          d="M 18,0.5 L 58,0.5 L 99.5,42"
+          d="M 12,0.5 L 58,0.5 L 99.5,42"
           stroke="url(#popSheenGrad)"
           strokeWidth="1.2"
           fill="none"
         />
 
         {/* 5. Centered Rotated Content: Crown + Stacked MOST / POPULAR */}
-        <G transform="translate(69, 31) rotate(45)">
+        <G transform="translate(67, 33) rotate(45)">
           {/* Metallic Gold Crown Icon (Centered above MOST) */}
-          <G transform="translate(0, -5.5)">
+          <G transform="translate(0, -6.5)">
             <Path
               d="M -7,0 L -7,-5 L -3.5,-2 L 0,-6.5 L 3.5,-2 L 7,-5 L 7,0 Z"
               fill="url(#popCrownGrad)"
@@ -82,26 +82,30 @@ export const KioskPopularRibbon: React.FC = () => {
             <Path d="M -7,0.5 L 7,0.5" stroke="#B45309" strokeWidth="0.8" />
           </G>
 
-          {/* Line 1: MOST (Centered) */}
+          {/* Line 1: MOST (Centered, Extra Bold) */}
           <SvgText
             x="0"
             y="2.5"
             textAnchor="middle"
             fill="#FFFFFF"
-            fontSize="8"
+            stroke="#FFFFFF"
+            strokeWidth="0.4"
+            fontSize="9.5"
             fontWeight="900"
             letterSpacing="1.2"
           >
             MOST
           </SvgText>
 
-          {/* Line 2: POPULAR (Centered) */}
+          {/* Line 2: POPULAR (Centered, Extra Bold) */}
           <SvgText
             x="0"
-            y="10.5"
+            y="12"
             textAnchor="middle"
             fill="#FFFFFF"
-            fontSize="7.5"
+            stroke="#FFFFFF"
+            strokeWidth="0.35"
+            fontSize="8.5"
             fontWeight="900"
             letterSpacing="0.8"
           >

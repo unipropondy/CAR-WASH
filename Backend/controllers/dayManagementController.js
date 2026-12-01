@@ -803,7 +803,7 @@ async function closeDay(req, res) {
       for (const t of metrics.tenders) {
         const tReq = new sql.Request(transaction);
         tReq.input('dayId', sql.Int, dayId);
-        tReq.input('payMode', sql.Char(10), t.payMode);
+        tReq.input('payMode', sql.NVarChar(30), t.payMode);
         tReq.input('payModeName', sql.VarChar(50), t.payMode);
         tReq.input('txCount', sql.Int, t.count);
         tReq.input('totAmt', sql.Decimal(18, 2), t.amount);

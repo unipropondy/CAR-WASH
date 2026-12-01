@@ -14,6 +14,7 @@ export interface PayModeOption {
   yeahPayEnabled?: boolean;
   deviceSN?: string;
   deviceSalt?: string;
+  paymodeImage?: string | null;
 }
 
 export interface CreateOrderPayload {

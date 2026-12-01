@@ -74,7 +74,8 @@ async function getPaymodes(req, res) {
           Commission,
           ISNULL(YeahPayEnabled, 0) AS YeahPayEnabled,
           DeviceSN,
-          DeviceSalt
+          DeviceSalt,
+          PaymodeImage
         FROM dbo.Paymode
         WHERE Active = 1
         ORDER BY Position ASC;
@@ -90,6 +91,7 @@ async function getPaymodes(req, res) {
         yeahPayEnabled: Boolean(row.YeahPayEnabled),
         deviceSN: (row.DeviceSN || '').trim(),
         deviceSalt: (row.DeviceSalt || '').trim(),
+        paymodeImage: row.PaymodeImage || null,
       }));
 
       paymodeCache = { raw: rawPaymodes, timestamp: Date.now() };
@@ -335,7 +337,7 @@ async function createOrder(req, res) {
     orderInsertReq.input('gstAmount', sql.Decimal(18, 2), gstAmount);
     orderInsertReq.input('totalAmount', sql.Decimal(18, 2), finalTotalAmount);
     orderInsertReq.input('currencyCode', sql.NVarChar(10), currencyCode);
-    orderInsertReq.input('payMode', sql.Char(10), finalPayMode);
+    orderInsertReq.input('payMode', sql.NVarChar(30), finalPayMode);
     orderInsertReq.input('paymentStatus', sql.VarChar(20), finalPaymentStatus);
     orderInsertReq.input('statusCode', sql.Int, finalStatusCode);
     orderInsertReq.input('dealerId', sql.Int, finalDealerId);
@@ -396,7 +398,7 @@ async function createOrder(req, res) {
         txnReq.input('txnNo', sql.NVarChar(40), `TXN-${orderNo}`);
         txnReq.input('orderId', sql.Int, orderId);
         txnReq.input('orderNo', sql.NVarChar(30), orderNo);
-        txnReq.input('payMode', sql.Char(10), 'CREDIT');
+        txnReq.input('payMode', sql.NVarChar(30), 'CREDIT');
         txnReq.input('txnType', sql.VarChar(20), 'CREDIT');
         txnReq.input('amount', sql.Decimal(18, 2), finalTotalAmount);
         txnReq.input('gstAmount', sql.Decimal(18, 2), gstAmount);
@@ -636,7 +638,7 @@ async function updatePayment(req, res) {
     const updReq = new sql.Request(transaction);
     updReq.input('orderId', sql.Int, orderId);
     updReq.input('dayId', sql.Int, targetDayId);
-    updReq.input('payMode', sql.Char(10), trimmedPayMode);
+    updReq.input('payMode', sql.NVarChar(30), trimmedPayMode);
     updReq.input('paymentStatus', sql.VarChar(20), newPaymentStatus);
     updReq.input('paymentReference', sql.NVarChar(150), paymentReference || null);
     updReq.input('statusCode', sql.Int, newStatusCode);
@@ -674,7 +676,7 @@ async function updatePayment(req, res) {
       txReq.input('orderId', sql.Int, orderId);
       txReq.input('orderNo', sql.NVarChar(30), currentOrder.OrderNo);
       txReq.input('dayId', sql.Int, targetDayId);
-      txReq.input('payMode', sql.Char(10), 'CREDIT');
+      txReq.input('payMode', sql.NVarChar(30), 'CREDIT');
       txReq.input('txType', sql.VarChar(20), 'CREDIT');
       const netAmountVal = Number((Number(currentOrder.TotalAmount) - Number(currentOrder.GSTAmount || 0)).toFixed(2));
       txReq.input('amount', sql.Decimal(18, 2), currentOrder.TotalAmount);
@@ -707,7 +709,7 @@ async function updatePayment(req, res) {
       txReq.input('orderId', sql.Int, orderId);
       txReq.input('orderNo', sql.NVarChar(30), currentOrder.OrderNo);
       txReq.input('dayId', sql.Int, targetDayId);
-      txReq.input('payMode', sql.Char(10), trimmedPayMode);
+      txReq.input('payMode', sql.NVarChar(30), trimmedPayMode);
       txReq.input('txType', sql.VarChar(20), 'PAYMENT');
       const netAmountVal = Number((Number(currentOrder.TotalAmount) - Number(currentOrder.GSTAmount || 0)).toFixed(2));
       txReq.input('amount', sql.Decimal(18, 2), currentOrder.TotalAmount);

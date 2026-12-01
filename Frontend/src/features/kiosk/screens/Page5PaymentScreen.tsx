@@ -21,6 +21,7 @@ import { buildValidSgQrString } from '../../../utils/sgqr';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { makeShadow } from '../../../theme/shadows';
 import { getVehicleImageSource } from './Page2VehicleScreen';
+import { resolveApiUrl } from '../../../services/apiConfig';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
 
 interface Page5PaymentScreenProps {
@@ -85,6 +86,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
   const [paymodes, setPaymodes] = useState<PayModeOption[]>([]);
   const [loadingPaymodes, setLoadingPaymodes] = useState<boolean>(true);
   const [paymodeError, setPaymodeError] = useState<string>('');
+  const [failedPaymodeImages, setFailedPaymodeImages] = useState<Record<string, boolean>>({});
 
   const [selectedMode, setSelectedMode] = useState<string | undefined>(
     typeof initialPaymentMode === 'string' ? initialPaymentMode : undefined
@@ -474,10 +476,37 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                         </View>
                       )}
 
-                      {/* Centered Icon */}
-                      <View style={[styles.payIconBox, { width: dynamicPayIconBoxSize, height: dynamicPayIconBoxSize, backgroundColor: meta.badgeBg }]}>
-                        <Ionicons name={meta.iconName} size={isTallKiosk ? 34 : 28} color={meta.badgeColor} />
-                      </View>
+                      {/* Centered Icon / Uploaded Paymode Image */}
+                      {(() => {
+                        const resolvedImgUri = pm.paymodeImage ? resolveApiUrl(pm.paymodeImage) : '';
+                        const showCustomImg = Boolean(resolvedImgUri && !failedPaymodeImages[pm.payMode]);
+                        return (
+                          <View
+                            style={[
+                              styles.payIconBox,
+                              {
+                                width: dynamicPayIconBoxSize,
+                                height: dynamicPayIconBoxSize,
+                                backgroundColor: showCustomImg ? 'transparent' : meta.badgeBg,
+                                overflow: 'hidden',
+                              },
+                            ]}
+                          >
+                            {showCustomImg ? (
+                              <Image
+                                source={{ uri: resolvedImgUri }}
+                                style={styles.payCustomImage}
+                                resizeMode="contain"
+                                onError={() =>
+                                  setFailedPaymodeImages((prev) => ({ ...prev, [pm.payMode]: true }))
+                                }
+                              />
+                            ) : (
+                              <Ionicons name={meta.iconName} size={isTallKiosk ? 34 : 28} color={meta.badgeColor} />
+                            )}
+                          </View>
+                        );
+                      })()}
 
                       {/* Centered Details: Title */}
                       <View style={styles.payDetailsCol}>
@@ -970,6 +999,10 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  payCustomImage: {
+    width: '100%',
+    height: '100%',
   },
   payCardTopRight: {
     flexDirection: 'row',

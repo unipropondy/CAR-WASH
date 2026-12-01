@@ -58,8 +58,19 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
   if (!visible) return null;
 
   const isCompact = width < 560 || height < 620;
-  const keyHeight = mode === 'numeric' ? (isCompact ? 48 : 56) : (isCompact ? 40 : 48);
-  const keyFontSize = mode === 'numeric' ? (isCompact ? 20 : 22) : (isCompact ? 15 : 17);
+  const isKioskScreen = !isCompact && (height >= 900 || width >= 900);
+
+  const keyHeight = mode === 'numeric'
+    ? (isCompact ? 56 : isKioskScreen ? 84 : 68)
+    : (isCompact ? 46 : isKioskScreen ? 68 : 56);
+  const keyFontSize = mode === 'numeric'
+    ? (isCompact ? 22 : isKioskScreen ? 32 : 26)
+    : (isCompact ? 17 : isKioskScreen ? 24 : 20);
+  const cardMaxWidth = mode === 'numeric'
+    ? (isCompact ? '100%' : isKioskScreen ? Math.min(width - 32, 680) : 520)
+    : (isCompact ? '100%' : isKioskScreen ? Math.min(width - 24, 1040) : 900);
+  const actionFontSize = isKioskScreen ? 17 : 13;
+  const iconSize = isKioskScreen ? 28 : 20;
 
   const handleKeyPress = (char: string) => {
     if (maxLength && value.length >= maxLength) return;
@@ -108,35 +119,47 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
 
   return (
     <View style={styles.keyboardDock}>
-      <View style={[styles.keyboardCard, { maxWidth: mode === 'numeric' ? 420 : 820 }]}>
+      <View style={[
+        styles.keyboardCard,
+        { maxWidth: cardMaxWidth },
+        isKioskScreen && styles.keyboardCardKiosk,
+      ]}>
         {/* Top Preview & Control Bar */}
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, isKioskScreen && styles.topBarKiosk]}>
           <View style={styles.previewArea}>
-            <Text style={styles.fieldTag}>{fieldLabel}</Text>
-            <Text style={styles.previewText} numberOfLines={1}>
+            <Text style={[styles.fieldTag, isKioskScreen && styles.fieldTagKiosk]}>{fieldLabel}</Text>
+            <Text style={[styles.previewText, isKioskScreen && styles.previewTextKiosk]} numberOfLines={1}>
               {value.length > 0 ? value : <Text style={styles.previewPlaceholder}>{placeholder}</Text>}
             </Text>
           </View>
 
           <View style={styles.topActions}>
             {onNext && (
-              <TouchableOpacity style={styles.nextBtn} onPress={onNext} activeOpacity={0.8}>
-                <Text style={styles.nextBtnText}>{nextLabel}</Text>
-                <Ionicons name="arrow-forward" size={14} color="#0F172A" />
+              <TouchableOpacity
+                style={[styles.nextBtn, isKioskScreen && styles.nextBtnKiosk]}
+                onPress={onNext}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.nextBtnText, isKioskScreen && styles.nextBtnTextKiosk]}>{nextLabel}</Text>
+                <Ionicons name="arrow-forward" size={isKioskScreen ? 18 : 14} color="#0F172A" />
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.doneBtn} onPress={onClose} activeOpacity={0.85}>
-              <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-              <Text style={styles.doneBtnText}>Done</Text>
+            <TouchableOpacity
+              style={[styles.doneBtn, isKioskScreen && styles.doneBtnKiosk]}
+              onPress={onClose}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="checkmark" size={isKioskScreen ? 20 : 16} color="#FFFFFF" />
+              <Text style={[styles.doneBtnText, isKioskScreen && styles.doneBtnTextKiosk]}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         {mode === 'numeric' ? (
           /* ===== NUMBERS-ONLY KEYPAD (MOBILE NUMBER) ===== */
-          <View style={styles.numpadGrid}>
+          <View style={[styles.numpadGrid, isKioskScreen && styles.numpadGridKiosk]}>
             {NUMPAD_ROWS.map((row, rowIdx) => (
-              <View key={rowIdx} style={styles.numpadRow}>
+              <View key={rowIdx} style={[styles.numpadRow, isKioskScreen && styles.numpadRowKiosk]}>
                 {row.map((key) => {
                   if (key === 'CLEAR') {
                     return (
@@ -146,7 +169,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
                         onPress={handleClear}
                         activeOpacity={0.75}
                       >
-                        <Text style={[styles.actionKeyText, { fontSize: 13 }]}>CLEAR</Text>
+                        <Text style={[styles.actionKeyText, { fontSize: actionFontSize }]}>CLEAR</Text>
                       </TouchableOpacity>
                     );
                   }
@@ -158,7 +181,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
                         onPress={handleBackspace}
                         activeOpacity={0.75}
                       >
-                        <Ionicons name="backspace-outline" size={22} color="#334155" />
+                        <Ionicons name="backspace-outline" size={isKioskScreen ? 30 : 22} color="#334155" />
                       </TouchableOpacity>
                     );
                   }
@@ -178,9 +201,9 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
           </View>
         ) : (
           /* ===== ALPHANUMERIC KEYBOARD (CUSTOMER NAME & VEHICLE PLATE) ===== */
-          <View style={styles.alphaGrid}>
+          <View style={[styles.alphaGrid, isKioskScreen && styles.alphaGridKiosk]}>
             {/* Row 1: Numbers 1-0 */}
-            <View style={styles.alphaRow}>
+            <View style={[styles.alphaRow, isKioskScreen && styles.alphaRowKiosk]}>
               {NUMBER_ROW.map((num) => (
                 <TouchableOpacity
                   key={num}
@@ -194,7 +217,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
             </View>
 
             {/* Row 2: Q-P */}
-            <View style={styles.alphaRow}>
+            <View style={[styles.alphaRow, isKioskScreen && styles.alphaRowKiosk]}>
               {QWERTY_ROW_1.map((letter) => {
                 const label = forceUppercase || isShift ? letter : letter.toLowerCase();
                 return (
@@ -211,7 +234,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
             </View>
 
             {/* Row 3: A-L */}
-            <View style={[styles.alphaRow, { paddingHorizontal: isCompact ? 10 : 20 }]}>
+            <View style={[styles.alphaRow, isKioskScreen && styles.alphaRowKiosk, { paddingHorizontal: isCompact ? 10 : isKioskScreen ? 28 : 20 }]}>
               {QWERTY_ROW_2.map((letter) => {
                 const label = forceUppercase || isShift ? letter : letter.toLowerCase();
                 return (
@@ -228,7 +251,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
             </View>
 
             {/* Row 4: Shift + Z-M + Backspace */}
-            <View style={styles.alphaRow}>
+            <View style={[styles.alphaRow, isKioskScreen && styles.alphaRowKiosk]}>
               <TouchableOpacity
                 style={[
                   styles.alphaKey,
@@ -244,7 +267,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
               >
                 <Ionicons
                   name={forceUppercase || isShift ? 'arrow-up-circle' : 'arrow-up-circle-outline'}
-                  size={20}
+                  size={iconSize}
                   color={forceUppercase || isShift ? '#FFFFFF' : '#334155'}
                 />
               </TouchableOpacity>
@@ -268,18 +291,18 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
                 onPress={handleBackspace}
                 activeOpacity={0.75}
               >
-                <Ionicons name="backspace-outline" size={20} color="#334155" />
+                <Ionicons name="backspace-outline" size={iconSize} color="#334155" />
               </TouchableOpacity>
             </View>
 
             {/* Row 5: Clear + Space + Done */}
-            <View style={styles.alphaRow}>
+            <View style={[styles.alphaRow, isKioskScreen && styles.alphaRowKiosk]}>
               <TouchableOpacity
                 style={[styles.alphaKey, styles.specialAlphaKey, { height: keyHeight, flex: 1.4 }]}
                 onPress={handleClear}
                 activeOpacity={0.75}
               >
-                <Text style={styles.actionKeyText}>CLEAR</Text>
+                <Text style={[styles.actionKeyText, { fontSize: actionFontSize }]}>CLEAR</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -287,7 +310,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
                 onPress={handleSpace}
                 activeOpacity={0.75}
               >
-                <Text style={styles.spaceKeyText}>SPACE</Text>
+                <Text style={[styles.spaceKeyText, { fontSize: actionFontSize }]}>SPACE</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -295,7 +318,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
                 onPress={onClose}
                 activeOpacity={0.85}
               >
-                <Text style={styles.enterDoneKeyText}>DONE</Text>
+                <Text style={[styles.enterDoneKeyText, { fontSize: actionFontSize }]}>DONE</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -333,6 +356,10 @@ const styles = StyleSheet.create({
     padding: 10,
     ...makeShadow('#000000', { width: 0, height: -4 }, 0.2, 20, 14),
   },
+  keyboardCardKiosk: {
+    borderRadius: 26,
+    padding: 16,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -346,6 +373,13 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     gap: 10,
   },
+  topBarKiosk: {
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    marginBottom: 12,
+    gap: 14,
+  },
   previewArea: {
     flex: 1,
     minWidth: 0,
@@ -357,11 +391,19 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.6,
   },
+  fieldTagKiosk: {
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
   previewText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     marginTop: 1,
+  },
+  previewTextKiosk: {
+    fontSize: 22,
+    marginTop: 2,
   },
   previewPlaceholder: {
     color: '#94A3B8',
@@ -383,10 +425,19 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 9,
   },
+  nextBtnKiosk: {
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 12,
+    gap: 6,
+  },
   nextBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  nextBtnTextKiosk: {
+    fontSize: 16,
   },
   doneBtn: {
     flexDirection: 'row',
@@ -397,19 +448,34 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 9,
   },
+  doneBtnKiosk: {
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 12,
+    gap: 6,
+  },
   doneBtnText: {
     fontSize: 12.5,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  doneBtnTextKiosk: {
+    fontSize: 16,
   },
 
   /* Numeric Keypad */
   numpadGrid: {
     gap: 7,
   },
+  numpadGridKiosk: {
+    gap: 12,
+  },
   numpadRow: {
     flexDirection: 'row',
     gap: 7,
+  },
+  numpadRowKiosk: {
+    gap: 12,
   },
   numKey: {
     flex: 1,
@@ -428,9 +494,15 @@ const styles = StyleSheet.create({
   alphaGrid: {
     gap: 6,
   },
+  alphaGridKiosk: {
+    gap: 10,
+  },
   alphaRow: {
     flexDirection: 'row',
     gap: 5,
+  },
+  alphaRowKiosk: {
+    gap: 8,
   },
   alphaKey: {
     flex: 1,
