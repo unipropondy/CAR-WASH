@@ -30,14 +30,34 @@ export interface LoginScreenProps {
 const BACKOFFICE_USER_ID = '123';
 const BACKOFFICE_PASSWORD = '9976';
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function encodeUtf8ToBase64Url(str: string): string {
+  const utf8 = unescape(encodeURIComponent(str));
+  let out = '';
+  for (let i = 0; i < utf8.length; i += 3) {
+    const b1 = utf8.charCodeAt(i);
+    const b2 = i + 1 < utf8.length ? utf8.charCodeAt(i + 1) : NaN;
+    const b3 = i + 2 < utf8.length ? utf8.charCodeAt(i + 2) : NaN;
+    const enc1 = b1 >> 2;
+    const enc2 = ((b1 & 3) << 4) | (isNaN(b2) ? 0 : b2 >> 4);
+    const enc3 = isNaN(b2) ? 64 : ((b2 & 15) << 2) | (isNaN(b3) ? 0 : b3 >> 6);
+    const enc4 = isNaN(b3) ? 64 : b3 & 63;
+    out += BASE64_ALPHABET[enc1] + BASE64_ALPHABET[enc2];
+    if (enc3 !== 64) out += BASE64_ALPHABET[enc3];
+    if (enc4 !== 64) out += BASE64_ALPHABET[enc4];
+  }
+  return out.replace(/\+/g, '-').replace(/\//g, '_');
+}
+
 /**
  * Creates a valid JWT-structured token for local fallback admin login
  */
 const createFallbackJwtToken = (user: AuthenticatedUser): string => {
   try {
-    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const header = encodeUtf8ToBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const now = Math.floor(Date.now() / 1000);
-    const payload = btoa(
+    const payload = encodeUtf8ToBase64Url(
       JSON.stringify({
         userId: user.userId,
         userCode: user.userCode,
@@ -48,7 +68,7 @@ const createFallbackJwtToken = (user: AuthenticatedUser): string => {
         exp: now + 8 * 3600, // 8 hours validity
       })
     );
-    const signature = btoa('fallback-dev-signature');
+    const signature = encodeUtf8ToBase64Url('fallback-dev-signature');
     return `${header}.${payload}.${signature}`;
   } catch {
     return 'fallback.jwt.token';

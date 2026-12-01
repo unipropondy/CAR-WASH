@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Platform } from 'react-native';
 import { AuthenticatedUser } from '../../../types/auth.types';
+import { setRuntimeAuthToken } from '../../../services/apiConfig';
 
 export const AUTH_USER_KEY = 'redbay_authenticated_user';
 export const AUTH_TOKEN_KEY = 'redbay_auth_token';
@@ -12,6 +13,34 @@ interface AuthState {
   setUser: (user: AuthenticatedUser, token?: string) => void;
   logout: () => void;
   loadStoredSession: () => void;
+}
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Pure-JS Base64Url decoder (works on Android Hermes, iOS, and Web without relying on global `atob`).
+ */
+function decodeBase64UrlToUtf8(base64Url: string): string {
+  let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  const bytes: number[] = [];
+  let buffer = 0;
+  let bitsCollected = 0;
+
+  for (let i = 0; i < base64.length; i++) {
+    const idx = BASE64_CHARS.indexOf(base64[i]);
+    if (idx === -1) continue;
+    buffer = (buffer << 6) | idx;
+    bitsCollected += 6;
+    if (bitsCollected >= 8) {
+      bitsCollected -= 8;
+      bytes.push((buffer >> bitsCollected) & 0xff);
+    }
+  }
+
+  const percentEncoded = bytes
+    .map((b) => '%' + ('00' + b.toString(16)).slice(-2))
+    .join('');
+  return decodeURIComponent(percentEncoded);
 }
 
 /**
@@ -26,14 +55,7 @@ export function isTokenValid(token: string | null): boolean {
     if (parts.length !== 3) {
       return false;
     }
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
+    const jsonPayload = decodeBase64UrlToUtf8(parts[1]);
     const decoded = JSON.parse(jsonPayload);
     if (decoded && decoded.exp) {
       const isExpired = Date.now() >= decoded.exp * 1000;
@@ -102,10 +124,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         console.warn('Failed to persist session to sessionStorage', e);
       }
     }
+    setRuntimeAuthToken(valid ? (token || null) : null);
     set({ user: valid ? user : null, token: valid ? (token || null) : null, isAuthenticated: valid });
   },
 
   logout: () => {
+    setRuntimeAuthToken(null);
     if (Platform.OS === 'web') {
       try {
         if (typeof sessionStorage !== 'undefined') {

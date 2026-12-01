@@ -39,6 +39,11 @@ export function normalizeApiUrl(rawUrl: string): string {
 
 // Runtime in-memory override cache
 let customApiBaseUrl: string | null = null;
+let runtimeAuthToken: string | null = null;
+
+export function setRuntimeAuthToken(token: string | null): void {
+  runtimeAuthToken = token && token.trim().length > 0 ? token.trim() : null;
+}
 
 // Initialize custom URL from localStorage on Web if available
 if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
@@ -237,13 +242,19 @@ export async function apiFetch(
     };
 
     // Attach JWT Authorization header if present and not already specified
-    if (!headers['Authorization'] && Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-      try {
-        const token = localStorage.getItem('redbay_auth_token');
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
-      } catch {}
+    if (!headers['Authorization']) {
+      if (runtimeAuthToken) {
+        headers['Authorization'] = `Bearer ${runtimeAuthToken}`;
+      } else if (Platform.OS === 'web') {
+        try {
+          const token =
+            (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('redbay_auth_token')) ||
+            (typeof localStorage !== 'undefined' && localStorage.getItem('redbay_auth_token'));
+          if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+          }
+        } catch {}
+      }
     }
 
     const response = await fetch(fullUrl, {

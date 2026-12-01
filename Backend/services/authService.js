@@ -77,7 +77,11 @@ async function authenticateUser(loginId, password) {
       g.isActive AS Group_isActive
     FROM UserMaster u
     LEFT JOIN UserGroupMaster g ON u.UserGroupid = g.UserGroupId
-    WHERE (u.UserName = @loginId OR u.UserCode = @loginId)
+    WHERE (
+      LTRIM(RTRIM(u.UserName)) = @loginId
+      OR LTRIM(RTRIM(u.UserCode)) = @loginId
+      OR CAST(u.UserId AS NVARCHAR(100)) = @loginId
+    )
   `;
 
   const result = await request.query(query);
