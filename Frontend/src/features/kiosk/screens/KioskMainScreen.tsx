@@ -213,6 +213,26 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
   };
 
   useEffect(() => {
+    if (currentPage !== 'PAGE_5_PAYMENT' && isPaymentProcessing) {
+      setIsPaymentProcessing(false);
+    }
+  }, [currentPage, isPaymentProcessing]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onWebActivity = () => {
+      if (!showInactivityModalRef.current && !isIdleActiveRef.current) {
+        resetInactivityTimer();
+      }
+    };
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((evt) => window.addEventListener(evt, onWebActivity, { passive: true }));
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, onWebActivity));
+    };
+  }, [resetInactivityTimer]);
+
+  useEffect(() => {
     if (!isIdleActive) {
       resetInactivityTimer();
     } else if (inactivityTimerRef.current) {

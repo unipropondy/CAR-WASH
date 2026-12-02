@@ -1038,7 +1038,6 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
           ) : undefined
         }
         onLogout={onLogout} 
-        onBack={activeTab !== 'ORDERS' ? () => handleSelectTab('ORDERS') : undefined}
         onSearch={setSearchQuery}
         showSearch={activeTab === 'ORDERS'}
         showDayStatus={activeTab === 'ORDERS'}

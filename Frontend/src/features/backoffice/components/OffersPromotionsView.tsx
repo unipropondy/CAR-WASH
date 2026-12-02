@@ -528,12 +528,6 @@ export const OffersPromotionsView: React.FC<OffersPromotionsViewProps> = ({
                           </Text>
                         </View>
                       </View>
-
-                      {/* Display Order Badge */}
-                      <View style={styles.orderBadge}>
-                        <Ionicons name="swap-vertical" size={13} color={C.accent} />
-                        <Text style={styles.orderBadgeText}>Priority #{promo.displayOrder}</Text>
-                      </View>
                     </View>
 
                     {promo.description ? (
@@ -565,6 +559,12 @@ export const OffersPromotionsView: React.FC<OffersPromotionsViewProps> = ({
 
                   {/* Actions Column */}
                   <View style={styles.promoActions}>
+                    {/* Display Order / Priority Pill */}
+                    <View style={styles.orderBadge}>
+                      <Ionicons name="swap-vertical" size={13} color="#FBBF24" />
+                      <Text style={styles.orderBadgeText}>Priority #{promo.displayOrder}</Text>
+                    </View>
+
                     {/* Toggle Active Button */}
                     <TouchableOpacity
                       style={[
@@ -1190,18 +1190,18 @@ const styles = StyleSheet.create({
   orderBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,26,26,0.1)',
+    gap: 5,
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(255,26,26,0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    borderColor: 'rgba(245, 158, 11, 0.28)',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 7,
   },
   orderBadgeText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: C.accent,
+    color: '#FBBF24',
   },
   promoDescription: {
     fontSize: 13,
@@ -1227,6 +1227,7 @@ const styles = StyleSheet.create({
   promoActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   toggleBtn: {

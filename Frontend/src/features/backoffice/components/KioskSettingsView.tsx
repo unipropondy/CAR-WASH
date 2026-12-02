@@ -268,31 +268,6 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
-      {/* Top Header Card */}
-      <View style={styles.headerCard}>
-        <View style={styles.headerLeft}>
-          <View style={styles.headerIconBox}>
-            <Ionicons name="tv-outline" size={24} color={C.white} />
-          </View>
-          <View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Text style={styles.pageTitle}>Kiosk Settings</Text>
-              <ScreenNameBadge name="KioskSettingsView.tsx" variant="dark" />
-            </View>
-            <Text style={styles.pageSubtitle}>
-              Configure branding, header graphics, and visual elements for self-service Kiosk terminals
-            </Text>
-          </View>
-        </View>
-
-        {hasUnsavedChanges && (
-          <View style={styles.unsavedBadge}>
-            <View style={styles.unsavedDot} />
-            <Text style={styles.unsavedBadgeText}>Unsaved Changes</Text>
-          </View>
-        )}
-      </View>
-
       {/* Status banner */}
       {statusMessage && (
         <View
@@ -333,57 +308,75 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
           <Text style={styles.loadingText}>Loading Kiosk Configuration...</Text>
         </View>
       ) : (
-        <View style={[styles.mainLayout, !isWide && styles.mainLayoutStack]}>
-          {/* Main Upload & Preview Section */}
-          <View style={styles.primaryColumn}>
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={styles.fullScreenLayout}>
+          {/* Full-Width Kiosk Header Image Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.cardHeaderIconBox}>
                   <Ionicons name="image-outline" size={18} color={C.accent} />
-                  <Text style={styles.cardTitle}>Kiosk Header Image</Text>
                 </View>
-                {previewUri ? (
-                  <View style={styles.activeBadge}>
-                    <Ionicons name="checkmark-circle" size={13} color={C.green} />
-                    <Text style={styles.activeBadgeText}>
-                      {hasUnsavedChanges ? 'New Image Ready to Save' : 'Configured'}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.inactiveBadge}>
-                    <Text style={styles.inactiveBadgeText}>Default Header Active</Text>
-                  </View>
+                <Text style={styles.cardTitle}>Kiosk Header Image</Text>
+              </View>
+              {previewUri ? (
+                <View style={styles.activeBadge}>
+                  <Ionicons name="checkmark-circle" size={13} color={C.green} />
+                  <Text style={styles.activeBadgeText}>
+                    {hasUnsavedChanges ? 'New Image Ready to Save' : 'Configured'}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.inactiveBadge}>
+                  <Text style={styles.inactiveBadgeText}>Default Header Active</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Upload Dropzone / Image Preview Area */}
+            {previewUri ? (
+              <View style={styles.previewContainer}>
+                <View style={[styles.imageCanvas, isWide && { height: 260 }]}>
+                  <Image
+                    source={{ uri: previewUri }}
+                    style={styles.previewImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.dropzone, isWide && { paddingVertical: 54 }]}
+                onPress={handlePickImage}
+                activeOpacity={0.85}
+                disabled={saving}
+              >
+                <View style={styles.dropzoneIconBox}>
+                  <Ionicons name="cloud-upload-outline" size={36} color={C.accent} />
+                </View>
+                <Text style={styles.dropzoneTitle}>Click to upload Kiosk Header Image</Text>
+                <Text style={styles.dropzoneSubtitle}>
+                  Supports PNG, JPG, or JPEG • Maximum file size 15MB
+                </Text>
+                <View style={styles.dropzoneBtn}>
+                  <Ionicons name="folder-open-outline" size={15} color={C.white} />
+                  <Text style={styles.dropzoneBtnText}>Browse Files</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
+            {/* Unified Footer Actions */}
+            <View style={styles.cardFooter}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                {hasUnsavedChanges && (
+                  <Text style={styles.footerHint}>
+                    * Changes are staged locally. Click "Save Changes" to publish to Kiosk.
+                  </Text>
                 )}
               </View>
 
-              <Text style={styles.cardDescription}>
-                This header image is dynamically retrieved and displayed at the top of the self-service Kiosk interface.
-                Maintains aspect ratio automatically using contain styling.
-              </Text>
-
-              {/* Upload Dropzone / Image Preview Area */}
-              {previewUri ? (
-                <View style={styles.previewContainer}>
-                  {/* Simulated Kiosk Header Shell */}
-                  <View style={styles.previewHeaderBar}>
-                    <View style={styles.previewDotRow}>
-                      <View style={[styles.previewDot, { backgroundColor: '#EF4444' }]} />
-                      <View style={[styles.previewDot, { backgroundColor: '#F59E0B' }]} />
-                      <View style={[styles.previewDot, { backgroundColor: '#10B981' }]} />
-                    </View>
-                    <Text style={styles.previewHeaderLabel}>Kiosk Terminal Preview (Contain Mode)</Text>
-                  </View>
-
-                  <View style={styles.imageCanvas}>
-                    <Image
-                      source={{ uri: previewUri }}
-                      style={styles.previewImage}
-                      resizeMode="contain"
-                    />
-                  </View>
-
-                  {/* Actions Row */}
-                  <View style={styles.imageActionsRow}>
+              <View style={styles.footerActionsGroup}>
+                {previewUri && (
+                  <>
                     <TouchableOpacity
                       style={styles.btnSecondary}
                       onPress={handlePickImage}
@@ -403,38 +396,8 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
                       <Ionicons name="trash-outline" size={16} color={C.red} />
                       <Text style={styles.btnDangerText}>Remove Image</Text>
                     </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={styles.dropzone}
-                  onPress={handlePickImage}
-                  activeOpacity={0.85}
-                  disabled={saving}
-                >
-                  <View style={styles.dropzoneIconBox}>
-                    <Ionicons name="cloud-upload-outline" size={36} color={C.accent} />
-                  </View>
-                  <Text style={styles.dropzoneTitle}>Click to upload Kiosk Header Image</Text>
-                  <Text style={styles.dropzoneSubtitle}>
-                    Supports PNG, JPG, or JPEG • Maximum file size 15MB
-                  </Text>
-                  <View style={styles.dropzoneBtn}>
-                    <Ionicons name="folder-open-outline" size={15} color={C.white} />
-                    <Text style={styles.dropzoneBtnText}>Browse Files</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {/* Footer Save & Discard Buttons */}
-              <View style={styles.cardFooter}>
-                <View style={{ flex: 1 }}>
-                  {hasUnsavedChanges && (
-                    <Text style={styles.footerHint}>
-                      * Changes are staged locally. Click "Save Changes" to publish to Kiosk.
-                    </Text>
-                  )}
-                </View>
+                  </>
+                )}
 
                 {hasUnsavedChanges && (
                   <TouchableOpacity
@@ -465,72 +428,44 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
             </View>
           </View>
 
-          {/* Side Column: Specifications & Guidance */}
-          <View style={styles.secondaryColumn}>
-            {/* Format Requirements Card */}
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <Ionicons name="information-circle-outline" size={18} color={C.blue} />
-                <Text style={styles.cardTitle}>Format Specifications</Text>
-              </View>
-
-              <View style={styles.specList}>
-                <View style={styles.specItem}>
-                  <View style={styles.specIconBox}>
-                    <Ionicons name="document-text-outline" size={16} color={C.accent} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.specTitle}>Supported Formats</Text>
-                    <Text style={styles.specDesc}>PNG, JPG, and JPEG</Text>
-                  </View>
-                </View>
-
-                <View style={styles.specItem}>
-                  <View style={styles.specIconBox}>
-                    <Ionicons name="resize-outline" size={16} color={C.green} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.specTitle}>Recommended Size</Text>
-                    <Text style={styles.specDesc}>1200 × 200 px to 1920 × 320 px (Banner format)</Text>
-                  </View>
-                </View>
-
-                <View style={styles.specItem}>
-                  <View style={styles.specIconBox}>
-                    <Ionicons name="phone-portrait-outline" size={16} color={C.blue} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.specTitle}>Aspect Ratio & Display</Text>
-                    <Text style={styles.specDesc}>Contain mode ensures no clipping or distortion across portrait and landscape screens</Text>
-                  </View>
-                </View>
-
-                <View style={styles.specItem}>
-                  <View style={styles.specIconBox}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color={C.yellow} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.specTitle}>Default Fallback</Text>
-                    <Text style={styles.specDesc}>When no image is set, the kiosk safely hides the banner and uses default branding</Text>
-                  </View>
-                </View>
-              </View>
+          {/* Full-Width Format Specifications Grid */}
+          <View style={styles.specSection}>
+            <View style={styles.specSectionHeader}>
+              <Ionicons name="information-circle-outline" size={18} color={C.blue} />
+              <Text style={styles.specSectionTitle}>Format Specifications</Text>
             </View>
 
-            {/* Live Terminal Status Card */}
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <Ionicons name="hardware-chip-outline" size={18} color={C.green} />
-                <Text style={styles.cardTitle}>Terminal Sync</Text>
+            <View style={styles.specGrid}>
+              <View style={[styles.specCard, !isWide && styles.specCardStack]}>
+                <View style={[styles.specIconBox, { backgroundColor: 'rgba(255, 26, 26, 0.12)' }]}>
+                  <Ionicons name="document-text-outline" size={18} color={C.accent} />
+                </View>
+                <Text style={styles.specTitle}>Supported Formats</Text>
+                <Text style={styles.specDesc}>PNG, JPG, and JPEG</Text>
               </View>
 
-              <Text style={styles.cardDescription}>
-                Any changes saved here are written to the database and immediately delivered to all connected Kiosk screens in real time.
-              </Text>
+              <View style={[styles.specCard, !isWide && styles.specCardStack]}>
+                <View style={[styles.specIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+                  <Ionicons name="resize-outline" size={18} color={C.green} />
+                </View>
+                <Text style={styles.specTitle}>Recommended Size</Text>
+                <Text style={styles.specDesc}>1200 × 200 px to 1920 × 320 px (Banner format)</Text>
+              </View>
 
-              <View style={styles.terminalRow}>
-                <View style={styles.terminalIndicator} />
-                <Text style={styles.terminalText}>Kiosk Terminals: Live & Dynamic</Text>
+              <View style={[styles.specCard, !isWide && styles.specCardStack]}>
+                <View style={[styles.specIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
+                  <Ionicons name="phone-portrait-outline" size={18} color={C.blue} />
+                </View>
+                <Text style={styles.specTitle}>Aspect Ratio & Display</Text>
+                <Text style={styles.specDesc}>Contain mode ensures no clipping or distortion across portrait and landscape screens</Text>
+              </View>
+
+              <View style={[styles.specCard, !isWide && styles.specCardStack]}>
+                <View style={[styles.specIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+                  <Ionicons name="shield-checkmark-outline" size={18} color={C.yellow} />
+                </View>
+                <Text style={styles.specTitle}>Default Fallback</Text>
+                <Text style={styles.specDesc}>When no image is set, the kiosk safely hides the banner and uses default branding</Text>
               </View>
             </View>
           </View>
@@ -646,20 +581,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 12,
   },
-  mainLayout: {
-    flexDirection: 'row',
-    gap: 24,
-    alignItems: 'flex-start',
-  },
-  mainLayoutStack: {
-    flexDirection: 'column',
-  },
-  primaryColumn: {
-    flex: 1.6,
-  },
-  secondaryColumn: {
-    flex: 1,
+  fullScreenLayout: {
     gap: 20,
+    width: '100%',
   },
   card: {
     backgroundColor: C.surface,
@@ -667,13 +591,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.divider,
     padding: 20,
-    marginBottom: 20,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 16,
+  },
+  cardHeaderIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 26, 26, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardTitle: {
     fontSize: 16,
@@ -789,6 +720,17 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
   },
+  previewModePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: C.divider,
+  },
   previewHeaderLabel: {
     fontSize: 11,
     fontWeight: '600',
@@ -796,11 +738,14 @@ const styles = StyleSheet.create({
   },
   imageCanvas: {
     width: '100%',
-    height: 180,
-    backgroundColor: '#0A0A0A',
+    height: 190,
+    backgroundColor: '#060606',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 12,
+    padding: 18,
   },
   previewImage: {
     width: '100%',
@@ -851,12 +796,19 @@ const styles = StyleSheet.create({
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 12,
-    marginTop: 20,
+    marginTop: 18,
     paddingTop: 16,
     borderTopWidth: 1,
     borderTopColor: C.divider,
+  },
+  footerActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
   },
   footerHint: {
     fontSize: 12,
@@ -896,22 +848,45 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: C.white,
   },
-  specList: {
-    gap: 16,
-  },
-  specItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  specSection: {
     gap: 12,
   },
+  specSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  specSectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: C.white,
+  },
+  specGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  specCard: {
+    flex: 1,
+    minWidth: 220,
+    backgroundColor: C.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.divider,
+    padding: 16,
+    gap: 8,
+  },
+  specCardStack: {
+    minWidth: '100%',
+  },
   specIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    width: 36,
+    height: 36,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
+    marginBottom: 2,
   },
   specTitle: {
     fontSize: 13,

@@ -53,6 +53,7 @@ export const InactivityPromptModal: React.FC<InactivityPromptModalProps> = ({
       transparent
       animationType="fade"
       visible={visible}
+      statusBarTranslucent
       onRequestClose={onContinueOrder}
     >
       <View style={styles.backdrop}>

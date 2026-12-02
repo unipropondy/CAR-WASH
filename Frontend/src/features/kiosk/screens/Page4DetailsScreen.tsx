@@ -231,12 +231,6 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                     </View>
                   </View>
                 </View>
-                <View style={styles.dealerInfoNoticeRow}>
-                  <Ionicons name="shield-checkmark" size={14} color="#059669" />
-                  <Text style={styles.dealerInfoNoticeText}>
-                    Dealer contact details populated automatically from database. Please enter the vehicle registration number below.
-                  </Text>
-                </View>
               </View>
             )}
 
@@ -673,11 +667,9 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
             ? () => setActiveField('mobile')
             : activeField === 'mobile'
               ? () => setActiveField('plate')
-              : () => setActiveField(null)
+              : undefined
         }
-        nextLabel={
-          activeField === 'name' ? 'Next' : activeField === 'mobile' ? 'Next' : 'Done'
-        }
+        nextLabel="Next"
         onClose={() => setActiveField(null)}
       />
     </View>

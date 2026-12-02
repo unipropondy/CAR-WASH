@@ -228,18 +228,6 @@ export const BayMasterManagementView: React.FC<BayMasterManagementViewProps> = (
       {/* Top Controls Toolbar: Filter Tabs on Left, Actions on Right */}
       <View style={[styles.filterRow, isMobile && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {onBackToOrders && (
-            <TouchableOpacity
-              style={styles.backToOrdersBtn}
-              onPress={onBackToOrders}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Return to Orders screen"
-            >
-              <Ionicons name="arrow-back" size={15} color="#0F172A" />
-              <Text style={styles.backToOrdersBtnText}>Back to Orders</Text>
-            </TouchableOpacity>
-          )}
           {(['ALL', 'AVAILABLE', 'IN_SERVICE', 'MAINTENANCE'] as const).map((tab) => (
             <TouchableOpacity
               key={tab}

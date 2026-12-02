@@ -888,16 +888,6 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
               >
                 {terminalPrompt || 'Communicating with YeahPay physical device...'}
               </Text>
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: isLight ? '#64748B' : '#94A3B8',
-                  marginTop: 10,
-                  textAlign: 'center',
-                }}
-              >
-                Please follow the prompt on the physical terminal screen to complete the transaction.
-              </Text>
             </View>
           </View>
         </View>

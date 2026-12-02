@@ -358,12 +358,8 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const modalCols = isPhoneVeryNarrow ? 1 : 2; // Strictly 2 cards per row on all kiosk/tablet/desktop resolutions
   const modalHorizontalPad = screenWidth >= 1024 ? 24 : screenWidth >= 600 ? 18 : 12;
   const modalGridGap = screenWidth >= 1024 ? 14 : screenWidth >= 600 ? 12 : 10;
-  const modalInnerWidth = Math.max(240, screenWidth - modalHorizontalPad * 2);
-  const modalAddonCardWidth =
-    modalCols === 2
-      ? Math.floor((modalInnerWidth - modalGridGap) / 2)
-      : modalInnerWidth;
-  const footerIsStacked = screenWidth < 520;
+  const modalAddonCardWidth = modalCols === 2 ? ('48.5%' as const) : ('100%' as const);
+  const footerIsStacked = screenWidth < 760;
 
   // Dynamic card & typography scale derived from available kiosk viewport
   const isLargeKiosk = screenWidth >= 900;
@@ -405,7 +401,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const [loadingCategories, setLoadingCategories] = useState<boolean>(initialCategoriesList.length === 0);
   const [categoryError, setCategoryError] = useState<string>('');
 
-  const targetInitialCatId = initialCategory?.serviceCategoryId || (isDealer && initialCategoriesList.length > 0 ? initialCategoriesList[0].serviceCategoryId : 1);
+  const targetInitialCatId = initialCategory?.serviceCategoryId || 1;
   const initialPackagesList = getCachedPackages(targetInitialCatId);
   const [packages, setPackages] = useState<ServicePackage[]>(initialPackagesList);
   const [loadingPackages, setLoadingPackages] = useState<boolean>(false);
@@ -414,16 +410,10 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const use3ColCategories = false;
   const use3ColPackages = packageCols === 3;
 
-  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | undefined>(() => {
-    if (initialCategory) return initialCategory;
-    if (isDealer && initialCategoriesList.length > 0) return initialCategoriesList[0];
-    return undefined;
-  });
-  const [selectedServiceCategoryId, setSelectedServiceCategoryId] = useState<number | undefined>(() => {
-    if (initialCategory?.serviceCategoryId) return initialCategory.serviceCategoryId;
-    if (isDealer && initialCategoriesList.length > 0) return initialCategoriesList[0].serviceCategoryId;
-    return undefined;
-  });
+  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | undefined>(initialCategory);
+  const [selectedServiceCategoryId, setSelectedServiceCategoryId] = useState<number | undefined>(
+    initialCategory?.serviceCategoryId
+  );
   const [selectedPackage, setSelectedPackage] = useState<ServicePackage | undefined>(initialPackage);
 
   const isALaCarteCategory = Boolean(
@@ -436,18 +426,16 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   );
 
   const [viewStep, setViewStep] = useState<'CATEGORIES' | 'PACKAGES'>(
-    isDealer ? 'PACKAGES' : (initialStep === 'PACKAGES' && initialCategory ? 'PACKAGES' : 'CATEGORIES')
+    initialStep === 'PACKAGES' && initialCategory ? 'PACKAGES' : 'CATEGORIES'
   );
 
   useEffect(() => {
-    if (isDealer) {
-      setViewStep('PACKAGES');
-    } else if (initialStep === 'PACKAGES' && initialCategory) {
+    if (initialStep === 'PACKAGES' && initialCategory) {
       setViewStep('PACKAGES');
     } else {
       setViewStep('CATEGORIES');
     }
-  }, [initialStep, isDealer, initialCategory]);
+  }, [initialStep, initialCategory]);
 
   useEffect(() => {
     setSelectedCategory(initialCategory);
@@ -616,12 +604,6 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
             setSelectedServiceCategoryId(found.serviceCategoryId);
             loadPackagesForCategory(found.serviceCategoryId);
           }
-        } else if (isDealer && data.length > 0) {
-          const defaultCat = data[0];
-          setSelectedCategory(defaultCat);
-          setSelectedServiceCategoryId(defaultCat.serviceCategoryId);
-          setViewStep('PACKAGES');
-          loadPackagesForCategory(defaultCat.serviceCategoryId);
         }
       }
     } catch (err: any) {
@@ -812,7 +794,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
 
   const handleBackNavigation = () => {
     setIsNavigating(false);
-    if (viewStep === 'PACKAGES' && !isDealer) {
+    if (viewStep === 'PACKAGES') {
       setViewStep('CATEGORIES');
     } else {
       onBack();
@@ -2846,8 +2828,10 @@ const styles = StyleSheet.create({
   aLaCarteAddonsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'flex-start',
-    gap: 12,
+    justifyContent: 'space-between',
+    rowGap: 12,
+    columnGap: 10,
+    width: '100%',
   },
   aLaCarteAddonCard: {
     backgroundColor: '#FFFFFF',
@@ -3021,6 +3005,7 @@ const styles = StyleSheet.create({
   aLaCartePriceCol: {
     gap: 3,
     flex: 1,
+    minWidth: 0,
   },
   aLaCartePriceRow: {
     flexDirection: 'row',

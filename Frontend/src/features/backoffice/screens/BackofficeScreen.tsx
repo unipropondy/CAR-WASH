@@ -2702,7 +2702,20 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   ═══════════════════════════════════════════════════════════════ */
   const navigateTo = (id: NavId) => {
     setActiveNav(id);
-    if (!isWide) setSidebarOpen(false);
+    setSidebarOpen(false);
+  };
+
+  const handleLogoutPress = () => {
+    if (!onLogout) return;
+    showConfirm({
+      title: 'Confirm Logout',
+      message: 'Are you sure you want to logout from RedBay Backoffice?',
+      confirmText: 'Logout',
+      cancelText: 'Cancel',
+      confirmButtonColor: C.accent,
+      icon: 'log-out-outline',
+      onConfirm: onLogout,
+    });
   };
 
   /* ═══════════════════════════════════════════════════════════════
@@ -7479,15 +7492,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
      SIDEBAR
   ═══════════════════════════════════════════════════════════════ */
   const Sidebar = () => (
-    <View style={[styles.sidebar, !isWide && styles.sidebarMobile]}>
-      {!isWide && (
-        <View style={styles.sidebarMobileClose}>
-          <Pressable onPress={() => setSidebarOpen(false)} hitSlop={12}>
-            <Ionicons name="close" size={22} color={C.textSec} />
-          </Pressable>
-        </View>
-      )}
-
+    <View style={[styles.sidebar, styles.sidebarMobile]}>
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
         {/* Navigation Group: OVERVIEW */}
         <Text style={styles.navGroupLabel}>OVERVIEW</Text>
@@ -7573,7 +7578,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             <Text style={styles.sidebarUserRole}>{loggedInUser?.userGroupName || 'Administrator'}</Text>
           </View>
           {onLogout && (
-            <Pressable onPress={onLogout} hitSlop={8}>
+            <Pressable onPress={handleLogoutPress} hitSlop={8}>
               <Ionicons name="log-out-outline" size={18} color={C.textSec} />
             </Pressable>
           )}
@@ -7589,39 +7594,70 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
       {/* Top Bar */}
       <View style={styles.topbar}>
         <View style={styles.topbarLeft}>
-          {!isWide && (
-            <Pressable style={styles.hamburger} onPress={() => setSidebarOpen((v) => !v)} hitSlop={8}>
-              <Ionicons name="menu-outline" size={24} color={C.white} />
-            </Pressable>
-          )}
-          {isWide && (
-            <>
-              <View style={styles.topbarLogoBox}>
-                <Ionicons name="shield-checkmark" size={16} color={C.white} />
-              </View>
-              <Text style={styles.topbarTitle}>RedBay Backoffice</Text>
-              <View style={styles.topbarSep} />
-              <Text style={styles.topbarPageName}>
-                {activeNav === 'promotions'
-                  ? 'OFFERS & PROMOTIONS'
-                  : activeNav === 'kiosk'
-                  ? 'KIOSK SETTINGS'
-                  : activeNav === 'paymodes'
-                  ? 'PAYMENT MODES'
-                  : activeNav.replace('-', ' ').toUpperCase()}
-              </Text>
-              <ScreenNameBadge name="BackofficeScreen.tsx" variant="dark" style={{ marginLeft: 8 }} />
-            </>
-          )}
+          <Pressable
+            style={styles.hamburger}
+            onPress={() => setSidebarOpen((v) => !v)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle side menu"
+          >
+            <Ionicons name="menu-outline" size={26} color={C.white} />
+          </Pressable>
+          <View style={styles.topbarLogoBox}>
+            <Ionicons
+              name={
+                ((
+                  {
+                    dashboard: 'grid-outline',
+                    'dealer-credit': 'card-outline',
+                    'dealer-settlement': 'cash-outline',
+                    'dealer-history': 'car-outline',
+                    promotions: 'images-outline',
+                    kiosk: 'tv-outline',
+                    paymodes: 'wallet-outline',
+                    users: 'people-outline',
+                    settings: 'settings-outline',
+                    audit: 'shield-outline',
+                    export: 'cloud-upload-outline',
+                    alerts: 'notifications-outline',
+                  } as Record<string, string>
+                )[activeNav] || 'shield-checkmark') as any
+              }
+              size={18}
+              color={C.white}
+            />
+          </View>
+          <Text style={styles.topbarTitle} numberOfLines={1}>
+            {(
+              {
+                dashboard: 'DASHBOARD',
+                'dealer-credit': 'CREDIT HISTORY',
+                'dealer-settlement': 'CREDIT SETTLEMENT',
+                'dealer-history': 'FLEET & VISITS',
+                promotions: 'OFFERS & PROMOTIONS',
+                kiosk: 'KIOSK',
+                paymodes: 'PAYMENT MODES',
+                users: 'USER MANAGEMENT',
+                settings: 'CONFIGURATION',
+                audit: 'AUDIT LOGS',
+                export: 'DATA EXPORT',
+                alerts: 'ALERTS',
+              } as Record<string, string>
+            )[activeNav] || activeNav.replace('-', ' ').toUpperCase()}
+          </Text>
+          {isWide && <ScreenNameBadge name="BackofficeScreen.tsx" variant="dark" style={{ marginLeft: 8 }} />}
         </View>
 
         <View style={styles.topbarRight}>
           <View style={styles.adminBadge}>
-            <Ionicons name="person-outline" size={13} color={C.accent} />
+            <View style={styles.adminAvatarDot}>
+              <Ionicons name="person" size={12} color={C.white} />
+            </View>
             <Text style={styles.adminBadgeText}>{loggedInUser?.userName || 'Admin'}</Text>
+            <View style={styles.adminOnlineDot} />
           </View>
           {onLogout && (
-            <Pressable style={styles.logoutBtn} onPress={onLogout}>
+            <Pressable style={styles.logoutBtn} onPress={handleLogoutPress}>
               <Ionicons name="log-out-outline" size={17} color={C.white} />
               {isWide && <Text style={styles.logoutText}>Logout</Text>}
             </Pressable>
@@ -7631,8 +7667,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
 
       {/* Body */}
       <View style={styles.body}>
-        {isWide && <Sidebar />}
-        {!isWide && sidebarOpen && (
+        {sidebarOpen && (
           <>
             <Pressable style={styles.overlay} onPress={() => setSidebarOpen(false)} />
             <Sidebar />
@@ -7765,16 +7800,17 @@ const styles = StyleSheet.create({
   },
   topbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   topbarLogoBox: {
-    width: 30, height: 30, borderRadius: 8,
+    width: 34, height: 34, borderRadius: 9,
     backgroundColor: C.accentDark,
     alignItems: 'center', justifyContent: 'center',
   },
-  topbarTitle: { color: C.white, fontSize: 15, fontWeight: '800', letterSpacing: 0.3 },
+  topbarTitle: { color: C.white, fontSize: 18, fontWeight: '800', letterSpacing: 0.4 },
   topbarSep: { width: 1, height: 16, backgroundColor: C.divider, marginHorizontal: 4 },
   topbarPageName: { color: C.textSec, fontSize: 13, fontWeight: '600' },
   hamburger: {
-    width: 34, height: 34, borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    width: 42, height: 42, borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center', justifyContent: 'center',
   },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -7787,15 +7823,26 @@ const styles = StyleSheet.create({
   systemStatusDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#22C55E' },
   systemStatusText: { color: '#22C55E', fontSize: 10, fontWeight: '700' },
   adminBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20,
-    backgroundColor: 'rgba(255,26,26,0.07)',
-    borderWidth: 1, borderColor: 'rgba(255,26,26,0.22)',
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    height: 36,
+    paddingHorizontal: 10, borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
   },
-  adminBadgeText: { color: C.accent, fontSize: 11, fontWeight: '700' },
+  adminAvatarDot: {
+    width: 22, height: 22, borderRadius: 11,
+    backgroundColor: C.accentDark,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  adminBadgeText: { color: C.white, fontSize: 12, fontWeight: '700' },
+  adminOnlineDot: {
+    width: 6, height: 6, borderRadius: 3,
+    backgroundColor: '#22C55E',
+  },
   logoutBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    height: 36,
+    paddingHorizontal: 12, borderRadius: 10,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
   },
@@ -7813,16 +7860,16 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface,
     borderRightWidth: 1,
     borderRightColor: C.divider,
-    paddingTop: 6,
+    paddingTop: 10,
     paddingBottom: 12,
     zIndex: 60,
   },
   sidebarMobile: { position: 'absolute' as any, top: 0, left: 0, bottom: 0, zIndex: 70 },
   sidebarMobileClose: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 14, paddingVertical: 10 },
   navGroupLabel: {
-    color: C.textMuted,
-    fontSize: 9, fontWeight: '800', letterSpacing: 1.4,
-    paddingHorizontal: 20, paddingTop: 14, paddingBottom: 5,
+    color: C.textSec,
+    fontSize: 11, fontWeight: '700', letterSpacing: 1.2, lineHeight: 16,
+    paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6,
   },
   navItem: {
     flexDirection: 'row', alignItems: 'center', gap: 9,

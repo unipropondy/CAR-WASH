@@ -592,10 +592,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                   <View style={[styles.terminalIconCircle, { backgroundColor: '#F3E8FF' }]}>
                     <Ionicons name="card" size={44} color="#7C3AED" />
                   </View>
-                  <Text style={styles.terminalInstructTitle}>Please Look at Payment Terminal</Text>
-                  <Text style={styles.terminalInstructBody}>
-                    Present your Visa, Mastercard, NETS FlashPay card, or mobile phone (Apple Pay / Google Pay) and tap on the terminal.
-                  </Text>
+                  <Text style={styles.terminalInstructTitle}>Please follow instructions on the Payment Terminal</Text>
                 </View>
               ) : qrCodeUrl ? (
                 <View style={styles.payNowQrBox}>
@@ -639,16 +636,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                   <View style={[styles.terminalIconCircle, { backgroundColor: '#FEE2E2' }]}>
                     <Ionicons name="qr-code" size={44} color="#ED0712" />
                   </View>
-                  <Text style={styles.terminalInstructTitle}>Scan PayNow QR on the Terminal</Text>
-                  <Text style={styles.terminalInstructBody}>
-                    Look at the screen on your payment terminal. The terminal is displaying the dynamic PayNow / SGQR code. Scan with DBS PayLah!, OCBC, UOB, or your banking app.
-                  </Text>
-                  <View style={styles.supportedBanksRow}>
-                    <View style={styles.bankPill}><Text style={styles.bankPillText}>PayLah!</Text></View>
-                    <View style={styles.bankPill}><Text style={styles.bankPillText}>OCBC</Text></View>
-                    <View style={styles.bankPill}><Text style={styles.bankPillText}>UOB</Text></View>
-                    <View style={styles.bankPill}><Text style={styles.bankPillText}>GrabPay</Text></View>
-                  </View>
+                  <Text style={styles.terminalInstructTitle}>Please follow instructions on the Payment Terminal</Text>
                 </View>
               )}
             </ScrollView>
@@ -695,7 +683,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                       }}
                       activeOpacity={0.8}
                     >
-                      <Text style={styles.terminalCancelText}>Cancel & Choose Cash</Text>
+                      <Text style={styles.terminalCancelText}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity 
                       style={styles.terminalRetryBtn}
@@ -715,7 +703,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                     }}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.terminalCancelText}>Cancel & Choose Cash</Text>
+                    <Text style={styles.terminalCancelText}>Cancel</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -1277,8 +1265,9 @@ const styles = StyleSheet.create({
   terminalIllustrationBox: {
     width: '100%',
     alignItems: 'center',
-    paddingVertical: 16,
-    gap: 10,
+    justifyContent: 'center',
+    paddingVertical: 24,
+    gap: 12,
   },
   terminalIconCircle: {
     width: 72,
