@@ -187,12 +187,14 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
 
   // Handle customer continuing their existing order from the inactivity popup
   const handleContinueOrderFromInactivity = () => {
+    showInactivityModalRef.current = false;
     setShowInactivityModal(false);
     resetInactivityTimer();
   };
 
   // Handle customer cancelling their order from the inactivity popup
   const handleCancelOrderFromInactivity = () => {
+    showInactivityModalRef.current = false;
     setShowInactivityModal(false);
     handleResetSessionRef.current();
   };
@@ -205,6 +207,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
   };
 
   const handleDismissIdle = () => {
+    isIdleActiveRef.current = false;
     setIsIdleActive(false);
     resetInactivityTimer();
     if (currentPage !== 'PAGE_1_USER_TYPE') {
