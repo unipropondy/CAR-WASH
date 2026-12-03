@@ -1324,9 +1324,10 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   const [dAddress, setDAddress] = useState('');
   const [dPin, setDPin] = useState('1234');
   const [dLogo, setDLogo] = useState('');
+  const [dSortOrder, setDSortOrder] = useState('0');
   const [dActive, setDActive] = useState(true);
   const [dealerSortAsc, setDealerSortAsc] = useState<boolean>(true);
-  const [dealerSortField, setDealerSortField] = useState<'code' | 'name'>('code');
+  const [dealerSortField, setDealerSortField] = useState<'sortOrder' | 'code' | 'name'>('sortOrder');
 
   // 3e2. Account Types (AccountTypeMaster)
   const [accountTypesList, setAccountTypesList] = useState<AccountTypeOption[]>([]);
@@ -2239,6 +2240,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           address: dAddress.trim(),
           securityPin: dPin.trim() || '1234',
           logoUrl: dLogo,
+          sortOrder: parseInt(dSortOrder, 10) || 0,
           isActive: dActive,
         });
         showAlert('Success', `Dealer "${dName}" updated successfully.`);
@@ -2251,6 +2253,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           address: dAddress.trim(),
           securityPin: dPin.trim() || '1234',
           logoUrl: dLogo,
+          sortOrder: parseInt(dSortOrder, 10) || 0,
           isActive: dActive,
         });
         showAlert('Success', `Dealer "${dName}" created with Unique ID "${dCode.trim().toUpperCase()}".`);
@@ -5187,6 +5190,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 setDAddress('');
                 setDPin('1234');
                 setDLogo('');
+                setDSortOrder(String((dealers.length || 0) + 1));
                 setDActive(true);
                 setDealerModalOpen(true);
               }}
@@ -5196,8 +5200,35 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             </Pressable>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ minWidth: 980, flexDirection: 'column' }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ minWidth: 1040, flexDirection: 'column' }}>
             <View style={styles.tableHeader}>
+              <TouchableOpacity
+                style={{ width: 70, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                onPress={() => {
+                  if (dealerSortField === 'sortOrder') {
+                    setDealerSortAsc((prev) => !prev);
+                  } else {
+                    setDealerSortField('sortOrder');
+                    setDealerSortAsc(true);
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.th, { color: dealerSortField === 'sortOrder' ? C.accent : C.textMuted, fontWeight: '800' }]}>
+                  SORT
+                </Text>
+                <Ionicons
+                  name={
+                    dealerSortField === 'sortOrder'
+                      ? dealerSortAsc
+                        ? 'arrow-up'
+                        : 'arrow-down'
+                      : 'swap-vertical-outline'
+                  }
+                  size={13}
+                  color={dealerSortField === 'sortOrder' ? C.accent : C.textMuted}
+                />
+              </TouchableOpacity>
               <Text style={[styles.th, { width: 70, paddingRight: 8 }]}>LOGO</Text>
               <TouchableOpacity
                 style={{ width: 120, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
@@ -5262,7 +5293,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
 
             {[...dealers]
               .sort((a, b) => {
-                if (dealerSortField === 'code') {
+                if (dealerSortField === 'sortOrder') {
+                  const sortA = a.sortOrder ?? 0;
+                  const sortB = b.sortOrder ?? 0;
+                  const cmp = sortA - sortB || (a.dealerId || 0) - (b.dealerId || 0);
+                  return dealerSortAsc ? cmp : -cmp;
+                } else if (dealerSortField === 'code') {
                   const codeA = (a.uniqueCode || '').trim();
                   const codeB = (b.uniqueCode || '').trim();
                   const cmp = codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
@@ -5276,6 +5312,11 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
               })
               .map((d) => (
               <View key={d.dealerId || d.uniqueCode} style={styles.tableRow}>
+                {/* Sort Order Column */}
+                <Text style={[styles.td, styles.textSec, { width: 70, paddingRight: 8, fontWeight: '700' }]}>
+                  {d.sortOrder ?? 0}
+                </Text>
+
                 {/* Logo Column */}
                 <View style={{ width: 70, justifyContent: 'center', paddingRight: 8 }}>
                   <BackofficeImageThumb
@@ -5356,6 +5397,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                       setDAddress(d.address || '');
                       setDPin(d.securityPin || '1234');
                       setDLogo(d.logoUrl || '');
+                      setDSortOrder(String(d.sortOrder ?? 0));
                       setDActive(d.isActive);
                       setDealerModalOpen(true);
                     }}
@@ -6942,7 +6984,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     autoCapitalize="characters"
                   />
                 </View>
-                <View style={[styles.formGroup, { flex: 0.8 }]}>
+                <View style={[styles.formGroup, { flex: 0.7 }]}>
                   <Text style={styles.fieldLabel}>SECURITY PIN *</Text>
                   <TextInput
                     style={styles.fieldInput}
@@ -6950,6 +6992,17 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     onChangeText={setDPin}
                     placeholder="4 digits"
                     maxLength={6}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={[styles.formGroup, { flex: 0.6 }]}>
+                  <Text style={styles.fieldLabel}>SORT CODE</Text>
+                  <TextInput
+                    style={styles.fieldInput}
+                    value={dSortOrder}
+                    onChangeText={(t) => setDSortOrder(t.replace(/[^0-9]/g, ''))}
+                    placeholder="0"
+                    maxLength={4}
                     keyboardType="numeric"
                   />
                 </View>

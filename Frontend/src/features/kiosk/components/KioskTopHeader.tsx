@@ -193,10 +193,10 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
                 activeOpacity={0.7}
                 hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
                 accessibilityRole="button"
-                accessibilityLabel="Exit to Staff POS"
+                accessibilityLabel="Exit to Staff"
               >
-                <Ionicons name="apps-outline" size={16} color="#FFFFFF" style={styles.staffIcon} />
-                <Text style={styles.staffBtnTextRed}>{t.staffPos || 'Staff POS'}</Text>
+                <Ionicons name="apps-outline" size={18} color="#FFFFFF" style={styles.staffIcon} />
+                <Text style={styles.staffBtnTextRed}>{t.staffPos || 'Staff'}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -341,9 +341,9 @@ const styles = StyleSheet.create({
   },
   staffBtnTextRed: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   defaultLogoPill: {
     backgroundColor: '#000000',

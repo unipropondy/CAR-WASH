@@ -13,6 +13,7 @@ export interface DealerRecord {
   securityPin: string;
   billingCycle?: string;
   logoUrl?: string;
+  sortOrder?: number;
   isActive: boolean;
   createdDate?: string;
 }
@@ -26,6 +27,7 @@ export interface CreateDealerPayload {
   securityPin?: string;
   billingCycle?: string;
   logoUrl?: string;
+  sortOrder?: number;
   isActive?: boolean;
 }
 

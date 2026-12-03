@@ -148,10 +148,15 @@ async function ensureDealerTable(pool) {
           BillingCycle NVARCHAR(100) DEFAULT 'Monthly 30-Day Credit',
           LogoData NVARCHAR(MAX),
           LogoContentType NVARCHAR(50),
+          SortOrder INT NOT NULL DEFAULT 0,
           IsActive BIT DEFAULT 1,
           CreatedDate DATETIME DEFAULT GETDATE(),
           UpdatedDate DATETIME DEFAULT GETDATE()
         );
+      END
+      IF COL_LENGTH('dbo.DealerMaster', 'SortOrder') IS NULL
+      BEGIN
+        ALTER TABLE dbo.DealerMaster ADD SortOrder INT NOT NULL CONSTRAINT DF_DealerMaster_SortOrder DEFAULT 0;
       END
     `);
     dealerTableEnsured = true;
@@ -190,6 +195,7 @@ async function getDealers(req, res) {
           BillingCycle,
           ISNULL(LogoData, '') AS LogoData,
           LogoContentType,
+          ISNULL(SortOrder, 0) AS SortOrder,
           IsActive,
           CreatedDate
         FROM dbo.DealerMaster
@@ -209,7 +215,7 @@ async function getDealers(req, res) {
       if (conditions.length > 0) {
         query += ` WHERE ${conditions.join(' AND ')}`;
       }
-      query += ` ORDER BY DealerId ASC;`;
+      query += ` ORDER BY ISNULL(SortOrder, 0) ASC, DealerId ASC;`;
 
       const result = await request.query(query);
 
@@ -224,6 +230,7 @@ async function getDealers(req, res) {
           securityPin: r.SecurityPin || '1234',
           billingCycle: r.BillingCycle || 'Monthly 30-Day Credit',
           logoUrl: r.LogoData || '',
+          sortOrder: r.SortOrder != null ? Number(r.SortOrder) : 0,
           isActive: Boolean(r.IsActive),
           createdDate: r.CreatedDate,
         }));
@@ -244,7 +251,7 @@ async function getDealers(req, res) {
     }
 
     // Local filter
-    let list = inMemoryDealers;
+    let list = [...inMemoryDealers];
     if (!includeAll) {
       list = list.filter((d) => d.isActive);
     }
@@ -258,6 +265,7 @@ async function getDealers(req, res) {
           (d.address && d.address.toLowerCase().includes(term))
       );
     }
+    list.sort((a, b) => (Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0)) || ((a.dealerId || 0) - (b.dealerId || 0)));
 
     const payload = { success: true, count: list.length, data: list };
     if (!search) {
@@ -306,6 +314,7 @@ async function getDealerById(req, res) {
             securityPin: r.SecurityPin,
             billingCycle: r.BillingCycle,
             logoUrl: r.LogoData || '',
+            sortOrder: r.SortOrder != null ? Number(r.SortOrder) : 0,
             isActive: Boolean(r.IsActive),
             createdDate: r.CreatedDate,
           },
@@ -341,6 +350,7 @@ async function createDealer(req, res) {
       securityPin = '1234',
       billingCycle = 'Monthly 30-Day Credit',
       logoUrl = '',
+      sortOrder = 0,
       isActive = true,
     } = req.body;
 
@@ -382,13 +392,14 @@ async function createDealer(req, res) {
         .input('pin', sql.NVarChar(20), securityPin || '1234')
         .input('billingCycle', sql.NVarChar(100), billingCycle)
         .input('logo', sql.NVarChar(sql.MAX), logoUrl || '')
+        .input('sortOrder', sql.Int, parseInt(sortOrder, 10) || 0)
         .input('active', sql.Bit, isActive ? 1 : 0)
         .query(`
           INSERT INTO dbo.DealerMaster (
-            UniqueCode, DealerName, ContactNumber, ContactPerson, Address, SecurityPin, BillingCycle, LogoData, IsActive, CreatedDate, UpdatedDate
+            UniqueCode, DealerName, ContactNumber, ContactPerson, Address, SecurityPin, BillingCycle, LogoData, SortOrder, IsActive, CreatedDate, UpdatedDate
           ) OUTPUT INSERTED.DealerId
           VALUES (
-            @code, @name, @phone, @contactPerson, @address, @pin, @billingCycle, @logo, @active, GETDATE(), GETDATE()
+            @code, @name, @phone, @contactPerson, @address, @pin, @billingCycle, @logo, @sortOrder, @active, GETDATE(), GETDATE()
           );
         `);
 
@@ -409,6 +420,7 @@ async function createDealer(req, res) {
       securityPin: securityPin || '1234',
       billingCycle,
       logoUrl: logoUrl || '',
+      sortOrder: parseInt(sortOrder, 10) || 0,
       isActive: Boolean(isActive),
       createdDate: new Date().toISOString(),
     };
@@ -443,6 +455,7 @@ async function updateDealer(req, res) {
       securityPin,
       billingCycle,
       logoUrl,
+      sortOrder,
       isActive,
     } = req.body;
 
@@ -462,12 +475,14 @@ async function updateDealer(req, res) {
       securityPin: securityPin !== undefined ? securityPin : current.securityPin,
       billingCycle: billingCycle !== undefined ? billingCycle : current.billingCycle,
       logoUrl: logoUrl !== undefined ? logoUrl : current.logoUrl,
+      sortOrder: sortOrder !== undefined ? (parseInt(sortOrder, 10) || 0) : (current.sortOrder ?? 0),
       isActive: isActive !== undefined ? Boolean(isActive) : current.isActive,
       updatedDate: new Date().toISOString(),
     };
 
     try {
       const pool = await getPool(1, 500);
+      await ensureDealerTable(pool);
       await pool.request()
         .input('id', sql.Int, updated.dealerId)
         .input('code', sql.NVarChar(50), updated.uniqueCode)
@@ -478,6 +493,7 @@ async function updateDealer(req, res) {
         .input('pin', sql.NVarChar(20), updated.securityPin || '1234')
         .input('billingCycle', sql.NVarChar(100), updated.billingCycle)
         .input('logo', sql.NVarChar(sql.MAX), updated.logoUrl || '')
+        .input('sortOrder', sql.Int, updated.sortOrder)
         .input('active', sql.Bit, updated.isActive ? 1 : 0)
         .query(`
           UPDATE dbo.DealerMaster
@@ -490,6 +506,7 @@ async function updateDealer(req, res) {
             SecurityPin = @pin,
             BillingCycle = @billingCycle,
             LogoData = @logo,
+            SortOrder = @sortOrder,
             IsActive = @active,
             UpdatedDate = GETDATE()
           WHERE DealerId = @id;

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { KioskTopHeader } from '../components/KioskTopHeader';
 import { KioskBackground } from '../components/KioskBackground';
 import { DealerOption } from '../types/kiosk.types';
-import { fetchAllDealers, getCachedDealers } from '../../../services/dealerApi';
+import { fetchAllDealers, getCachedDealers, DealerRecord } from '../../../services/dealerApi';
 import { resolveApiUrl } from '../../../services/apiConfig';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { makeShadow } from '../../../theme/shadows';
@@ -56,7 +56,10 @@ export const DealerChooseScreen: React.FC<DealerChooseScreenProps> = ({
   const dynamicImageShowcaseHeight = scaleSize(120, 105, 140);
   const dynamicDealerNameFont = scaleFont(16, 14.5, 18.5);
 
-  const initialCachedDealers: DealerOption[] = getCachedDealers().map((r) => ({
+  const sortDealersByCode = (list: DealerRecord[]) =>
+    [...list].sort((a, b) => (Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0)) || ((a.dealerId || 0) - (b.dealerId || 0)));
+
+  const initialCachedDealers: DealerOption[] = sortDealersByCode(getCachedDealers()).map((r) => ({
     id: String(r.dealerId || r.uniqueCode),
     name: r.dealerName,
     code: r.uniqueCode,
@@ -84,7 +87,7 @@ export const DealerChooseScreen: React.FC<DealerChooseScreenProps> = ({
     fetchAllDealers(false)
       .then((records) => {
         if (records && records.length > 0) {
-          const mapped: DealerOption[] = records.map((r) => ({
+          const mapped: DealerOption[] = sortDealersByCode(records).map((r) => ({
             id: String(r.dealerId || r.uniqueCode),
             name: r.dealerName,
             code: r.uniqueCode,
