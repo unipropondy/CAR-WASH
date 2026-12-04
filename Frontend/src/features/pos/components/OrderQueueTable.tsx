@@ -42,6 +42,7 @@ interface OrderQueueTableProps {
   onCloseOrder?: (order: PosOrder) => void;
   onCancelOrder?: (order: PosOrder) => void;
   onViewHistory?: (order: PosOrder) => void;
+  onAddService?: (order: PosOrder) => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
 }
@@ -91,6 +92,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
   onCloseOrder,
   onCancelOrder,
   onViewHistory,
+  onAddService,
 }) => {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -915,6 +917,11 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                         <Text style={[styles.cashTagText, isCredit && styles.creditTagText]}>
                           {isCredit ? 'CREDIT' : (order.payMode || 'CASH')}
                         </Text>
+                        {(order.pendingAddonAmount || 0) > 0 && (
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#D97706', marginTop: 1 }} numberOfLines={1}>
+                            +${Number(order.pendingAddonAmount).toFixed(2)} due
+                          </Text>
+                        )}
                       </View>
 
                       {/* 6. PAYMENT: Cancelled / Credit / Paid / Pay Now Button */}
@@ -1014,6 +1021,18 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                             accessibilityLabel="Cancel Order"
                           >
                             <Ionicons name="close" size={14} color="#DC2626" />
+                          </TouchableOpacity>
+                        )}
+
+                        {onAddService && !isCancelled && code !== 70 && (order.paymentStatus === 'PAID' || isCredit) && (
+                          <TouchableOpacity
+                            style={[styles.historyBtn, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
+                            onPress={() => onAddService(order)}
+                            activeOpacity={0.7}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            accessibilityLabel="Add Service"
+                          >
+                            <Ionicons name="add" size={15} color="#ED0712" />
                           </TouchableOpacity>
                         )}
 

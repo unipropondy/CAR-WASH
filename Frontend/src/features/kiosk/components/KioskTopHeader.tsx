@@ -3,6 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet, useWindowDimensions } 
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { useKioskLanguageStore } from '../store/kioskLanguageStore';
 import { KIOSK_TRANSLATIONS } from '../data/kioskTranslations';
@@ -36,6 +37,7 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
   backLabel = 'Back',
 }) => {
   const { language } = useKioskLanguageStore();
+  const kioskTheme = useKioskTheme();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
   const { isTallKiosk, isLandscape, isLandscapeShort, contentMaxWidth, horizontalPadding, scaleSize } = useKioskResponsive();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -133,14 +135,14 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
         >
           <Defs>
             <LinearGradient id="kioskHeaderRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0%" stopColor="#B30512" stopOpacity="1" />
-              <Stop offset="45%" stopColor="#E90617" stopOpacity="1" />
-              <Stop offset="100%" stopColor="#F43F5E" stopOpacity="1" />
+              <Stop offset="0%" stopColor={kioskTheme.gradStart} stopOpacity="1" />
+              <Stop offset="45%" stopColor={kioskTheme.gradMid} stopOpacity="1" />
+              <Stop offset="100%" stopColor={kioskTheme.gradEnd} stopOpacity="1" />
             </LinearGradient>
             <LinearGradient id="kioskHeaderDarkGrad" x1="0%" y1="0%" x2="100%" y2="50%">
-              <Stop offset="0%" stopColor="#0B0F19" stopOpacity="0.95" />
-              <Stop offset="50%" stopColor="#1E293B" stopOpacity="0.98" />
-              <Stop offset="100%" stopColor="#090D16" stopOpacity="0.95" />
+              <Stop offset="0%" stopColor={kioskTheme.darkStart} stopOpacity="0.95" />
+              <Stop offset="50%" stopColor={kioskTheme.darkMid} stopOpacity="0.98" />
+              <Stop offset="100%" stopColor={kioskTheme.darkEnd} stopOpacity="0.95" />
             </LinearGradient>
           </Defs>
 
@@ -222,7 +224,10 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
           {/* Right: Help Button with stable dimensions and consistent icon alignment */}
           <View style={styles.rightCol} pointerEvents="box-none">
             <TouchableOpacity
-              style={[styles.helpBtnRed, isHelpRequested && styles.helpBtnRedActive]}
+              style={[
+                styles.helpBtnRed,
+                isHelpRequested && [styles.helpBtnRedActive, { backgroundColor: kioskTheme.primaryLight, borderColor: `${kioskTheme.primary}55` }],
+              ]}
               onPress={handleRequestHelp}
               activeOpacity={0.7}
               hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
@@ -232,10 +237,10 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
               <Ionicons
                 name={isHelpRequested ? "checkmark-circle" : "help-circle"}
                 size={22}
-                color={isHelpRequested ? "#DC2626" : RED_BAY_COLORS.primary}
+                color={kioskTheme.primary}
                 style={styles.helpIcon}
               />
-              <Text style={[styles.helpBtnTextRed, isHelpRequested && styles.helpBtnTextRedActive]}>
+              <Text style={[styles.helpBtnTextRed, { color: kioskTheme.primary }, isHelpRequested && { color: kioskTheme.primaryDark }]}>
                 {isHelpRequested ? 'Help Sent' : 'Help'}
               </Text>
             </TouchableOpacity>

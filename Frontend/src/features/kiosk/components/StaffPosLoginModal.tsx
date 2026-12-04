@@ -125,6 +125,9 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
                 }}
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="off"
+                textContentType="none"
+                importantForAutofill="no"
                 editable={!isLoading}
                 returnKeyType="next"
               />
@@ -147,6 +150,9 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="off"
+                textContentType="none"
+                importantForAutofill="no"
                 editable={!isLoading}
                 onSubmitEditing={handleSubmit}
                 returnKeyType="done"
@@ -304,9 +310,18 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#0F172A',
+    backgroundColor: '#F8FAFC',
     height: '100%',
     paddingVertical: 0,
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+    paddingHorizontal: 6,
+    ...(Platform.OS === 'web'
+      ? ({
+          outlineStyle: 'none',
+          colorScheme: 'light',
+          WebkitBoxShadow: '0 0 0 1000px #F8FAFC inset',
+          WebkitTextFillColor: '#0F172A',
+        } as any)
+      : {}),
   },
   eyeBtn: {
     padding: 6,

@@ -13,6 +13,7 @@ import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useKioskLanguageStore } from '../store/kioskLanguageStore';
 import { KIOSK_TRANSLATIONS } from '../data/kioskTranslations';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { RedBayAlertModal } from '../../../components/common/RedBayAlertModal';
 import { KioskBackground } from '../components/KioskBackground';
@@ -62,6 +63,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
   } = useKioskResponsive();
 
   const { language } = useKioskLanguageStore();
+  const kioskTheme = useKioskTheme();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [accountTypes, setAccountTypes] = useState<AccountTypeOption[]>(() => {
@@ -167,8 +169,8 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
         ]}>
           {/* Header Title Section */}
           <View style={[styles.heroSection, isTallKiosk && styles.heroSectionTall, isLandscapeShort && styles.heroSectionShort]}>
-            <View style={[styles.taglineBadge, isTallKiosk && styles.taglineBadgeTall]}>
-              <Text style={[styles.taglineText, isTallKiosk && styles.taglineTextTall]}>
+            <View style={[styles.taglineBadge, { backgroundColor: kioskTheme.primaryLight }, isTallKiosk && styles.taglineBadgeTall]}>
+              <Text style={[styles.taglineText, { color: kioskTheme.primary }, isTallKiosk && styles.taglineTextTall]}>
                 {t.driveInShineOut}
               </Text>
             </View>
@@ -186,7 +188,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
           {/* Loading Indicator */}
           {accountTypes.length === 0 && isInitialLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={RACING_RED} />
+              <ActivityIndicator size="large" color={kioskTheme.primary} />
             </View>
           ) : (
             <View style={styles.cardsStack}>
@@ -194,6 +196,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
               <TouchableOpacity
                 style={[
                   styles.customerCard,
+                  { borderColor: kioskTheme.primary },
                   isTallKiosk && styles.customerCardTall,
                   isLandscapeShort && styles.customerCardShort,
                   isVeryNarrow && styles.customerCardVeryNarrow,
@@ -208,8 +211,8 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                   <Svg width={110} height={75} viewBox="0 0 110 75">
                     <Defs>
                       <LinearGradient id="customerCornerGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                        <Stop offset="0%" stopColor="#B30512" />
-                        <Stop offset="100%" stopColor={RACING_RED} />
+                        <Stop offset="0%" stopColor={kioskTheme.gradStart} />
+                        <Stop offset="100%" stopColor={kioskTheme.primary} />
                       </LinearGradient>
                     </Defs>
                     {/* Red swoosh wave */}
@@ -267,6 +270,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.customerStartBtn,
+                      { backgroundColor: kioskTheme.primary },
                       isTallKiosk && styles.customerStartBtnTall,
                       isLandscapeShort && styles.customerStartBtnShort,
                     ]}

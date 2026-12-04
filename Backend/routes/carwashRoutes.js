@@ -31,6 +31,13 @@ const {
 } = require('../controllers/helpNotificationController');
 const { processOrderPayment } = require('../controllers/yeahpayController');
 const {
+  getOrderAddons,
+  addPendingOrderAddons,
+  payOrderAddonsDirect,
+  payOrderAddonsYeahPay,
+  getAddonCollectionsReport,
+} = require('../controllers/orderAddonController');
+const {
   getAddons,
   createAddon,
   updateAddon,
@@ -71,6 +78,13 @@ router.put('/orders/:id/payment', optionalAuth, updatePayment);
 
 // 5b. POST /api/carwash/payments/yeahpay - Process YeahPay Smart Terminal Payment
 router.post('/payments/yeahpay', optionalAuth, processOrderPayment);
+
+// 5c. Additional Services (Add-ons) & Combined Additional Payment Routes
+router.get('/orders/:id/addons', optionalAuth, getOrderAddons);
+router.post('/orders/:id/addons/pending', optionalAuth, addPendingOrderAddons);
+router.post('/orders/:id/addons/payment', optionalAuth, payOrderAddonsDirect);
+router.post('/orders/:id/addons/yeahpay', optionalAuth, payOrderAddonsYeahPay);
+router.get('/reports/addon-collections', optionalAuth, getAddonCollectionsReport);
 
 // 6. PUT /api/carwash/orders/:id/status - Update order status (Cashier operations)
 router.put('/orders/:id/status', optionalAuth, updateStatus);

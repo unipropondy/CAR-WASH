@@ -14,6 +14,7 @@ import { KioskTopHeader } from '../components/KioskTopHeader';
 import { KioskBackground } from '../components/KioskBackground';
 import { KioskOrder } from '../types/kiosk.types';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { printKioskReceipt, triggerBrowserReceiptPrint } from '../../../services/printerApi';
 import { getCachedGstRate } from '../../../services/companySettingsApi';
@@ -42,6 +43,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
     clamp, 
     width 
   } = useKioskResponsive();
+  const kioskTheme = useKioskTheme();
 
   const dynamicPassMaxWidth = isLandscape 
     ? clamp(Math.round(width * 0.75), 680, 1100) 
@@ -140,7 +142,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
         <Text style={styles.mainTitle}>
           {isCredit ? "Dealer Credit Registered" : "Order Placed Successfully!"}
         </Text>
-        <View style={styles.titleUnderlineAccent} />
+        <View style={[styles.titleUnderlineAccent, { backgroundColor: kioskTheme.primary }]} />
       </View>
 
       {/* Main Content Area - RESPONSIVE & BALANCED */}
@@ -157,13 +159,13 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
         <View style={[styles.portraitContainer, { maxWidth: dynamicPassMaxWidth, width: '100%' }]}>
           {/* THE UNIFIED DIGITAL QUEUE PASS */}
           <View style={[styles.unifiedPassCard, isTallKiosk && styles.unifiedPassCardTall]}>
-            <View style={styles.passTopAccent} />
+            <View style={[styles.passTopAccent, { backgroundColor: kioskTheme.primary }]} />
 
             {/* TOP TICKET SECTION: QUEUE NUMBER HERO */}
             <View style={styles.passHeroSection}>
               <View style={styles.passHeaderRow}>
                 <View style={styles.passBadge}>
-                  <Ionicons name="receipt" size={14} color={RED_BAY_COLORS.primary} />
+                  <Ionicons name="receipt" size={14} color={kioskTheme.primary} />
                   <Text style={styles.passBadgeText}>OFFICIAL QUEUE PASS</Text>
                 </View>
                 <View style={styles.liveQueuePill}>
@@ -204,7 +206,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
                       resizeMode="contain"
                     />
                   ) : (
-                    <Ionicons name="car-sport" size={28} color={RED_BAY_COLORS.primary} />
+                    <Ionicons name="car-sport" size={28} color={kioskTheme.primary} />
                   )}
                 </View>
                 <View style={styles.vehicleInfoCol}>
@@ -288,7 +290,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
               </View>
 
               {/* Total Banner */}
-              <View style={styles.totalBanner}>
+              <View style={[styles.totalBanner, { backgroundColor: kioskTheme.primaryLight, borderColor: `${kioskTheme.primary}33` }]}>
                 {(() => {
                   const effectiveGstRate = order.gstPercent ?? getCachedGstRate();
                   const totalVal = Number((order.totalAmount || 0).toFixed(2));
@@ -296,16 +298,16 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
                   const baseVal = Number((totalVal - gstVal).toFixed(2));
                   return (
                     <View>
-                      <Text style={styles.totalBannerLabel}>
+                      <Text style={[styles.totalBannerLabel, { color: kioskTheme.primaryDark }]}>
                         {isCredit ? "TOTAL BILLED TO ACCOUNT" : (isPaid ? "TOTAL AMOUNT PAID" : "TOTAL AMOUNT DUE (PAY AT COUNTER)")}
                       </Text>
-                      <Text style={styles.totalBannerGst}>
+                      <Text style={[styles.totalBannerGst, { color: kioskTheme.primaryDark }]}>
                         Base: ${baseVal.toFixed(2)}{effectiveGstRate > 0 || gstVal > 0 ? ` • GST (${effectiveGstRate}%): $${gstVal.toFixed(2)}` : ''}
                       </Text>
                     </View>
                   );
                 })()}
-                <Text style={styles.totalBannerPrice}>${(order.totalAmount || 0).toFixed(2)}</Text>
+                <Text style={[styles.totalBannerPrice, { color: kioskTheme.primary }]}>${(order.totalAmount || 0).toFixed(2)}</Text>
               </View>
 
               {/* Thermal Receipt Print Status & Actions */}
@@ -316,7 +318,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
               ]}>
                 <View style={styles.printStatusLeft}>
                   {printStatus === 'PRINTING' ? (
-                    <ActivityIndicator size="small" color="#E60012" />
+                    <ActivityIndicator size="small" color={kioskTheme.primary} />
                   ) : printStatus === 'DONE' ? (
                     <Ionicons name="checkmark-circle" size={20} color="#16A34A" />
                   ) : (
@@ -359,7 +361,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
 
           {/* Centered Start New Order Button */}
           <TouchableOpacity
-            style={styles.actionBtn}
+            style={[styles.actionBtn, { backgroundColor: kioskTheme.primary }]}
             onPress={onNewCustomer}
             activeOpacity={0.88}
           >
@@ -370,7 +372,7 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
           <View style={styles.autoReturnRow}>
             <Ionicons name="time-outline" size={13} color="#94A3B8" />
             <Text style={styles.autoReturnText}>
-              Kiosk returns to home in <Text style={styles.countdownHighlight}>{countdown}s</Text>
+              Kiosk returns to home in <Text style={[styles.countdownHighlight, { color: kioskTheme.primary }]}>{countdown}s</Text>
             </Text>
           </View>
         </View>
@@ -836,12 +838,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 2,
+    marginTop: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   autoReturnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#475569',
   },
   countdownHighlight: {
     color: RED_BAY_COLORS.primary,

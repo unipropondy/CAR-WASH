@@ -19,6 +19,7 @@ import { processYeahPayPayment } from '../../../services/yeahpayApi';
 import { getCachedGstRate, getCachedCompanySettings } from '../../../services/companySettingsApi';
 import { buildValidSgQrString } from '../../../utils/sgqr';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { getVehicleImageSource } from './Page2VehicleScreen';
 import { resolveApiUrl } from '../../../services/apiConfig';
@@ -69,6 +70,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
     width,
     height 
   } = useKioskResponsive();
+  const kioskTheme = useKioskTheme();
 
   const qrDimension = Math.min(Math.max(Math.round(height * 0.22), 150), 200);
 
@@ -336,7 +338,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
         <Text style={styles.mainTitle}>
           {isDealer ? "Select Payment / Credit Method" : "Select Payment Method"}
         </Text>
-        <View style={styles.titleUnderlineAccent} />
+        <View style={[styles.titleUnderlineAccent, { backgroundColor: kioskTheme.primary }]} />
       </View>
 
       {/* Main Content Area - RESPONSIVE & BALANCED */}
@@ -353,7 +355,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
         <View style={[styles.portraitContainer, { maxWidth: contentMaxWidth, width: '100%' }]}>
           {/* Order Summary Strip (Responsive Full-Width) */}
           <View style={[styles.summaryBar, isTallKiosk && styles.summaryBarTall]}>
-            <View style={styles.summaryTopStrip} />
+            <View style={[styles.summaryTopStrip, { backgroundColor: kioskTheme.primary }]} />
             <View style={styles.summaryBarTop}>
               {/* Showroom Vehicle Image Thumbnail */}
               <View style={styles.summaryVehicleImageBox}>
@@ -364,7 +366,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                     resizeMode="contain"
                   />
                 ) : (
-                  <Ionicons name="car-sport" size={24} color={RED_BAY_COLORS.primary} />
+                  <Ionicons name="car-sport" size={24} color={kioskTheme.primary} />
                 )}
               </View>
 
@@ -374,8 +376,8 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 <Text style={styles.summarySub}>{vehicle.name} • {category.title}</Text>
               </View>
 
-              <View style={styles.summaryPriceBox}>
-                <Text style={styles.summaryPrice}>
+              <View style={[styles.summaryPriceBox, { backgroundColor: kioskTheme.primaryLight }]}>
+                <Text style={[styles.summaryPrice, { color: kioskTheme.primary }]}>
                   ${total.toFixed(2)}
                 </Text>
               </View>
@@ -424,14 +426,14 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
           {/* DYNAMIC PAYMENT OPTIONS (PORTRAIT VERTICAL STACK) */}
           {loadingPaymodes ? (
             <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color={RED_BAY_COLORS.primary} />
+              <ActivityIndicator size="large" color={kioskTheme.primary} />
               <Text style={styles.loadingText}>Loading payment options...</Text>
             </View>
           ) : paymodeError ? (
             <View style={styles.centerBox}>
               <Ionicons name="alert-circle-outline" size={40} color="#EF4444" />
               <Text style={styles.errorText}>{paymodeError}</Text>
-              <TouchableOpacity style={styles.retryBtn} onPress={loadPaymodes} activeOpacity={0.8}>
+              <TouchableOpacity style={[styles.retryBtn, { backgroundColor: kioskTheme.primary }]} onPress={loadPaymodes} activeOpacity={0.8}>
                 <Text style={styles.retryBtnText}>Retry</Text>
               </TouchableOpacity>
             </View>
@@ -452,7 +454,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                         { width: paymodeCardWidth, minHeight: dynamicPayCardMinHeight },
                         isTallKiosk && styles.paymentOptionCardTall,
                         isLandscapeShort && styles.paymentOptionCardShort,
-                        isSelected && styles.paymentOptionCardSelected,
+                        isSelected && [styles.paymentOptionCardSelected, { borderColor: kioskTheme.primary }],
                         isProcessing && !isSelected && styles.paymentOptionCardDisabled,
                       ]}
                       onPress={() => handleModeSelect(pm)}
@@ -461,10 +463,10 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                       accessibilityRole="radio"
                       accessibilityState={{ selected: isSelected }}
                     >
-                      {isSelected && <View style={styles.paymentSelectedStrip} />}
+                      {isSelected && <View style={[styles.paymentSelectedStrip, { backgroundColor: kioskTheme.primary }]} />}
 
                       {isSelected && (
-                        <View style={styles.activePill}>
+                        <View style={[styles.activePill, { backgroundColor: kioskTheme.primary }]}>
                           {isProcessing ? (
                             <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 4 }} />
                           ) : (
@@ -510,7 +512,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
 
                       {/* Centered Details: Title */}
                       <View style={styles.payDetailsCol}>
-                        <Text style={[styles.payModeTitle, { fontSize: dynamicPayTitleFont }, isSelected && styles.payModeTitleSelected]}>
+                        <Text style={[styles.payModeTitle, { fontSize: dynamicPayTitleFont }, isSelected && [styles.payModeTitleSelected, { color: kioskTheme.primary }]]}>
                           {pm.payMode}
                         </Text>
                       </View>
@@ -531,7 +533,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
 
           {/* Real-time processing banner */}
           {isProcessing && !terminalModalVisible && (
-            <View style={styles.processingBanner}>
+            <View style={[styles.processingBanner, { backgroundColor: kioskTheme.primary }]}>
               <ActivityIndicator size="small" color="#FFFFFF" />
               <Text style={styles.processingBannerText}>
                 Authorizing payment with {selectedMode}... Please wait.
@@ -546,9 +548,9 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
         <View style={styles.terminalOverlay}>
           <View style={[styles.terminalContainer, { maxHeight: Math.min(height * 0.94, 740) }]}>
             {/* 1. Fixed Header */}
-            <View style={styles.terminalHeader}>
+            <View style={[styles.terminalHeader, { borderBottomColor: kioskTheme.primary }]}>
               <View style={styles.terminalHeaderLeft}>
-                <View style={styles.terminalRedPuck} />
+                <View style={[styles.terminalRedPuck, { backgroundColor: kioskTheme.primary }]} />
                 <View>
                   <Text style={styles.terminalHeaderTitle}>
                     {activePayMode.toUpperCase().includes('CARD') ? 'YeahPay Card Terminal' : 'YeahPay PayNow SGQR'}
@@ -633,8 +635,8 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 </View>
               ) : (
                 <View style={styles.terminalIllustrationBox}>
-                  <View style={[styles.terminalIconCircle, { backgroundColor: '#FEE2E2' }]}>
-                    <Ionicons name="qr-code" size={44} color="#ED0712" />
+                  <View style={[styles.terminalIconCircle, { backgroundColor: kioskTheme.primaryLight }]}>
+                    <Ionicons name="qr-code" size={44} color={kioskTheme.primary} />
                   </View>
                   <Text style={styles.terminalInstructTitle}>Please follow instructions on the Payment Terminal</Text>
                 </View>
@@ -686,7 +688,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                       <Text style={styles.terminalCancelText}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity 
-                      style={styles.terminalRetryBtn}
+                      style={[styles.terminalRetryBtn, { backgroundColor: kioskTheme.primary }]}
                       onPress={() => executeTerminalPayment(activePayMode)}
                       activeOpacity={0.8}
                     >

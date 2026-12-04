@@ -3549,36 +3549,36 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         </View>
 
         {/* Paymodes Table */}
-        <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled" style={{ width: '100%', marginTop: 8 }} contentContainerStyle={{ minWidth: 1420 }}>
-          <View style={{ flex: 1 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled" style={{ width: '100%', marginTop: 8 }} contentContainerStyle={{ flexGrow: 1, minWidth: 1180 }}>
+          <View style={{ flex: 1, width: '100%' }}>
             {/* Table Header */}
             <View style={styles.tableHeader}>
-              <Text style={[styles.th, { width: 50 }]}>POS</Text>
-              <Text style={[styles.th, { width: 60 }]}>ICON</Text>
-              <Text style={[styles.th, { width: 120 }]}>PAYMODE CODE</Text>
-              <Text style={[styles.th, { width: 190 }]}>DESCRIPTION</Text>
-              <Text style={[styles.th, { width: 100 }]}>EXTRA CHG</Text>
-              <Text style={[styles.th, { width: 95 }]}>COMMISSION</Text>
-              <Text style={[styles.th, { width: 100 }]}>SERVICE CHG</Text>
-              <Text style={[styles.th, { width: 140 }]}>DEVICE SN</Text>
-              <Text style={[styles.th, { width: 140 }]}>DEVICE SALT</Text>
-              <Text style={[styles.th, { width: 115 }]}>YEAHPAY</Text>
-              <Text style={[styles.th, { width: 100 }]}>STATUS</Text>
-              <Text style={[styles.th, { width: 90 }]}>ACTIONS</Text>
+              <Text style={[styles.th, { width: 45, paddingRight: 8 }]}>POS</Text>
+              <Text style={[styles.th, { width: 55, paddingRight: 8 }]}>ICON</Text>
+              <Text style={[styles.th, { width: 110, paddingRight: 8 }]}>CODE</Text>
+              <Text style={[styles.th, { flex: 1, minWidth: 160, paddingRight: 10 }]}>DESCRIPTION</Text>
+              <Text style={[styles.th, { width: 90, paddingRight: 8 }]}>EXTRA CHG</Text>
+              <Text style={[styles.th, { width: 90, paddingRight: 8 }]}>COMM.</Text>
+              <Text style={[styles.th, { width: 95, paddingRight: 8 }]}>SERVICE CHG</Text>
+              <Text style={[styles.th, { width: 130, paddingRight: 10 }]}>DEVICE SN</Text>
+              <Text style={[styles.th, { width: 165, paddingRight: 10 }]}>DEVICE SALT</Text>
+              <Text style={[styles.th, { width: 105, paddingRight: 8 }]}>YEAHPAY</Text>
+              <Text style={[styles.th, { width: 85, paddingRight: 8 }]}>STATUS</Text>
+              <Text style={[styles.th, { width: 85, textAlign: 'center' }]}>ACTIONS</Text>
             </View>
 
             {/* Table Rows */}
             {filteredPaymodes.map((pm, idx) => (
               <View key={pm.payMode || idx} style={styles.tableRow}>
                 {/* Position */}
-                <View style={{ width: 50, justifyContent: 'center' }}>
+                <View style={{ width: 45, justifyContent: 'center', paddingRight: 8 }}>
                   <Text style={[styles.td, styles.textSec, { fontWeight: '700' }]}>
                     {pm.position ?? idx + 1}
                   </Text>
                 </View>
 
                 {/* Logo / Icon */}
-                <View style={{ width: 60, justifyContent: 'center' }}>
+                <View style={{ width: 55, justifyContent: 'center', paddingRight: 8 }}>
                   <BackofficeImageThumb
                     uri={pm.paymodeImage}
                     fallbackKey={pm.payMode}
@@ -3589,45 +3589,45 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
 
                 {/* PayMode Code */}
-                <View style={{ width: 120, justifyContent: 'center' }}>
-                  <Text style={[styles.td, styles.textAccent, { fontWeight: '800' }]}>
+                <View style={{ width: 110, justifyContent: 'center', paddingRight: 8 }}>
+                  <Text style={[styles.td, styles.textAccent, { fontWeight: '800' }]} numberOfLines={1}>
                     {pm.payMode}
                   </Text>
                 </View>
 
                 {/* Description */}
-                <View style={{ width: 190, justifyContent: 'center' }}>
+                <View style={{ flex: 1, minWidth: 160, justifyContent: 'center', paddingRight: 10 }}>
                   <Text style={[styles.td, styles.textWhite, { fontWeight: '600' }]} numberOfLines={2}>
                     {pm.description || <Text style={{ fontStyle: 'italic', color: C.textMuted }}>No description</Text>}
                   </Text>
                 </View>
 
                 {/* Extra Charges */}
-                <View style={{ width: 100, justifyContent: 'center' }}>
+                <View style={{ width: 90, justifyContent: 'center', paddingRight: 8 }}>
                   <Text style={[styles.td, styles.textSec, { fontWeight: '600' }]}>
                     {pm.extraCharges ? `S$ ${Number(pm.extraCharges).toFixed(2)}` : 'S$ 0.00'}
                   </Text>
                 </View>
 
                 {/* Commission */}
-                <View style={{ width: 95, justifyContent: 'center' }}>
+                <View style={{ width: 90, justifyContent: 'center', paddingRight: 8 }}>
                   <Text style={[styles.td, styles.textSec, { fontWeight: '600' }]}>
                     {pm.commission ? `${Number(pm.commission).toFixed(2)}%` : '0.00%'}
                   </Text>
                 </View>
 
                 {/* Service Charge */}
-                <View style={{ width: 100, justifyContent: 'center' }}>
+                <View style={{ width: 95, justifyContent: 'center', paddingRight: 8 }}>
                   <Text style={[styles.td, styles.textSec, { fontWeight: '600' }]}>
                     {pm.serviceCharge ? `S$ ${Number(pm.serviceCharge).toFixed(2)}` : 'S$ 0.00'}
                   </Text>
                 </View>
 
                 {/* Device SN */}
-                <View style={{ width: 140, justifyContent: 'center' }}>
+                <View style={{ width: 130, justifyContent: 'center', paddingRight: 10, overflow: 'hidden' }}>
                   {pm.deviceSN ? (
-                    <View style={[styles.roleChip, { backgroundColor: 'rgba(59, 130, 246, 0.12)', borderColor: 'rgba(59, 130, 246, 0.35)', borderWidth: 1, paddingVertical: 2 }]}>
-                      <Text style={{ color: '#93C5FD', fontSize: 11, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontWeight: '700' }} numberOfLines={1}>
+                    <View style={[styles.roleChip, { backgroundColor: 'rgba(59, 130, 246, 0.12)', borderColor: 'rgba(59, 130, 246, 0.35)', borderWidth: 1, paddingVertical: 2, maxWidth: '100%', overflow: 'hidden' }]}>
+                      <Text style={{ color: '#93C5FD', fontSize: 11, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontWeight: '700' }} numberOfLines={1} ellipsizeMode="tail">
                         {pm.deviceSN}
                       </Text>
                     </View>
@@ -3637,10 +3637,10 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
 
                 {/* Device Salt */}
-                <View style={{ width: 140, justifyContent: 'center' }}>
+                <View style={{ width: 165, justifyContent: 'center', paddingRight: 10, overflow: 'hidden' }}>
                   {pm.deviceSalt ? (
-                    <View style={[styles.roleChip, { backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.35)', borderWidth: 1, paddingVertical: 2 }]}>
-                      <Text style={{ color: '#FCD34D', fontSize: 11, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontWeight: '600' }} numberOfLines={1}>
+                    <View style={[styles.roleChip, { backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.35)', borderWidth: 1, paddingVertical: 2, maxWidth: '100%', overflow: 'hidden' }]}>
+                      <Text style={{ color: '#FCD34D', fontSize: 11, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontWeight: '600' }} numberOfLines={1} ellipsizeMode="tail">
                         {pm.deviceSalt}
                       </Text>
                     </View>
@@ -3650,7 +3650,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
 
                 {/* YeahPay Enabled */}
-                <View style={{ width: 115, justifyContent: 'center' }}>
+                <View style={{ width: 105, justifyContent: 'center', paddingRight: 8 }}>
                   <View style={[
                     styles.statusBadge,
                     pm.yeahPayEnabled
@@ -3667,7 +3667,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
 
                 {/* Status with Quick Toggle */}
-                <View style={{ width: 100, justifyContent: 'center' }}>
+                <View style={{ width: 85, justifyContent: 'center', paddingRight: 8 }}>
                   <Pressable
                     onPress={() => handleTogglePaymodeActive(pm)}
                     style={[styles.statusBadge, pm.active ? styles.statusBadgeOn : styles.statusBadgeOff]}
@@ -3679,7 +3679,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 </View>
 
                 {/* Actions */}
-                <View style={[styles.actionRow, { width: 90 }]}>
+                <View style={[styles.actionRow, { width: 85, justifyContent: 'center' }]}>
                   <TouchableOpacity
                     style={styles.btnAction}
                     activeOpacity={0.7}

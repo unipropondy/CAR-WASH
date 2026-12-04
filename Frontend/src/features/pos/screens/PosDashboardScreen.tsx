@@ -22,6 +22,7 @@ import { PosCustomerHistoryView } from '../components/PosCustomerHistoryView';
 import { PosDealerManagementView } from '../components/PosDealerManagementView';
 import { BusinessDayHistoryView } from '../components/BusinessDayHistoryView';
 import { PaymentModal } from '../components/PaymentModal';
+import { AddServiceModal } from '../components/AddServiceModal';
 import { SimpleDayModal } from '../../dayManagement/components/SimpleDayModal';
 import { useDayManagementStore } from '../../dayManagement/store/dayManagementStore';
 import { INITIAL_BAYS } from '../../../data/mockData';
@@ -31,6 +32,8 @@ import {
   updateOrderPayment, 
   updateOrderStatus, 
   fetchCarWashOrderHistory, 
+  fetchOrderAddons,
+  OrderAddonsSummary,
   fetchBayMasterList,
   assignBayMaster,
   releaseBayMaster,
@@ -103,6 +106,11 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [orderTableFilter, setOrderTableFilter] = useState<FilterTabKey>('ALL');
+  const [addServiceModalVisible, setAddServiceModalVisible] = useState(false);
+  const [selectedOrderForAddService, setSelectedOrderForAddService] = useState<PosOrder | null>(null);
+  const [addServiceModalMode, setAddServiceModalMode] = useState<'SELECT' | 'SETTLE_PENDING'>('SELECT');
+  const [pendingCloseAfterAddons, setPendingCloseAfterAddons] = useState<PosOrder | null>(null);
+  const [viewOrderAddonsSummary, setViewOrderAddonsSummary] = useState<OrderAddonsSummary | null>(null);
   const mainScrollRef = useRef<ScrollView>(null);
   const bayOverviewYRef = useRef<number>(0);
 
@@ -247,8 +255,11 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       vehicleImageUrl: vt?.hasImage && vt?.imageUrl ? vt.imageUrl : undefined,
       hasImage: vt?.hasImage,
       serviceCategoryName: api.serviceCategoryName,
+      packageId: api.packageId,
       packageName: api.packageName,
       additionalServices: api.additionalServices,
+      pendingAddonAmount: api.pendingAddonAmount || 0,
+      paidAddonAmount: api.paidAddonAmount || 0,
       packagePrice: api.packagePrice,
       subtotal: api.packagePrice,
       gstRate: api.gstPercent,
@@ -760,8 +771,19 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   };
 
   // 6. Close Order (StatusCode 70)
-  const handleCloseOrder = async (order: PosOrder) => {
+  const handleCloseOrder = async (order: PosOrder, skipAddonCheck = false) => {
     const orderId = order.orderId || parseInt(order.id, 10);
+    if (!skipAddonCheck) {
+      const pendingAmt = order.pendingAddonAmount || 0;
+      if (pendingAmt > 0) {
+        setViewModalVisible(false);
+        setPendingCloseAfterAddons(order);
+        setSelectedOrderForAddService(order);
+        setAddServiceModalMode('SETTLE_PENDING');
+        setAddServiceModalVisible(true);
+        return;
+      }
+    }
     const bayNum = order.assignedBayId ? parseInt(String(order.assignedBayId), 10) : undefined;
     const nowIso = new Date().toISOString();
 
@@ -877,7 +899,22 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   // Open In-Service View Modal
   const handleOpenViewModal = (order: PosOrder) => {
     setSelectedOrderForView(order);
+    setViewOrderAddonsSummary(null);
     setViewModalVisible(true);
+    const numericId = order.orderId || parseInt(order.id, 10);
+    if (numericId) {
+      fetchOrderAddons(numericId)
+        .then((summary) => setViewOrderAddonsSummary(summary))
+        .catch(() => {});
+    }
+  };
+
+  const handleOpenAddServiceModal = (order: PosOrder, mode: 'SELECT' | 'SETTLE_PENDING' = 'SELECT') => {
+    setViewModalVisible(false);
+    setPendingCloseAfterAddons(null);
+    setSelectedOrderForAddService(order);
+    setAddServiceModalMode(mode);
+    setAddServiceModalVisible(true);
   };
 
   // Select Bay from Bay Overview
@@ -1426,6 +1463,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
               onCloseOrder={handleCloseOrder}
               onCancelOrder={handleCancelOrder}
               onViewHistory={handleViewHistory}
+              onAddService={(order) => handleOpenAddServiceModal(order, 'SELECT')}
               onRefresh={() => loadOrders(false)}
               isRefreshing={isRefreshing}
             />
@@ -1639,26 +1677,136 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                     <Text style={styles.viewVal}>{selectedOrderForView.packageName} ({selectedOrderForView.serviceCategoryName || 'Car Wash'})</Text>
                   </View>
 
-                  {Boolean(selectedOrderForView.additionalServices) && (
+                  {(Boolean(selectedOrderForView.additionalServices) ||
+                    (viewOrderAddonsSummary && viewOrderAddonsSummary.details.length > 0) ||
+                    (selectedOrderForView.statusCode !== 70 &&
+                      selectedOrderForView.statusCode !== 80 &&
+                      selectedOrderForView.paymentStatus !== 'CANCELLED' &&
+                      (selectedOrderForView.paymentStatus === 'PAID' || isCreditForView))) && (
                     <View style={[styles.viewInfoRow, { alignItems: 'flex-start', flexDirection: 'column', gap: 6 }]}>
-                      <Text style={styles.viewLabel}>À La Carte Add-ons:</Text>
-                      <View style={{ width: '100%', backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 12, paddingVertical: 8, gap: 5 }}>
-                        {selectedOrderForView.additionalServices!.split(/,\s*/).filter(Boolean).map((svc, idx) => {
-                          const match = svc.match(/^(.*?)\s*\(\$?([0-9.]+)\)$/);
-                          return (
-                            <View key={idx} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flex: 1 }}>
-                                • {match ? match[1].trim() : svc}
-                              </Text>
-                              {match && (
-                                <Text style={{ fontSize: 13, fontWeight: '800', color: '#D97706' }}>
-                                  +${Number(match[2]).toFixed(2)}
-                                </Text>
-                              )}
-                            </View>
-                          );
-                        })}
+                      <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={styles.viewLabel}>À La Carte Add-ons:</Text>
+                        {selectedOrderForView.statusCode !== 70 &&
+                          selectedOrderForView.statusCode !== 80 &&
+                          selectedOrderForView.paymentStatus !== 'CANCELLED' &&
+                          (selectedOrderForView.paymentStatus === 'PAID' || isCreditForView) && (
+                          <TouchableOpacity
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 4,
+                              backgroundColor: '#ED0712',
+                              paddingHorizontal: 10,
+                              paddingVertical: 5,
+                              borderRadius: 8,
+                            }}
+                            onPress={() => handleOpenAddServiceModal(selectedOrderForView, 'SELECT')}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="add" size={14} color="#FFFFFF" />
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>Add Service</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
+
+                      {(() => {
+                        const addonDetails = viewOrderAddonsSummary?.details || [];
+                        // Count PAID items from OrderAddonDetail so we don't duplicate them from AdditionalServices string
+                        const paidDetailCounts = new Map<string, number>();
+                        for (const d of addonDetails) {
+                          if (d.paymentStatus === 'PAID') {
+                            const key = `${d.addonName.trim().toLowerCase()}|${Number(d.lineTotal).toFixed(2)}`;
+                            paidDetailCounts.set(key, (paidDetailCounts.get(key) || 0) + 1);
+                          }
+                        }
+
+                        const originalAddons: Array<{ name: string; price: string | null }> = [];
+                        if (selectedOrderForView.additionalServices) {
+                          const remainingCounts = new Map(paidDetailCounts);
+                          for (const svc of selectedOrderForView.additionalServices.split(/,\s*/).filter(Boolean)) {
+                            const match = svc.match(/^(.*?)\s*\(\$?([0-9.]+)\)$/);
+                            const rawName = (match ? match[1] : svc).replace(/\s+x\d+$/i, '').trim();
+                            const priceStr = match ? Number(match[2]).toFixed(2) : null;
+                            const key = priceStr ? `${rawName.toLowerCase()}|${priceStr}` : '';
+                            const cnt = key ? (remainingCounts.get(key) || 0) : 0;
+                            if (cnt > 0) {
+                              remainingCounts.set(key, cnt - 1);
+                            } else {
+                              originalAddons.push({ name: match ? match[1].trim() : svc, price: priceStr });
+                            }
+                          }
+                        }
+
+                        if (originalAddons.length === 0 && addonDetails.length === 0) {
+                          return (
+                            <Text style={{ fontSize: 12, color: '#94A3B8', fontStyle: 'italic' }}>
+                              No À La Carte add-ons yet. Tap "+ Add Service" to add extras.
+                            </Text>
+                          );
+                        }
+
+                        return (
+                          <View style={{ width: '100%', backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}>
+                            {originalAddons.map((orig, idx) => (
+                              <View key={`orig-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                                    • {orig.name}
+                                  </Text>
+                                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                                    Original Order Add-on
+                                  </Text>
+                                </View>
+                                <View style={{ alignItems: 'flex-end' }}>
+                                  {orig.price && (
+                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#D97706' }}>
+                                      +${orig.price}
+                                    </Text>
+                                  )}
+                                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#059669' }}>
+                                    PAID ({isCreditForView ? 'CREDIT' : (selectedOrderForView.payMode || 'CASH')})
+                                  </Text>
+                                </View>
+                              </View>
+                            ))}
+
+                            {addonDetails.map((item) => (
+                              <View key={item.orderAddonId} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                                    • {item.addonName} {item.quantity > 1 ? `× ${item.quantity}` : ''}
+                                  </Text>
+                                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                                    Added by {item.addedBy} • {formatSgTime(item.createdDate, { hour: '2-digit', minute: '2-digit' })}
+                                  </Text>
+                                </View>
+                                <View style={{ alignItems: 'flex-end' }}>
+                                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#D97706' }}>
+                                    +${item.lineTotal.toFixed(2)}
+                                  </Text>
+                                  <Text style={{ fontSize: 10, fontWeight: '800', color: item.paymentStatus === 'PAID' ? '#059669' : '#DC2626' }}>
+                                    {item.paymentStatus === 'PAID' ? `PAID (${item.payMode})` : 'PAY AT CLOSE'}
+                                  </Text>
+                                </View>
+                              </View>
+                            ))}
+
+                            {viewOrderAddonsSummary && viewOrderAddonsSummary.pendingAddonTotal > 0 && (
+                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTopWidth: 1, borderTopColor: '#FDE68A' }}>
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: '#B45309' }}>
+                                  Pending Add-on Balance: ${viewOrderAddonsSummary.pendingAddonTotal.toFixed(2)}
+                                </Text>
+                                <TouchableOpacity
+                                  style={{ backgroundColor: '#0F172A', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                                  onPress={() => handleOpenAddServiceModal(selectedOrderForView, 'SETTLE_PENDING')}
+                                >
+                                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>Pay Now</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })()}
                     </View>
                   )}
 
@@ -2124,6 +2272,29 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
         onConfirmPayment={handlePaymentCompleted}
         currentLanguage="EN"
         cashierName={cashierName}
+      />
+
+      {/* ================= MODAL: ADD ADDITIONAL SERVICES & COMBINED PAYMENT ================= */}
+      <AddServiceModal
+        visible={addServiceModalVisible}
+        order={selectedOrderForAddService}
+        initialMode={addServiceModalMode}
+        onClose={() => {
+          setAddServiceModalVisible(false);
+          setSelectedOrderForAddService(null);
+          setPendingCloseAfterAddons(null);
+        }}
+        onSuccess={async (_msg, settledAtClose) => {
+          const orderToClose = settledAtClose ? pendingCloseAfterAddons : null;
+          setAddServiceModalVisible(false);
+          setSelectedOrderForAddService(null);
+          setPendingCloseAfterAddons(null);
+          if (orderToClose) {
+            await handleCloseOrder(orderToClose, true);
+          } else {
+            await loadOrders(false);
+          }
+        }}
       />
     </View>
   );

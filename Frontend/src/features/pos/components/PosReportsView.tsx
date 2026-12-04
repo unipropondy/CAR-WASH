@@ -27,7 +27,7 @@ import Svg, {
   Ellipse,
 } from 'react-native-svg';
 import { PosOrder } from '../../../types/pos.types';
-import { BayMasterRecord } from '../../../services/carwashOrderApi';
+import { BayMasterRecord, fetchAddonCollectionsReport, AddonCollectionsReportData } from '../../../services/carwashOrderApi';
 import { IconMenu, IconClock } from '../../../components/common/AppIcons';
 import { printOrderReceipt } from '../../../services/printerApi';
 import { ScreenNameBadge } from '../../../components/common/ScreenNameBadge';
@@ -368,6 +368,9 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const checkDayStatus = useDayManagementStore((state) => state.checkStatus);
 
   const [dashboardData, setDashboardData] = useState<FullDashboardPayload | null>(null);
+  const [addonReportData, setAddonReportData] = useState<AddonCollectionsReportData | null>(null);
+  const [addonBreakdownPage, setAddonBreakdownPage] = useState<number>(1);
+  const [addonTxPage, setAddonTxPage] = useState<number>(1);
 
   // Determine active Business Date from Day Management (or fallback to dashboard activeBusinessDate / system date)
   const activeBusinessDateStr = useMemo(() => {
@@ -586,8 +589,14 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
       try {
         const start = customStart || effectiveStartISO;
         const end = customEnd || effectiveEndISO;
-        const data = await fetchFullSalesDashboard(tab, start, end);
+        const [data, addonData] = await Promise.all([
+          fetchFullSalesDashboard(tab, start, end),
+          fetchAddonCollectionsReport(start, end).catch(() => null),
+        ]);
         setDashboardData(data);
+        setAddonReportData(addonData);
+        setAddonBreakdownPage(1);
+        setAddonTxPage(1);
         if (data.washTrend && data.washTrend.length > 0) {
           setActiveTrendIdx(data.washTrend.length - 1);
         }
@@ -4264,6 +4273,194 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
         {renderTxPagination()}
       </View>
       </View>
+
+      {/* ============================================================== */}
+      {/* 6b. ROW 5: ADDITIONAL SERVICES (À LA CARTE ADD-ONS) REPORT */}
+      {/* ============================================================== */}
+      <View
+        style={{
+          marginTop: 18,
+          width: '100%',
+          backgroundColor: '#FFFFFF',
+          borderRadius: 20,
+          padding: 22,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          ...(Platform.OS === 'web' ? ({ boxShadow: '0 8px 24px rgba(15, 23, 42, 0.04)' } as any) : { elevation: 2 }),
+        }}
+      >
+        <View style={styles.cardHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={[styles.sectionHeaderIconBox, { backgroundColor: '#FFFBEB' }]}>
+              <Ionicons name="sparkles" size={17} color="#D97706" />
+            </View>
+            <View>
+              <Text style={styles.cardTitle}>Additional Services (À La Carte) Sales & Collections</Text>
+              <Text style={styles.cardSubtitle}>
+                Add-on package breakdown, payment status, cashier/bay staff & timestamps
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Summary Strip */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 16, marginBottom: 20 }}>
+          <View style={{ flex: 1, minWidth: 180, backgroundColor: '#ECFDF5', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#A7F3D0' }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#047857', letterSpacing: 0.4 }}>PAID ADD-ON REVENUE</Text>
+            <Text style={{ fontSize: 20, fontWeight: '900', color: '#059669', marginTop: 6 }}>
+              ${(addonReportData?.summary.paidAddonRevenue || 0).toFixed(2)}
+            </Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 180, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', letterSpacing: 0.4 }}>TOTAL ADD-ON VALUE</Text>
+            <Text style={{ fontSize: 20, fontWeight: '900', color: '#0F172A', marginTop: 6 }}>
+              ${(addonReportData?.summary.totalAddonRevenue || 0).toFixed(2)}
+            </Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 180, backgroundColor: '#EFF6FF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#BFDBFE' }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: '#1D4ED8', letterSpacing: 0.4 }}>ADD-ON ITEMS SOLD</Text>
+            <Text style={{ fontSize: 20, fontWeight: '900', color: '#2563EB', marginTop: 6 }}>
+              {addonReportData?.summary.totalItemsQty || 0}
+            </Text>
+          </View>
+        </View>
+
+        {/* By Add-on Service Breakdown */}
+        {addonReportData && addonReportData.byAddon.length > 0 && (() => {
+          const PAGE_SIZE = 10;
+          const totalItems = addonReportData.byAddon.length;
+          const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+          const safePage = Math.min(addonBreakdownPage, totalPages);
+          const pagedAddons = addonReportData.byAddon.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+          return (
+            <View style={{ marginBottom: 20 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 10, letterSpacing: 0.4 }}>
+                ADD-ON PACKAGE BREAKDOWN
+              </Text>
+              <View style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+                <View style={{ flexDirection: 'row', backgroundColor: '#F8FAFC', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', alignItems: 'center' }}>
+                  <Text style={{ flex: 1, fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.4 }}>ADD-ON SERVICE</Text>
+                  <Text style={{ width: 80, fontSize: 11, fontWeight: '800', color: '#64748B', textAlign: 'center', letterSpacing: 0.4 }}>QTY</Text>
+                  <Text style={{ width: 110, fontSize: 11, fontWeight: '800', color: '#64748B', textAlign: 'right', letterSpacing: 0.4 }}>TOTAL</Text>
+                </View>
+                {pagedAddons.map((row, idx) => (
+                  <View key={idx} style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: idx < pagedAddons.length - 1 ? 1 : 0, borderBottomColor: '#F1F5F9', alignItems: 'center' }}>
+                    <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#0F172A' }}>{row.addonName}</Text>
+                    <Text style={{ width: 80, fontSize: 13, fontWeight: '700', color: '#475569', textAlign: 'center' }}>{row.totalQty}</Text>
+                    <Text style={{ width: 110, fontSize: 13, fontWeight: '800', color: '#0F172A', textAlign: 'right' }}>${row.totalAmount.toFixed(2)}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {totalItems > PAGE_SIZE && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                  <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600' }}>
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, totalItems)} of {totalItems}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: safePage <= 1 ? '#F1F5F9' : '#FFFFFF', opacity: safePage <= 1 ? 0.5 : 1 }}
+                      onPress={() => setAddonBreakdownPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage <= 1}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Previous</Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                      {safePage} / {totalPages}
+                    </Text>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: safePage >= totalPages ? '#F1F5F9' : '#FFFFFF', opacity: safePage >= totalPages ? 0.5 : 1 }}
+                      onPress={() => setAddonBreakdownPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={safePage >= totalPages}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Next</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })()}
+
+        {/* Detailed Add-on Transactions & Timestamps */}
+        <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 8 }}>
+          ADD-ON TRANSACTIONS & STAFF LOG
+        </Text>
+        {addonReportData && addonReportData.transactions.length > 0 ? (() => {
+          const PAGE_SIZE = 10;
+          const totalTx = addonReportData.transactions.length;
+          const totalTxPages = Math.max(1, Math.ceil(totalTx / PAGE_SIZE));
+          const safeTxPage = Math.min(addonTxPage, totalTxPages);
+          const pagedTx = addonReportData.transactions.slice((safeTxPage - 1) * PAGE_SIZE, safeTxPage * PAGE_SIZE);
+
+          return (
+            <View style={{ gap: 8 }}>
+              {pagedTx.map((tx) => (
+                <View key={tx.addonPaymentId} style={{ backgroundColor: '#F8FAFC', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                      #{tx.orderNo} • {tx.vehicleNumber} ({tx.packageName})
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: tx.paymentStatus === 'PAID' ? '#DCFCE7' : '#FEF3C7' }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: tx.paymentStatus === 'PAID' ? '#166534' : '#92400E' }}>
+                          {tx.paymentStatus === 'PAID' ? `PAID (${tx.payMode})` : 'PENDING (CLOSE BILL)'}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 14, fontWeight: '900', color: '#0F172A' }}>
+                        ${tx.totalAddonAmount.toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#334155', fontWeight: '600' }}>
+                    Services: {tx.items.map((i) => `${i.addonName}${i.quantity > 1 ? ` ×${i.quantity}` : ''} ($${i.lineTotal.toFixed(2)})`).join(', ')}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                    Staff: {tx.processedBy} • Added: {formatSgDateTime(tx.createdDate)}
+                    {tx.paidDate ? ` • Paid: ${formatSgDateTime(tx.paidDate)}` : ''}
+                  </Text>
+                </View>
+              ))}
+
+              {totalTx > PAGE_SIZE && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                  <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600' }}>
+                    Showing {(safeTxPage - 1) * PAGE_SIZE + 1}–{Math.min(safeTxPage * PAGE_SIZE, totalTx)} of {totalTx}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: safeTxPage <= 1 ? '#F1F5F9' : '#FFFFFF', opacity: safeTxPage <= 1 ? 0.5 : 1 }}
+                      onPress={() => setAddonTxPage((p) => Math.max(1, p - 1))}
+                      disabled={safeTxPage <= 1}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Previous</Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                      {safeTxPage} / {totalTxPages}
+                    </Text>
+                    <TouchableOpacity
+                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: safeTxPage >= totalTxPages ? '#F1F5F9' : '#FFFFFF', opacity: safeTxPage >= totalTxPages ? 0.5 : 1 }}
+                      onPress={() => setAddonTxPage((p) => Math.min(totalTxPages, p + 1))}
+                      disabled={safeTxPage >= totalTxPages}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Next</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })() : (
+          <View style={{ padding: 24, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="sparkles-outline" size={28} color="#CBD5E1" />
+            <Text style={{ color: '#94A3B8', fontSize: 12, fontWeight: '700', marginTop: 6 }}>
+              No additional service add-ons recorded for this period
+            </Text>
+          </View>
+        )}
+      </View>
+
       {/* ============================================================== */}
       {/* 7. FULL WASH DETAILS MODAL */}
       {/* ============================================================== */}

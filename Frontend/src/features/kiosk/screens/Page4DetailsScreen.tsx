@@ -19,6 +19,7 @@ import { CustomerDetails, DealerOption, VehicleOption, ServicePackage } from '..
 import { getCachedGstRate } from '../../../services/companySettingsApi';
 import { getVehicleImageSource } from './Page2VehicleScreen';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
 
@@ -61,6 +62,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
     clamp, 
     width 
   } = useKioskResponsive();
+  const kioskTheme = useKioskTheme();
   const gstRate = getCachedGstRate();
   const isSideBySide = isLandscape && width >= 850;
 
@@ -174,7 +176,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
         <Text style={styles.mainTitle}>
           {isDealer ? "Dealer Vehicle Registration" : "Customer & Contact Details"}
         </Text>
-        <View style={styles.titleUnderlineAccent} />
+        <View style={[styles.titleUnderlineAccent, { backgroundColor: kioskTheme.primary }]} />
       </View>
 
       {/* Main Content Area - RESPONSIVE & BALANCED */}
@@ -200,18 +202,18 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
             isSideBySide && { flex: 1.25, width: undefined }, 
             isTallKiosk && styles.formCardTall
           ]}>
-            <View style={styles.formAccentStrip} />
+            <View style={[styles.formAccentStrip, { backgroundColor: kioskTheme.primary }]} />
 
             {/* Dealer Verified Account Card (Automatic From Database) */}
             {isDealer && (
               <View style={styles.dealerProfileCard}>
                 <View style={styles.dealerProfileTopRow}>
-                  <View style={styles.dealerAvatarCircle}>
-                    <Ionicons name="business" size={24} color={RED_BAY_COLORS.primary} />
+                  <View style={[styles.dealerAvatarCircle, { backgroundColor: kioskTheme.primaryLight }]}>
+                    <Ionicons name="business" size={24} color={kioskTheme.primary} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={styles.dealerBadgeRow}>
-                      <Text style={styles.dealerCodeTag}>{dealer?.code || 'DEALER'}</Text>
+                      <Text style={[styles.dealerCodeTag, { color: kioskTheme.primary, backgroundColor: kioskTheme.primaryLight }]}>{dealer?.code || 'DEALER'}</Text>
                       <View style={styles.dealerVerifiedPill}>
                         <Ionicons name="checkmark-circle" size={12} color="#16A34A" />
                         <Text style={styles.dealerVerifiedText}>Dealer Master Record</Text>
@@ -237,8 +239,8 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
             {/* Section Header */}
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
-                <View style={styles.sectionIconBadge}>
-                  <Ionicons name={isDealer ? "car-sport-outline" : "id-card-outline"} size={20} color={RED_BAY_COLORS.primary} />
+                <View style={[styles.sectionIconBadge, { backgroundColor: kioskTheme.primaryLight }]}>
+                  <Ionicons name={isDealer ? "car-sport-outline" : "id-card-outline"} size={20} color={kioskTheme.primary} />
                 </View>
                 <View>
                   <Text style={styles.cardSectionTitle}>
@@ -285,13 +287,13 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                       styles.modernInputBox, 
                       isTallKiosk && styles.modernInputBoxTall,
                       hasName && styles.modernInputBoxFilled,
-                      activeField === 'name' && styles.modernInputBoxActive,
+                      activeField === 'name' && [styles.modernInputBoxActive, { borderColor: kioskTheme.primary }],
                     ]}
                   >
                     <Ionicons 
                       name="person-outline" 
                       size={isTallKiosk ? 22 : 19} 
-                      color={activeField === 'name' || hasName ? RED_BAY_COLORS.primary : "#64748B"} 
+                      color={activeField === 'name' || hasName ? kioskTheme.primary : "#64748B"} 
                       style={styles.fieldInputIcon}
                     />
                     <TextInput
@@ -355,14 +357,14 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                       styles.modernInputBox, 
                       isTallKiosk && styles.modernInputBoxTall,
                       isMobileValid && styles.modernInputBoxFilled,
-                      activeField === 'mobile' && styles.modernInputBoxActive,
+                      activeField === 'mobile' && [styles.modernInputBoxActive, { borderColor: kioskTheme.primary }],
                       mobileError && styles.modernInputBoxError,
                     ]}
                   >
                     <Ionicons 
                       name="call-outline" 
                       size={isTallKiosk ? 22 : 19} 
-                      color={mobileError ? "#EF4444" : (activeField === 'mobile' || isMobileValid ? RED_BAY_COLORS.primary : "#64748B")} 
+                      color={mobileError ? "#EF4444" : (activeField === 'mobile' || isMobileValid ? kioskTheme.primary : "#64748B")} 
                       style={styles.fieldInputIcon}
                     />
                     <TextInput
@@ -435,14 +437,14 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                   styles.modernInputBox, 
                   isTallKiosk && styles.modernInputBoxTall,
                   hasPlate && styles.modernPlateBoxFilled,
-                  activeField === 'plate' && styles.modernInputBoxActive,
+                  activeField === 'plate' && [styles.modernInputBoxActive, { borderColor: kioskTheme.primary }],
                   plateError && styles.modernInputBoxError,
                 ]}
               >
                 <Ionicons 
                   name="car-outline" 
                   size={isTallKiosk ? 22 : 19} 
-                  color={plateError ? "#EF4444" : (activeField === 'plate' || hasPlate ? RED_BAY_COLORS.primary : "#64748B")} 
+                  color={plateError ? "#EF4444" : (activeField === 'plate' || hasPlate ? kioskTheme.primary : "#64748B")} 
                   style={styles.fieldInputIcon}
                 />
                 <TextInput
@@ -487,12 +489,12 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           ]}>
             {/* ORDER SUMMARY CARD */}
             <View style={[styles.summaryCard, isTallKiosk && styles.summaryCardTall]}>
-              <View style={styles.summaryTopStrip} />
+              <View style={[styles.summaryTopStrip, { backgroundColor: kioskTheme.primary }]} />
 
               <View style={styles.summaryHeaderRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <View style={styles.summaryReceiptBadge}>
-                    <Ionicons name="receipt-outline" size={15} color={RED_BAY_COLORS.primary} />
+                  <View style={[styles.summaryReceiptBadge, { backgroundColor: kioskTheme.primaryLight }]}>
+                    <Ionicons name="receipt-outline" size={15} color={kioskTheme.primary} />
                   </View>
                   <Text style={styles.summaryTitle}>ORDER SUMMARY</Text>
                 </View>
@@ -508,7 +510,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                       resizeMode="contain"
                     />
                   ) : (
-                    <Ionicons name="car-sport" size={24} color={RED_BAY_COLORS.primary} />
+                    <Ionicons name="car-sport" size={24} color={kioskTheme.primary} />
                   )}
                 </View>
                 <View style={styles.summaryItemInfo}>
@@ -527,8 +529,8 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
 
               {/* Package Chosen Row */}
               <View style={styles.summaryItemRow}>
-                <View style={styles.summaryPackageIconBox}>
-                  <Ionicons name="sparkles" size={22} color={RED_BAY_COLORS.primary} />
+                <View style={[styles.summaryPackageIconBox, { backgroundColor: kioskTheme.primaryLight }]}>
+                  <Ionicons name="sparkles" size={22} color={kioskTheme.primary} />
                 </View>
                 <View style={styles.summaryItemInfo}>
                   <Text style={styles.summaryItemLabel}>SERVICE PACKAGE</Text>
@@ -542,8 +544,8 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                   </Text>
                 </View>
                 {selectedPackage && (
-                  <View style={styles.summaryPriceBox}>
-                    <Text style={styles.summaryPriceText}>
+                  <View style={[styles.summaryPriceBox, { backgroundColor: kioskTheme.primaryLight }]}>
+                    <Text style={[styles.summaryPriceText, { color: kioskTheme.primary }]}>
                       ${(isDealer && selectedPackage.dealerPrice != null ? selectedPackage.dealerPrice : selectedPackage.price).toFixed(2)}
                     </Text>
                   </View>
@@ -584,7 +586,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#475569', letterSpacing: 0.5 }}>
                   TOTAL PAYABLE
                 </Text>
-                <Text style={{ fontSize: 20, fontWeight: '900', color: RED_BAY_COLORS.primary }}>
+                <Text style={{ fontSize: 20, fontWeight: '900', color: kioskTheme.primary }}>
                   {priceFormatted}
                 </Text>
               </View>
@@ -595,6 +597,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
               <TouchableOpacity
                 style={[
                   styles.inlineProceedBtn,
+                  { backgroundColor: kioskTheme.primary },
                   isSubmitting && styles.inlineProceedBtnDisabled,
                 ]}
                 onPress={handleContinue}

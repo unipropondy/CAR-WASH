@@ -105,6 +105,8 @@ export interface ApiOrder {
   dealerId?: number;
   dealerName?: string;
   additionalServices?: string;
+  pendingAddonAmount?: number;
+  paidAddonAmount?: number;
   creditStatus?: string;
   createdDate: string;
   paidDate?: string;
@@ -513,4 +515,221 @@ export async function deleteBayMaster(
   }
   return json;
 }
+
+// =========================================================================
+// ADDITIONAL SERVICES (ADD-ONS) & COMBINED PAYMENT APIs
+// =========================================================================
+
+export interface AddonSelectionItem {
+  addonId: number;
+  quantity: number;
+}
+
+export interface OrderAddonPaymentRecord {
+  addonPaymentId: number;
+  paymentNo: string;
+  orderId: number;
+  payMode: string;
+  subtotalAmount: number;
+  gstPercent: number;
+  gstAmount: number;
+  totalAddonAmount: number;
+  currencyCode: string;
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | string;
+  paymentReference?: string | null;
+  processedBy: string;
+  createdDate: string;
+  paidDate?: string | null;
+}
+
+export interface OrderAddonDetailRecord {
+  orderAddonId: number;
+  orderId: number;
+  addonPaymentId: number;
+  addonId: number;
+  addonCode: string;
+  addonName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | string;
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | string;
+  payMode: string;
+  paymentNo: string;
+  addedBy: string;
+  createdDate: string;
+  paidDate?: string | null;
+}
+
+export interface OrderAddonsSummary {
+  orderId: number;
+  orderNo: string;
+  customerName: string;
+  vehicleNumber: string;
+  packageName?: string;
+  originalOrderTotal: number;
+  paidAddonTotal: number;
+  pendingAddonTotal: number;
+  updatedOrderTotal: number;
+  payments: OrderAddonPaymentRecord[];
+  details: OrderAddonDetailRecord[];
+}
+
+export interface AddonCollectionsReportData {
+  summary: {
+    paidAddonRevenue: number;
+    pendingAddonRevenue: number;
+    totalAddonRevenue: number;
+    totalTransactions: number;
+    totalItemsQty: number;
+  };
+  byAddon: Array<{
+    addonName: string;
+    addonCode: string;
+    totalQty: number;
+    paidAmount: number;
+    pendingAmount: number;
+    totalAmount: number;
+  }>;
+  byPayMode: Array<{
+    payMode: string;
+    txCount: number;
+    totalAmount: number;
+  }>;
+  transactions: Array<{
+    addonPaymentId: number;
+    paymentNo: string;
+    orderId: number;
+    orderNo: string;
+    vehicleNumber: string;
+    customerName: string;
+    packageName: string;
+    payMode: string;
+    paymentStatus: string;
+    totalAddonAmount: number;
+    processedBy: string;
+    createdDate: string;
+    paidDate?: string | null;
+    items: Array<{
+      orderAddonId: number;
+      addonName: string;
+      addonCode: string;
+      quantity: number;
+      unitPrice: number;
+      lineTotal: number;
+      addedBy: string;
+      createdDate: string;
+    }>;
+  }>;
+}
+
+export async function fetchOrderAddons(orderId: number | string, token?: string): Promise<OrderAddonsSummary> {
+  const url = `${getBaseUrl()}/orders/${orderId}/addons`;
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await apiFetch(url, { headers });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to fetch order add-ons');
+  }
+  return json.data;
+}
+
+export async function addPendingOrderAddons(
+  orderId: number | string,
+  payload: { items: AddonSelectionItem[]; idempotencyKey: string; addedBy?: string },
+  token?: string
+): Promise<any> {
+  const url = `${getBaseUrl()}/orders/${orderId}/addons/pending`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await apiFetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to add pending add-on services');
+  }
+  return json.data;
+}
+
+export async function payOrderAddonsDirect(
+  orderId: number | string,
+  payload: {
+    payMode: string;
+    items?: AddonSelectionItem[];
+    pendingPaymentIds?: number[];
+    idempotencyKey: string;
+    processedBy?: string;
+    paymentReference?: string;
+  },
+  token?: string
+): Promise<any> {
+  const url = `${getBaseUrl()}/orders/${orderId}/addons/payment`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await apiFetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to process additional service payment');
+  }
+  return json.data;
+}
+
+export async function payOrderAddonsYeahPay(
+  orderId: number | string,
+  payload: {
+    payMode: string;
+    items?: AddonSelectionItem[];
+    pendingPaymentIds?: number[];
+    idempotencyKey: string;
+    processedBy?: string;
+  },
+  token?: string
+): Promise<any> {
+  const url = `${getBaseUrl()}/orders/${orderId}/addons/yeahpay`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await apiFetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'YeahPay terminal payment failed for additional services');
+  }
+  return json.data;
+}
+
+export async function fetchAddonCollectionsReport(
+  startDate?: string,
+  endDate?: string,
+  token?: string
+): Promise<AddonCollectionsReportData> {
+  const params = new URLSearchParams();
+  if (startDate) params.append('startDate', startDate);
+  if (endDate) params.append('endDate', endDate);
+  const url = `${getBaseUrl()}/reports/addon-collections?${params.toString()}`;
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await apiFetch(url, { headers });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to fetch add-on collections report');
+  }
+  return json.data;
+}
+
 

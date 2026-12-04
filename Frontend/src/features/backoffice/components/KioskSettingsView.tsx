@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   TouchableOpacity,
   Pressable,
@@ -20,9 +21,11 @@ import {
   getKioskHeaderImageUrl,
   uploadKioskHeaderImage,
   removeKioskHeaderImage,
+  updateKioskTheme,
   getCachedCompanySettings,
   subscribeCompanySettings,
 } from '../../../services/companySettingsApi';
+import { KIOSK_THEME_PRESETS, getKioskTheme, buildCustomKioskTheme, isValidHexColor } from '../../../theme/kioskThemes';
 
 const C = {
   bg:         '#080808',
@@ -72,6 +75,24 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
   // Track if user explicitly chose to remove the image
   const [isPendingRemoval, setIsPendingRemoval] = useState<boolean>(false);
 
+  // Kiosk Color Theme
+  const [selectedThemeId, setSelectedThemeId] = useState<string>(
+    () => getCachedCompanySettings()?.KioskTheme || 'REDBAY_RED'
+  );
+  const [customPrimary, setCustomPrimary] = useState<string>(() => {
+    const t = getCachedCompanySettings()?.KioskTheme;
+    return t?.startsWith('CUSTOM:') ? getKioskTheme(t).primary : '#0EA5E9';
+  });
+  const [customGradEnd, setCustomGradEnd] = useState<string>(() => {
+    const t = getCachedCompanySettings()?.KioskTheme;
+    return t?.startsWith('CUSTOM:') ? getKioskTheme(t).gradEnd : '#38BDF8';
+  });
+  const [customDarkMid, setCustomDarkMid] = useState<string>(() => {
+    const t = getCachedCompanySettings()?.KioskTheme;
+    return t?.startsWith('CUSTOM:') ? getKioskTheme(t).darkMid : '#0F172A';
+  });
+  const [savingTheme, setSavingTheme] = useState<boolean>(false);
+
   // Status message / toast
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
 
@@ -89,6 +110,15 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
       setLoading(true);
       const data = await fetchCompanySettings();
       setSettings(data);
+      if (data?.KioskTheme) {
+        setSelectedThemeId(data.KioskTheme);
+        if (data.KioskTheme.startsWith('CUSTOM:')) {
+          const parsed = getKioskTheme(data.KioskTheme);
+          setCustomPrimary(parsed.primary);
+          setCustomGradEnd(parsed.gradEnd);
+          setCustomDarkMid(parsed.darkMid);
+        }
+      }
       const url = getKioskHeaderImageUrl(data);
       setSavedImageUrl(url);
       setPreviewUri(url);
@@ -425,6 +455,192 @@ export const KioskSettingsView: React.FC<KioskSettingsViewProps> = ({
                   <Text style={styles.btnSaveText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </View>
+
+          {/* Kiosk Color Theme Selector Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[styles.cardHeaderIconBox, { backgroundColor: `${getKioskTheme(selectedThemeId).primary}22` }]}>
+                  <Ionicons name="color-palette-outline" size={18} color={getKioskTheme(selectedThemeId).primary} />
+                </View>
+                <View>
+                  <Text style={styles.cardTitle}>Kiosk Color Theme</Text>
+                  <Text style={{ fontSize: 12, color: C.textSec, marginTop: 2 }}>
+                    Choose a color combination for the Kiosk header, waves & accent theme
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.activeBadge, { borderColor: `${getKioskTheme(selectedThemeId).primary}55`, backgroundColor: `${getKioskTheme(selectedThemeId).primary}18` }]}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: getKioskTheme(selectedThemeId).primary }} />
+                <Text style={[styles.activeBadgeText, { color: C.white }]}>
+                  {getKioskTheme(selectedThemeId).name}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              {KIOSK_THEME_PRESETS.map((preset) => {
+                const isSelected = selectedThemeId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    style={{
+                      flexGrow: 1,
+                      flexBasis: isWide ? '18%' : '100%',
+                      minWidth: isWide ? 190 : '100%',
+                      backgroundColor: isSelected ? 'rgba(255,255,255,0.06)' : '#0B0B0B',
+                      borderRadius: 12,
+                      padding: 14,
+                      borderWidth: isSelected ? 2 : 1,
+                      borderColor: isSelected ? preset.primary : C.divider,
+                      gap: 10,
+                    }}
+                    onPress={() => setSelectedThemeId(preset.id)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: preset.primary }} />
+                        <View style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: preset.gradEnd }} />
+                        <View style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: preset.darkMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }} />
+                      </View>
+                      {isSelected && (
+                        <Ionicons name="checkmark-circle" size={20} color={preset.primary} />
+                      )}
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: C.white }}>{preset.name}</Text>
+                      <Text style={{ fontSize: 11, color: C.textSec, marginTop: 2 }}>{preset.tagline}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Dedicated Full-Width Customize Color Panel */}
+            {(() => {
+              const isCustomSelected = selectedThemeId.startsWith('CUSTOM:');
+              const customPreset = buildCustomKioskTheme(customPrimary, customGradEnd, customDarkMid);
+              const applyCustomValue = (p: string, g: string, d: string) => {
+                setSelectedThemeId(buildCustomKioskTheme(p, g, d).id);
+              };
+              return (
+                <View
+                  style={{
+                    marginTop: 12,
+                    backgroundColor: isCustomSelected ? 'rgba(255,255,255,0.06)' : '#0B0B0B',
+                    borderRadius: 12,
+                    padding: 16,
+                    borderWidth: isCustomSelected ? 2 : 1,
+                    borderColor: isCustomSelected ? customPreset.primary : C.divider,
+                    gap: 12,
+                  }}
+                >
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
+                    onPress={() => applyCustomValue(customPrimary, customGradEnd, customDarkMid)}
+                    activeOpacity={0.85}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: customPreset.primary }} />
+                        <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: customPreset.gradEnd }} />
+                        <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: customPreset.darkMid, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }} />
+                      </View>
+                      <View>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: C.white }}>Customize Color</Text>
+                        <Text style={{ fontSize: 11, color: C.textSec, marginTop: 2 }}>
+                          Create your own 3-color palette (Primary, Accent Gradient, Dark Base)
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 999,
+                        backgroundColor: isCustomSelected ? `${customPreset.primary}22` : 'rgba(255,255,255,0.05)',
+                        borderWidth: 1,
+                        borderColor: isCustomSelected ? customPreset.primary : C.divider,
+                      }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: isCustomSelected ? C.white : C.textSec }}>
+                          {isCustomSelected ? 'Custom Active' : 'Click to Use Custom'}
+                        </Text>
+                      </View>
+                      {isCustomSelected && (
+                        <Ionicons name="checkmark-circle" size={20} color={customPreset.primary} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+                    {[
+                      { label: 'Primary Color', val: customPrimary, set: (v: string) => { setCustomPrimary(v); if (isValidHexColor(v)) applyCustomValue(v, customGradEnd, customDarkMid); } },
+                      { label: 'Accent Gradient', val: customGradEnd, set: (v: string) => { setCustomGradEnd(v); if (isValidHexColor(v)) applyCustomValue(customPrimary, v, customDarkMid); } },
+                      { label: 'Dark Header / Wave', val: customDarkMid, set: (v: string) => { setCustomDarkMid(v); if (isValidHexColor(v)) applyCustomValue(customPrimary, customGradEnd, v); } },
+                    ].map((field) => (
+                      <View key={field.label} style={{ flex: 1, minWidth: 150, gap: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: C.textSec }}>{field.label}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#161616', borderRadius: 10, borderWidth: 1, borderColor: C.divider, paddingHorizontal: 10, paddingVertical: 8 }}>
+                          {Platform.OS === 'web' ? (
+                            <input
+                              type="color"
+                              value={isValidHexColor(field.val) ? field.val : '#0EA5E9'}
+                              onChange={(e: any) => field.set(e.target.value)}
+                              style={{ width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}
+                            />
+                          ) : (
+                            <View style={{ width: 20, height: 20, borderRadius: 6, backgroundColor: isValidHexColor(field.val) ? field.val : '#0EA5E9' }} />
+                          )}
+                          <TextInput
+                            value={field.val}
+                            onChangeText={field.set}
+                            style={{ flex: 1, color: C.white, fontSize: 12, fontWeight: '700', padding: 0 }}
+                            maxLength={7}
+                            autoCapitalize="characters"
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })()}
+
+            <View style={styles.cardFooter}>
+              <Text style={{ fontSize: 12, color: C.textSec }}>
+                Active on Kiosk: <Text style={{ color: C.white, fontWeight: '700' }}>{getKioskTheme(settings?.KioskTheme).name}</Text>
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.btnSave,
+                  { backgroundColor: getKioskTheme(selectedThemeId).primary },
+                  (savingTheme || selectedThemeId === (settings?.KioskTheme || 'REDBAY_RED')) && styles.btnSaveDisabled,
+                ]}
+                onPress={async () => {
+                  setSavingTheme(true);
+                  try {
+                    const updated = await updateKioskTheme(selectedThemeId);
+                    setSettings(updated);
+                    showAlert('Theme Updated', `Kiosk theme changed to "${getKioskTheme(selectedThemeId).name}".`, 'success');
+                  } catch (err: any) {
+                    showAlert('Error', err?.message || 'Failed to update Kiosk theme.', 'error');
+                  } finally {
+                    setSavingTheme(false);
+                  }
+                }}
+                disabled={savingTheme || selectedThemeId === (settings?.KioskTheme || 'REDBAY_RED')}
+                activeOpacity={0.85}
+              >
+                {savingTheme ? (
+                  <ActivityIndicator size="small" color={C.white} />
+                ) : (
+                  <Ionicons name="color-wand-outline" size={16} color={C.white} />
+                )}
+                <Text style={styles.btnSaveText}>{savingTheme ? 'Applying...' : 'Apply Kiosk Theme'}</Text>
+              </TouchableOpacity>
             </View>
           </View>
 

@@ -33,6 +33,34 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
   const isLight = theme === 'light';
   const styles = useMemo(() => getStyles(isLight), [isLight]);
   const cachedInitialDealers = useMemo(() => getCachedDealers(), []);
+
+  const triggerWebDownload = (filename: string, content: string, mimeType: string) => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') return;
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const openPrintOrDownloadHtml = (filename: string, html: string) => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => {
+        try { win.print(); } catch (e) {}
+      }, 300);
+    } else {
+      triggerWebDownload(filename, html, 'text/html;charset=utf-8;');
+    }
+  };
   const [dealers, setDealers] = useState<DealerRecord[]>(cachedInitialDealers);
   const [selectedDealerId, setSelectedDealerId] = useState<number | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -245,6 +273,72 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
               )}
             </View>
 
+            {bills.length > 0 && (
+              <>
+                <TouchableOpacity
+                  style={[styles.refreshBtn, { width: 'auto', paddingHorizontal: 10, flexDirection: 'row', gap: 5 }]}
+                  onPress={() => {
+                    const activeDealer = dealers.find((d) => d.dealerId === selectedDealerId);
+                    const dealerTitle = activeDealer ? `${activeDealer.dealerName} (${activeDealer.uniqueCode})` : 'All Dealers';
+                    const totalOut = bills.reduce((s, b) => s + Number(b.outstandingAmount || 0), 0);
+                    const rowsHtml = bills.map((b, i) => `
+                      <tr>
+                        <td>${i + 1}</td>
+                        <td><b>${b.billNumber}</b></td>
+                        <td>${b.dealerName || '-'}</td>
+                        <td>${formatDateTime(b.orderDateTime)}</td>
+                        <td>${b.vehicleNumber || '-'}</td>
+                        <td>${b.selectedPackage || '-'}</td>
+                        <td style="text-align:right">$${b.totalAmount.toFixed(2)}</td>
+                        <td style="text-align:right;color:#059669">$${b.paidAmount.toFixed(2)}</td>
+                        <td style="text-align:right;color:#DC2626"><b>$${b.outstandingAmount.toFixed(2)}</b></td>
+                        <td>${b.creditStatus}</td>
+                      </tr>`).join('');
+                    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Dealer Credit Statement</title>
+                      <style>body{font-family:Arial,sans-serif;padding:28px;color:#0F172A}h1{margin:0;color:#ED0712;font-size:22px}
+                      .meta{margin:12px 0 20px;padding:12px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px}
+                      table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #E2E8F0;padding:8px 10px;text-align:left}
+                      th{background:#F1F5F9;font-weight:700}.total{margin-top:16px;text-align:right;font-size:16px;font-weight:800}</style></head>
+                      <body><h1>REDBAY CAR WASH — DEALER CREDIT LEDGER</h1>
+                      <div class="meta"><b>Dealer:</b> ${dealerTitle} &nbsp;|&nbsp; <b>Filter:</b> ${statusFilter} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString()}</div>
+                      <table><thead><tr><th>#</th><th>Bill No</th><th>Dealer</th><th>Date</th><th>Vehicle</th><th>Package</th><th style="text-align:right">Total</th><th style="text-align:right">Paid</th><th style="text-align:right">Outstanding</th><th>Status</th></tr></thead>
+                      <tbody>${rowsHtml}</tbody></table>
+                      <div class="total">Total Outstanding Balance: $${totalOut.toFixed(2)}</div></body></html>`;
+                    openPrintOrDownloadHtml(`Dealer_Credit_Statement.html`, html);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="print-outline" size={14} color="#FFFFFF" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>PDF / Print</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.refreshBtn, { width: 'auto', paddingHorizontal: 10, flexDirection: 'row', gap: 5 }]}
+                  onPress={() => {
+                    const header = 'Bill No,Dealer,Date,Vehicle,Package,Total,Paid,Outstanding,Status\n';
+                    const rows = bills.map((b) =>
+                      [
+                        `"${b.billNumber}"`,
+                        `"${(b.dealerName || '').replace(/"/g, '""')}"`,
+                        `"${formatDateTime(b.orderDateTime)}"`,
+                        `"${b.vehicleNumber || ''}"`,
+                        `"${(b.selectedPackage || '').replace(/"/g, '""')}"`,
+                        b.totalAmount.toFixed(2),
+                        b.paidAmount.toFixed(2),
+                        b.outstandingAmount.toFixed(2),
+                        `"${b.creditStatus}"`,
+                      ].join(',')
+                    ).join('\n');
+                    triggerWebDownload('Dealer_Credit_History.csv', header + rows, 'text/csv;charset=utf-8;');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="download-outline" size={14} color="#FFFFFF" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>CSV</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
             <TouchableOpacity style={styles.refreshBtn} onPress={loadData} activeOpacity={0.8}>
               <Ionicons name="refresh" size={15} color="#FFFFFF" />
             </TouchableOpacity>
@@ -266,13 +360,18 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
             <Text style={styles.emptySub}>No orders match the selected dealer, status, or search query.</Text>
           </View>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.horizontalScroll}>
-            <View style={styles.tableInnerWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={true}
+            style={styles.horizontalScroll}
+            contentContainerStyle={{ flexGrow: 1, minWidth: '100%' }}
+          >
+            <View style={[styles.tableInnerWrapper, { width: '100%', minWidth: 1035 }]}>
               {/* Header */}
               <View style={styles.tableHeaderRow}>
                 <Text style={[styles.th, { width: 160 }]}>Bill No & Date</Text>
-                <Text style={[styles.th, { width: 170 }]}>Dealer Account</Text>
-                <Text style={[styles.th, { width: 180 }]}>Vehicle & Package</Text>
+                <Text style={[styles.th, { flex: 1, minWidth: 170 }]}>Dealer Account</Text>
+                <Text style={[styles.th, { flex: 1.2, minWidth: 180 }]}>Vehicle & Package</Text>
                 <Text style={[styles.th, { width: 95, textAlign: 'right' }]}>Total</Text>
                 <Text style={[styles.th, { width: 95, textAlign: 'right' }]}>Paid</Text>
                 <Text style={[styles.th, { width: 110, textAlign: 'right' }]}>Outstanding</Text>
@@ -304,7 +403,7 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
                       </View>
 
                       {/* Dealer Name & Code */}
-                      <View style={{ width: 170 }}>
+                      <View style={{ flex: 1, minWidth: 170, paddingRight: 8 }}>
                         <Text style={styles.cellBold} numberOfLines={1}>
                           {item.dealerName}
                         </Text>
@@ -314,7 +413,7 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
                       </View>
 
                       {/* Vehicle Plate & Package */}
-                      <View style={{ width: 180 }}>
+                      <View style={{ flex: 1.2, minWidth: 180, paddingRight: 8 }}>
                         <View style={styles.plateTag}>
                           <Text style={styles.plateText}>{item.vehicleNumber}</Text>
                         </View>
@@ -485,7 +584,40 @@ export const DealerCreditHistoryView: React.FC<DealerCreditHistoryViewProps> = (
               </ScrollView>
 
               {/* Modal Footer */}
-              <View style={styles.modalFooter}>
+              <View style={[styles.modalFooter, { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }]}>
+                <TouchableOpacity
+                  style={[styles.modalCloseButton, { backgroundColor: RED_BAY_COLORS.primary, flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                  onPress={() => {
+                    const payHtml = (selectedBill.payments || []).map((p) => `
+                      <tr>
+                        <td><b>${p.receiptNo}</b></td>
+                        <td>${formatDateTime(p.paymentDate)}</td>
+                        <td>${p.paymentMode}</td>
+                        <td>${p.processedBy || 'Backoffice'}</td>
+                        <td>${p.referenceNo || '-'}</td>
+                        <td style="text-align:right;color:#059669"><b>$${p.allocatedAmount.toFixed(2)}</b></td>
+                      </tr>`).join('');
+                    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Bill ${selectedBill.billNumber}</title>
+                      <style>body{font-family:Arial,sans-serif;padding:28px;color:#0F172A;max-width:720px;margin:auto}h1{margin:0;color:#ED0712;font-size:20px}
+                      .box{margin:14px 0;padding:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.7}
+                      table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}th,td{border:1px solid #E2E8F0;padding:8px 10px;text-align:left}
+                      th{background:#F1F5F9}</style></head>
+                      <body><h1>REDBAY CAR WASH — BILL & SETTLEMENT RECEIPT</h1>
+                      <div class="box">
+                        <b>Bill No:</b> ${selectedBill.billNumber}<br/>
+                        <b>Dealer:</b> ${selectedBill.dealerName}<br/>
+                        <b>Date:</b> ${formatDateTime(selectedBill.orderDateTime)}<br/>
+                        <b>Vehicle:</b> ${selectedBill.vehicleNumber} • <b>Package:</b> ${selectedBill.selectedPackage}<br/>
+                        <b>Total:</b> $${selectedBill.totalAmount.toFixed(2)} &nbsp;|&nbsp; <b>Paid:</b> $${selectedBill.paidAmount.toFixed(2)} &nbsp;|&nbsp; <b>Outstanding:</b> $${selectedBill.outstandingAmount.toFixed(2)} (${selectedBill.creditStatus})
+                      </div>
+                      ${payHtml ? `<h4>Settlement Receipts Applied</h4><table><thead><tr><th>Receipt No</th><th>Date</th><th>Mode</th><th>By</th><th>Ref</th><th style="text-align:right">Allocated</th></tr></thead><tbody>${payHtml}</tbody></table>` : '<p>No settlement receipts applied yet.</p>'}
+                      </body></html>`;
+                    openPrintOrDownloadHtml(`${selectedBill.billNumber}_Statement.html`, html);
+                  }}
+                >
+                  <Ionicons name="download-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.modalCloseButtonText}>Download PDF / Print</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.modalCloseButton}
                   onPress={() => setSelectedBill(null)}

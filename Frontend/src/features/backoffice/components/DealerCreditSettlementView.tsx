@@ -45,6 +45,40 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
   const { width } = useWindowDimensions();
   const isStacked = width < 980;
 
+  const triggerWebDownload = (filename: string, content: string, mimeType: string) => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+      Alert.alert('Download', 'File download is currently supported on Web.');
+      return;
+    }
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const openPrintOrDownloadHtml = (filename: string, html: string) => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      Alert.alert('Download', 'PDF/Print export is currently supported on Web.');
+      return;
+    }
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => {
+        try { win.print(); } catch (e) {}
+      }, 300);
+    } else {
+      triggerWebDownload(filename, html, 'text/html;charset=utf-8;');
+    }
+  };
+
   // Initialize dealers immediately from cache (0ms instant display)
   const cachedInitialDealers = useMemo(() => getCachedDealers(), []);
   const [dealers, setDealers] = useState<DealerRecord[]>(cachedInitialDealers);
@@ -479,16 +513,78 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
               </View>
 
               {bills.length > 0 && (
-                <TouchableOpacity style={styles.selectAllBtn} onPress={toggleSelectAll}>
-                  <Ionicons
-                    name={selectedOrderIds.length === bills.length ? 'checkbox' : 'square-outline'}
-                    size={16}
-                    color={RED_BAY_COLORS.primary}
-                  />
-                  <Text style={styles.selectAllBtnText}>
-                    {selectedOrderIds.length === bills.length ? 'Deselect All' : 'Select All'}
-                  </Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <TouchableOpacity
+                    style={[styles.selectAllBtn, { borderColor: '#CBD5E1', backgroundColor: isLight ? '#F8FAFC' : 'rgba(255,255,255,0.06)' }]}
+                    onPress={() => {
+                      const dName = selectedDealer?.dealerName || 'Dealer';
+                      const dCode = selectedDealer?.uniqueCode || 'DEALER';
+                      const totalOut = bills.reduce((s, b) => s + Number(b.outstandingAmount || 0), 0);
+                      const rowsHtml = bills.map((b, i) => `
+                        <tr>
+                          <td>${i + 1}</td>
+                          <td><b>${b.billNumber}</b></td>
+                          <td>${formatDateTime(b.orderDateTime)}</td>
+                          <td>${b.vehicleNumber || '-'}</td>
+                          <td>${b.selectedPackage || '-'}</td>
+                          <td style="text-align:right">$${b.totalAmount.toFixed(2)}</td>
+                          <td style="text-align:right;color:#059669">$${b.paidAmount.toFixed(2)}</td>
+                          <td style="text-align:right;color:#DC2626"><b>$${b.outstandingAmount.toFixed(2)}</b></td>
+                          <td>${b.creditStatus === 'PARTIALLY_PAID' ? 'PARTIALLY PAID' : 'PENDING'}</td>
+                        </tr>`).join('');
+                      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${dName} - Outstanding Bills</title>
+                        <style>body{font-family:Arial,sans-serif;padding:28px;color:#0F172A}h1{margin:0;color:#ED0712;font-size:22px}
+                        .meta{margin:12px 0 20px;padding:12px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px}
+                        table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #E2E8F0;padding:8px 10px;text-align:left}
+                        th{background:#F1F5F9;font-weight:700}.total{margin-top:16px;text-align:right;font-size:16px;font-weight:800}</style></head>
+                        <body><h1>REDBAY CAR WASH — DEALER STATEMENT</h1>
+                        <div class="meta"><b>Dealer:</b> ${dName} (${dCode}) &nbsp;|&nbsp; <b>Contact:</b> ${selectedDealer?.contactNumber || '-'} &nbsp;|&nbsp; <b>Generated:</b> ${new Date().toLocaleString()}</div>
+                        <h3>Unpaid & Partially Paid Bills (${bills.length})</h3>
+                        <table><thead><tr><th>#</th><th>Bill No</th><th>Date</th><th>Vehicle</th><th>Package</th><th style="text-align:right">Total</th><th style="text-align:right">Paid</th><th style="text-align:right">Outstanding</th><th>Status</th></tr></thead>
+                        <tbody>${rowsHtml}</tbody></table>
+                        <div class="total">Total Outstanding Balance: $${totalOut.toFixed(2)}</div></body></html>`;
+                      openPrintOrDownloadHtml(`${dCode}_Unpaid_Bills_Statement.html`, html);
+                    }}
+                  >
+                    <Ionicons name="print-outline" size={15} color={isLight ? '#0F172A' : '#FFFFFF'} />
+                    <Text style={[styles.selectAllBtnText, { color: isLight ? '#0F172A' : '#FFFFFF' }]}>PDF / Print</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.selectAllBtn, { borderColor: '#CBD5E1', backgroundColor: isLight ? '#F8FAFC' : 'rgba(255,255,255,0.06)' }]}
+                    onPress={() => {
+                      const dCode = selectedDealer?.uniqueCode || 'DEALER';
+                      const header = 'Bill No,Date,Vehicle,Package,Total,Paid,Outstanding,Status\n';
+                      const rows = bills.map((b) =>
+                        [
+                          `"${b.billNumber}"`,
+                          `"${formatDateTime(b.orderDateTime)}"`,
+                          `"${b.vehicleNumber || ''}"`,
+                          `"${(b.selectedPackage || '').replace(/"/g, '""')}"`,
+                          b.totalAmount.toFixed(2),
+                          b.paidAmount.toFixed(2),
+                          b.outstandingAmount.toFixed(2),
+                          `"${b.creditStatus}"`,
+                        ].join(',')
+                      ).join('\n');
+                      triggerWebDownload(`${dCode}_Unpaid_Bills.csv`, header + rows, 'text/csv;charset=utf-8;');
+                    }}
+                  >
+                    <Ionicons name="download-outline" size={15} color={isLight ? '#0F172A' : '#FFFFFF'} />
+                    <Text style={[styles.selectAllBtnText, { color: isLight ? '#0F172A' : '#FFFFFF' }]}>CSV</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={styles.selectAllBtn} onPress={toggleSelectAll}>
+                    <Ionicons
+                      name={selectedOrderIds.length === bills.length ? 'checkbox' : 'square-outline'}
+                      size={16}
+                      color={RED_BAY_COLORS.primary}
+                    />
+                    <Text style={styles.selectAllBtnText}>
+                      {selectedOrderIds.length === bills.length ? 'Deselect All' : 'Select All'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
 
@@ -756,12 +852,39 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
               <Text style={styles.sectionTitle}>Payment Settlement Receipts</Text>
               <Text style={styles.sectionSub}>Audit trail of dealer collections and bill settlements.</Text>
             </View>
-            <TouchableOpacity
-              style={styles.refreshBtn}
-              onPress={() => selectedDealerId && loadPaymentHistoryData(selectedDealerId)}
-            >
-              <Ionicons name="refresh" size={15} color={isLight ? '#0F172A' : '#FFFFFF'} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {paymentHistory.length > 0 && (
+                <TouchableOpacity
+                  style={[styles.selectAllBtn, { borderColor: '#CBD5E1', backgroundColor: isLight ? '#F8FAFC' : 'rgba(255,255,255,0.06)' }]}
+                  onPress={() => {
+                    const dCode = selectedDealer?.uniqueCode || 'DEALER';
+                    const header = 'Receipt No,Date,Payment Mode,Amount,Processed By,Reference,Settled Bills\n';
+                    const rows = paymentHistory.map((r) => {
+                      const billsStr = (r.settledBills || []).map((b) => `${b.billNumber}: $${b.allocatedAmount.toFixed(2)}`).join(' | ');
+                      return [
+                        `"${r.receiptNo}"`,
+                        `"${formatDateTime(r.paymentDate)}"`,
+                        `"${r.paymentMode}"`,
+                        r.paymentAmount.toFixed(2),
+                        `"${r.processedBy || ''}"`,
+                        `"${r.referenceNo || ''}"`,
+                        `"${billsStr}"`,
+                      ].join(',');
+                    }).join('\n');
+                    triggerWebDownload(`${dCode}_Payment_Receipts.csv`, header + rows, 'text/csv;charset=utf-8;');
+                  }}
+                >
+                  <Ionicons name="download-outline" size={15} color={isLight ? '#0F172A' : '#FFFFFF'} />
+                  <Text style={[styles.selectAllBtnText, { color: isLight ? '#0F172A' : '#FFFFFF' }]}>Download CSV</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.refreshBtn}
+                onPress={() => selectedDealerId && loadPaymentHistoryData(selectedDealerId)}
+              >
+                <Ionicons name="refresh" size={15} color={isLight ? '#0F172A' : '#FFFFFF'} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {loadingHistory ? (
@@ -787,7 +910,43 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
                       </View>
                       <Text style={styles.receiptModeTag}>{rec.paymentMode}</Text>
                     </View>
-                    <Text style={styles.receiptAmount}>+${rec.paymentAmount.toFixed(2)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Text style={styles.receiptAmount}>+${rec.paymentAmount.toFixed(2)}</Text>
+                      <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: isLight ? '#FFFFFF' : 'rgba(255,255,255,0.08)' }}
+                        onPress={() => {
+                          const dName = selectedDealer?.dealerName || 'Dealer';
+                          const dCode = selectedDealer?.uniqueCode || 'DEALER';
+                          const rowsHtml = (rec.settledBills || []).map((b) => `
+                            <tr>
+                              <td><b>${b.billNumber}</b></td>
+                              <td style="text-align:right;color:#059669"><b>$${b.allocatedAmount.toFixed(2)}</b></td>
+                              <td style="text-align:right">$${b.newOutstanding.toFixed(2)}</td>
+                              <td>${b.billStatusAfterPayment}</td>
+                            </tr>`).join('');
+                          const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Receipt ${rec.receiptNo}</title>
+                            <style>body{font-family:Arial,sans-serif;padding:28px;color:#0F172A;max-width:720px;margin:auto}h1{margin:0;color:#ED0712;font-size:20px}
+                            .box{margin:14px 0;padding:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;line-height:1.7}
+                            table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}th,td{border:1px solid #E2E8F0;padding:8px 10px;text-align:left}
+                            th{background:#F1F5F9}</style></head>
+                            <body><h1>REDBAY CAR WASH — PAYMENT SETTLEMENT RECEIPT</h1>
+                            <div class="box">
+                              <b>Receipt No:</b> ${rec.receiptNo}<br/>
+                              <b>Dealer:</b> ${dName} (${dCode})<br/>
+                              <b>Payment Date:</b> ${formatDateTime(rec.paymentDate)}<br/>
+                              <b>Payment Mode:</b> ${rec.paymentMode} ${rec.referenceNo && rec.referenceNo !== '-' ? `• Ref: ${rec.referenceNo}` : ''}<br/>
+                              <b>Processed By:</b> ${rec.processedBy}<br/>
+                              <b>Amount Received:</b> <span style="color:#059669;font-size:16px"><b>$${rec.paymentAmount.toFixed(2)}</b></span>
+                            </div>
+                            ${rowsHtml ? `<h4>Applied Settlement Breakdown</h4><table><thead><tr><th>Bill No</th><th style="text-align:right">Allocated</th><th style="text-align:right">Remaining</th><th>Status</th></tr></thead><tbody>${rowsHtml}</tbody></table>` : ''}
+                            </body></html>`;
+                          openPrintOrDownloadHtml(`${rec.receiptNo}_Receipt.html`, html);
+                        }}
+                      >
+                        <Ionicons name="download-outline" size={14} color={isLight ? '#0F172A' : '#FFFFFF'} />
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: isLight ? '#0F172A' : '#FFFFFF' }}>Receipt</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
                   <View style={styles.receiptMetaRow}>

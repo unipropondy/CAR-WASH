@@ -25,6 +25,7 @@ import { getCachedGstRate } from '../../../services/companySettingsApi';
 import { useKioskLanguageStore } from '../store/kioskLanguageStore';
 import { KIOSK_TRANSLATIONS } from '../data/kioskTranslations';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { getCategoryVisualMeta } from '../data/kioskCategoryAssets';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
@@ -350,6 +351,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   onExitToPos,
 }) => {
   const { language } = useKioskLanguageStore();
+  const kioskTheme = useKioskTheme();
   const t = KIOSK_TRANSLATIONS[language] || KIOSK_TRANSLATIONS.EN;
 
   // Screen dimensions — used for dynamic responsive bottom-sheet & 2-column grid layout
@@ -1116,7 +1118,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
             ? 'Select individual interior or exterior services and tap Continue.'
             : 'Tap a package to select it and pick optional upgrades.'}
         </Text>
-        <View style={styles.titleUnderlineAccent} />
+        <View style={[styles.titleUnderlineAccent, { backgroundColor: kioskTheme.primary }]} />
       </View>
 
       {/* ===== À LA CARTE FULL-WIDTH BOTTOM SHEET MODAL ===== */}
@@ -1373,7 +1375,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                     <TouchableOpacity style={styles.footerStackedCancelBtn} onPress={handleALaCarteClose}>
                       <Text style={styles.aLaCarteSkipBtnText}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.footerStackedConfirmBtn} onPress={handleALaCarteConfirm}>
+                    <TouchableOpacity style={[styles.footerStackedConfirmBtn, { backgroundColor: kioskTheme.primary }]} onPress={handleALaCarteConfirm}>
                       <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
                       <Text style={styles.aLaCarteConfirmBtnText}>Confirm & Continue</Text>
                     </TouchableOpacity>
@@ -1387,9 +1389,9 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                       Base Package: <Text style={styles.aLaCartePriceVal}>${aLaCarteBasePkgPrice.toFixed(2)}</Text>
                     </Text>
                     {aLaCarteAddonsTotal > 0 && (
-                      <Text style={[styles.aLaCartePriceLabel, { color: RED_BAY_COLORS.primary, marginTop: 2 }]}>
+                      <Text style={[styles.aLaCartePriceLabel, { color: kioskTheme.primary, marginTop: 2 }]}>
                         + Upgrades ({aLaCarteActiveAddons.length}):{' '}
-                        <Text style={[styles.aLaCartePriceVal, { color: RED_BAY_COLORS.primary }]}>
+                        <Text style={[styles.aLaCartePriceVal, { color: kioskTheme.primary }]}>
                           +${aLaCarteAddonsTotal.toFixed(2)}
                         </Text>
                         {addonBreakdownText ? `  (${addonBreakdownText})` : ''}
@@ -1401,14 +1403,14 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
 
                   <View style={styles.aLaCarteFooterTotalGroup}>
                     <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
-                    <Text style={styles.aLaCarteTotalVal}>${aLaCarteGrandTotal.toFixed(2)}</Text>
+                    <Text style={[styles.aLaCarteTotalVal, { color: kioskTheme.primary }]}>${aLaCarteGrandTotal.toFixed(2)}</Text>
                   </View>
 
                   <View style={styles.aLaCarteFooterBtns}>
                     <TouchableOpacity style={styles.aLaCarteSkipBtn} onPress={handleALaCarteClose}>
                       <Text style={styles.aLaCarteSkipBtnText}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.aLaCarteConfirmBtn} onPress={handleALaCarteConfirm}>
+                    <TouchableOpacity style={[styles.aLaCarteConfirmBtn, { backgroundColor: kioskTheme.primary }]} onPress={handleALaCarteConfirm}>
                       <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
                       <Text style={styles.aLaCarteConfirmBtnText}>Confirm & Continue</Text>
                     </TouchableOpacity>
@@ -1914,15 +1916,15 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                               use3ColPackages && styles.packageCard3Col,
                               isTallKiosk && styles.packageCardTall,
                               isLandscapeShort && styles.packageCardShort,
-                              isPopular && !isSelected && styles.packageCardPopular,
-                              isSelected && styles.packageCardSelected,
+                              isPopular && !isSelected && [styles.packageCardPopular, { borderColor: kioskTheme.primary }],
+                              isSelected && [styles.packageCardSelected, { borderColor: kioskTheme.primary }],
                             ]}
                             onPress={() => handleSelectPackage(pkg)}
                             activeOpacity={0.88}
                             accessibilityRole="radio"
                             accessibilityState={{ selected: isSelected }}
                           >
-                            {isSelected && <View style={styles.pkgSelectedStrip} />}
+                            {isSelected && <View style={[styles.pkgSelectedStrip, { backgroundColor: kioskTheme.primary }]} />}
 
                             {/* 3D Corner Ribbon for Most Popular Package (matching exact reference design) */}
                             {isPopular && <KioskPopularRibbon />}
@@ -1936,12 +1938,12 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                                 {cleanPkgName}
                               </Text>
                               <View style={styles.priceRow}>
-                                <Text style={[styles.priceAmount, isSelected && styles.priceAmountSelected]}>
+                                <Text style={[styles.priceAmount, isSelected && [styles.priceAmountSelected, { color: kioskTheme.primary }]]}>
                                   ${pkgDisplayPrice.toFixed(2)}
                                 </Text>
                                 {vehicle?.name ? (
-                                  <View style={[styles.dealerDiscountBadge, { backgroundColor: 'rgba(239,68,68,0.12)', borderColor: 'rgba(239,68,68,0.3)', borderWidth: 1 }]}>
-                                    <Text style={[styles.dealerDiscountBadgeText, { color: RED_BAY_COLORS.primary }]}>
+                                  <View style={[styles.dealerDiscountBadge, { backgroundColor: kioskTheme.primaryLight, borderColor: `${kioskTheme.primary}44`, borderWidth: 1 }]}>
+                                    <Text style={[styles.dealerDiscountBadgeText, { color: kioskTheme.primary }]}>
                                       {vehicle.name.toUpperCase()}
                                     </Text>
                                   </View>
@@ -1958,7 +1960,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                                   <Ionicons
                                     name="checkmark-circle"
                                     size={14}
-                                    color={isSelected ? RED_BAY_COLORS.primary : '#10B981'}
+                                    color={isSelected ? kioskTheme.primary : '#10B981'}
                                     style={{ marginTop: 2 }}
                                   />
                                   <Text
@@ -1972,7 +1974,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                             </View>
 
                             {/* CTA Button */}
-                            <View style={[styles.pkgActionBtn, isSelected && styles.pkgActionBtnSelected]}>
+                            <View style={[styles.pkgActionBtn, { backgroundColor: kioskTheme.primary }, isSelected && styles.pkgActionBtnSelected]}>
                               <Text style={[styles.pkgActionBtnText, isSelected && styles.pkgActionBtnTextSelected]}>
                                 Select
                               </Text>

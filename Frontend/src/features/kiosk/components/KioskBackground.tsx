@@ -6,7 +6,7 @@ import Svg, {
   Stop,
   Path,
 } from 'react-native-svg';
-import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import {
   getCachedCompanySettings,
   subscribeCompanySettings,
@@ -15,6 +15,7 @@ import {
 
 export const KioskBackground: React.FC = () => {
   const { width, height } = useWindowDimensions();
+  const kioskTheme = useKioskTheme();
   const [hasCustomHeader, setHasCustomHeader] = useState<boolean>(
     Boolean(getKioskHeaderImageUrl(getCachedCompanySettings()))
   );
@@ -33,7 +34,7 @@ export const KioskBackground: React.FC = () => {
   return (
     <View style={styles.backgroundLayer} pointerEvents="none">
       {/* 1. Base Off-White / Soft Light Canvas */}
-      <View style={styles.canvasBase} />
+      <View style={[styles.canvasBase, { backgroundColor: kioskTheme.canvasBg }]} />
 
       {/* 2. Top Arching Red Swoosh (Only shown when no custom full-width header image is active) */}
       {!hasCustomHeader && (
@@ -44,10 +45,10 @@ export const KioskBackground: React.FC = () => {
         >
           <Defs>
             <LinearGradient id="kioskTopRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0%" stopColor="#BE123C" stopOpacity="1" />
-              <Stop offset="30%" stopColor={RED_BAY_COLORS.primary} stopOpacity="1" />
-              <Stop offset="70%" stopColor="#EF4444" stopOpacity="1" />
-              <Stop offset="100%" stopColor="#BE123C" stopOpacity="1" />
+              <Stop offset="0%" stopColor={kioskTheme.gradStart} stopOpacity="1" />
+              <Stop offset="30%" stopColor={kioskTheme.primary} stopOpacity="1" />
+              <Stop offset="70%" stopColor={kioskTheme.gradMid} stopOpacity="1" />
+              <Stop offset="100%" stopColor={kioskTheme.gradEnd} stopOpacity="1" />
             </LinearGradient>
           </Defs>
           <Path
@@ -57,7 +58,7 @@ export const KioskBackground: React.FC = () => {
         </Svg>
       )}
 
-      {/* 3. Bottom Layered Racing Wave Swooshes (Red on Charcoal) */}
+      {/* 3. Bottom Layered Racing Wave Swooshes */}
       <Svg
         width={width}
         height={bottomWavesHeight}
@@ -65,14 +66,14 @@ export const KioskBackground: React.FC = () => {
       >
         <Defs>
           <LinearGradient id="kioskBottomRedGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <Stop offset="0%" stopColor="#BE123C" stopOpacity="1" />
-            <Stop offset="45%" stopColor={RED_BAY_COLORS.primary} stopOpacity="1" />
-            <Stop offset="100%" stopColor="#F43F5E" stopOpacity="1" />
+            <Stop offset="0%" stopColor={kioskTheme.gradStart} stopOpacity="1" />
+            <Stop offset="45%" stopColor={kioskTheme.primary} stopOpacity="1" />
+            <Stop offset="100%" stopColor={kioskTheme.gradEnd} stopOpacity="1" />
           </LinearGradient>
           <LinearGradient id="kioskBottomDarkGrad" x1="0%" y1="0%" x2="100%" y2="50%">
-            <Stop offset="0%" stopColor="#0B0F19" stopOpacity="0.95" />
-            <Stop offset="50%" stopColor="#1E293B" stopOpacity="0.98" />
-            <Stop offset="100%" stopColor="#090D16" stopOpacity="0.95" />
+            <Stop offset="0%" stopColor={kioskTheme.darkStart} stopOpacity="0.95" />
+            <Stop offset="50%" stopColor={kioskTheme.darkMid} stopOpacity="0.98" />
+            <Stop offset="100%" stopColor={kioskTheme.darkEnd} stopOpacity="0.95" />
           </LinearGradient>
         </Defs>
 

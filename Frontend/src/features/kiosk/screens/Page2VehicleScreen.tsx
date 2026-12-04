@@ -15,6 +15,7 @@ import { VehicleOption, DealerOption } from '../types/kiosk.types';
 import { fetchVehicleTypes, getCachedVehicleTypes } from '../../../services/vehicleApi';
 import { resolveApiUrl } from '../../../services/apiConfig';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
 
@@ -158,6 +159,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
     width,
     height,
   } = useKioskResponsive();
+  const kioskTheme = useKioskTheme();
 
   const isVeryNarrow = width < 480;
   // Always 2 per row for kiosk screen alignment, matching service package screen
@@ -281,13 +283,13 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
             ? "Choose the vehicle category for commercial account billing."
             : "Choose the category matching your vehicle. Pricing is tailored accordingly."}
         </Text>
-        <View style={styles.titleUnderlineAccent} />
+        <View style={[styles.titleUnderlineAccent, { backgroundColor: kioskTheme.primary }]} />
       </View>
 
       {/* Content Area - Optimized for PORTRAIT MODE & TABLETS */}
       {loading && vehicles.length === 0 ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={RED_BAY_COLORS.primary} />
+          <ActivityIndicator size="large" color={kioskTheme.primary} />
           <Text style={styles.loadingText}>Loading vehicle categories...</Text>
         </View>
       ) : error && vehicles.length === 0 ? (
@@ -328,14 +330,14 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                     { width: cardWidthPercent, minHeight: dynamicVehicleMinHeight },
                     isTallKiosk && styles.vehicleCardTall,
                     isLandscapeShort && styles.vehicleCardShort,
-                    isSelected && styles.vehicleCardSelected,
+                    isSelected && [styles.vehicleCardSelected, { borderColor: kioskTheme.primary }],
                   ]}
                   onPress={() => handleSelect(item)}
                   activeOpacity={0.88}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: isSelected }}
                 >
-                  {isSelected && <View style={styles.cardSelectedStrip} />}
+                  {isSelected && <View style={[styles.cardSelectedStrip, { backgroundColor: kioskTheme.primary }]} />}
 
                   {/* Body: Vehicle Image Showcase */}
                   <View style={[
@@ -363,12 +365,12 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                       <View style={[
                         styles.iconBox, 
                         isTallKiosk && styles.iconBoxTall,
-                        isSelected && styles.iconBoxSelected
+                        isSelected && [styles.iconBoxSelected, { backgroundColor: kioskTheme.primaryLight }]
                       ]}>
                         <Ionicons
                           name={meta.iconName}
                           size={isTallKiosk ? 52 : 38}
-                          color={isSelected ? RED_BAY_COLORS.primary : meta.accentColor}
+                          color={isSelected ? kioskTheme.primary : meta.accentColor}
                         />
                       </View>
                     )}
@@ -381,7 +383,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                       { fontSize: dynamicVehicleNameFont },
                       isTallKiosk && styles.vehicleNameTall,
                       isLandscapeShort && styles.vehicleNameShort,
-                      isSelected && styles.vehicleNameSelected,
+                      isSelected && [styles.vehicleNameSelected, { color: kioskTheme.primary }],
                     ]} numberOfLines={1}>
                       {item.name}
                     </Text>
@@ -397,7 +399,7 @@ export const Page2VehicleScreen: React.FC<Page2VehicleScreenProps> = ({
                   </View>
 
                   {/* CTA Button: Sized and styled identically to Service Package Select button */}
-                  <View style={[styles.selectBtn, isSelected && styles.selectBtnSelected]}>
+                  <View style={[styles.selectBtn, { backgroundColor: kioskTheme.primary }, isSelected && styles.selectBtnSelected]}>
                     <Text style={[styles.selectBtnText, isSelected && styles.selectBtnTextSelected]}>
                       Select
                     </Text>

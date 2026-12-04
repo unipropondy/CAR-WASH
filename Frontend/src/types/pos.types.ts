@@ -90,8 +90,11 @@ export interface PosOrder {
   hasImage?: boolean;
   serviceCategoryName?: string;
   carColor?: string;    // e.g. "#EF4444"
+  packageId?: number;
   packageName: string;  // "Premium", "Deluxe", "Basic"
   additionalServices?: string;
+  pendingAddonAmount?: number;
+  paidAddonAmount?: number;
   services?: ServiceItem[];
   packagePrice?: number;
   subtotal: number;

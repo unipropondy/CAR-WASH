@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RED_BAY_COLORS } from '../../../theme/colors';
+import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 
 export type KeyboardMode = 'numeric' | 'alphanumeric';
@@ -53,6 +54,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
   nextLabel = 'Next',
 }) => {
   const { width, height } = useWindowDimensions();
+  const kioskTheme = useKioskTheme();
   const [isShift, setIsShift] = useState(true);
 
   if (!visible) return null;
@@ -127,7 +129,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
         {/* Top Preview & Control Bar */}
         <View style={[styles.topBar, isKioskScreen && styles.topBarKiosk]}>
           <View style={styles.previewArea}>
-            <Text style={[styles.fieldTag, isKioskScreen && styles.fieldTagKiosk]}>{fieldLabel}</Text>
+            <Text style={[styles.fieldTag, isKioskScreen && styles.fieldTagKiosk, { color: kioskTheme.primary }]}>{fieldLabel}</Text>
             <Text style={[styles.previewText, isKioskScreen && styles.previewTextKiosk]} numberOfLines={1}>
               {value.length > 0 ? value : <Text style={styles.previewPlaceholder}>{placeholder}</Text>}
             </Text>
@@ -145,7 +147,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
               </TouchableOpacity>
             )}
             <TouchableOpacity
-              style={[styles.doneBtn, isKioskScreen && styles.doneBtnKiosk]}
+              style={[styles.doneBtn, isKioskScreen && styles.doneBtnKiosk, { backgroundColor: kioskTheme.primary }]}
               onPress={onClose}
               activeOpacity={0.85}
             >
@@ -314,7 +316,7 @@ export const KioskOnScreenKeyboard: React.FC<KioskOnScreenKeyboardProps> = ({
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.alphaKey, styles.enterDoneKey, { height: keyHeight, flex: 1.6 }]}
+                style={[styles.alphaKey, styles.enterDoneKey, { height: keyHeight, flex: 1.6, backgroundColor: kioskTheme.primary, borderColor: kioskTheme.primary }]}
                 onPress={onClose}
                 activeOpacity={0.85}
               >

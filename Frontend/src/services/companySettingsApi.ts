@@ -19,6 +19,7 @@ export interface CompanySettings {
   PrinterIP?: string;
   TaxMode?: string;
   KioskHeaderImage?: string | null;
+  KioskTheme?: string | null;
   UpdatedOn?: string;
 }
 
@@ -288,6 +289,7 @@ export async function updateCompanySettings(data: Partial<CompanySettings>): Pro
       currency: data.Currency,
       currencySymbol: data.CurrencySymbol,
       taxMode: data.TaxMode,
+      kioskTheme: data.KioskTheme,
     }),
   });
 
@@ -302,6 +304,10 @@ export async function updateCompanySettings(data: Partial<CompanySettings>): Pro
   }
   setCachedCompanySettings(json.settings);
   return json.settings;
+}
+
+export async function updateKioskTheme(themeId: string): Promise<CompanySettings> {
+  return updateCompanySettings({ KioskTheme: themeId });
 }
 
 

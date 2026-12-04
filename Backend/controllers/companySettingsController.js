@@ -3,6 +3,17 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 
+async function ensureKioskThemeColumn(pool) {
+  try {
+    await pool.request().query(`
+      IF COL_LENGTH('dbo.CompanySettings', 'KioskTheme') IS NULL
+      BEGIN
+        ALTER TABLE dbo.CompanySettings ADD KioskTheme NVARCHAR(50) NULL;
+      END
+    `);
+  } catch (e) {}
+}
+
 /**
  * GET /api/settings/company or /api/company-settings
  * Retrieve company settings from dbo.CompanySettings
@@ -10,6 +21,7 @@ const multer = require('multer');
 async function getCompanySettings(req, res) {
   try {
     const pool = await getPool();
+    await ensureKioskThemeColumn(pool);
     const result = await pool.request().query(`
       SELECT TOP 1
         Id,
@@ -30,6 +42,7 @@ async function getCompanySettings(req, res) {
         PrinterIP,
         TaxMode,
         KioskHeaderImage,
+        ISNULL(KioskTheme, 'REDBAY_RED') AS KioskTheme,
         UpdatedOn
       FROM dbo.CompanySettings
     `);
@@ -77,12 +90,16 @@ async function updateCompanySettings(req, res) {
       taxMode,
       kioskHeaderImage,
       KioskHeaderImage,
+      kioskTheme,
+      KioskTheme,
     } = req.body;
 
     const finalReportEmail = reportEmail !== undefined ? reportEmail : ReportEmail;
     const finalKioskHeaderImage = kioskHeaderImage !== undefined ? kioskHeaderImage : KioskHeaderImage;
+    const finalKioskTheme = kioskTheme !== undefined ? kioskTheme : KioskTheme;
 
     const pool = await getPool();
+    await ensureKioskThemeColumn(pool);
 
     // Check if a row exists
     const check = await pool.request().query(`SELECT TOP 1 Id FROM dbo.CompanySettings`);
@@ -121,6 +138,7 @@ async function updateCompanySettings(req, res) {
         .input('currencySymbol', sql.NVarChar(10), currencySymbol !== undefined ? currencySymbol : null)
         .input('taxMode', sql.NVarChar(20), taxMode !== undefined ? taxMode : null)
         .input('kioskHeaderImage', sql.NVarChar(sql.MAX), finalKioskHeaderImage !== undefined ? finalKioskHeaderImage : null)
+        .input('kioskTheme', sql.NVarChar(50), finalKioskTheme !== undefined ? finalKioskTheme : null)
         .query(`
           UPDATE dbo.CompanySettings
           SET
@@ -135,6 +153,7 @@ async function updateCompanySettings(req, res) {
             CurrencySymbol = COALESCE(@currencySymbol, CurrencySymbol),
             TaxMode = COALESCE(@taxMode, TaxMode),
             KioskHeaderImage = CASE WHEN @kioskHeaderImage IS NOT NULL THEN @kioskHeaderImage ELSE KioskHeaderImage END,
+            KioskTheme = COALESCE(@kioskTheme, KioskTheme),
             UpdatedOn = GETDATE()
           WHERE Id = @id;
         `);
@@ -158,6 +177,7 @@ async function updateCompanySettings(req, res) {
         PrinterIP,
         TaxMode,
         KioskHeaderImage,
+        ISNULL(KioskTheme, 'REDBAY_RED') AS KioskTheme,
         UpdatedOn
       FROM dbo.CompanySettings
     `);

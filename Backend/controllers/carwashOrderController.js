@@ -1125,6 +1125,10 @@ async function updateStatus(req, res) {
 async function getOrders(req, res) {
   try {
     const pool = await getPool();
+    try {
+      const { ensureAddonTables } = require('./orderAddonController');
+      await ensureAddonTables(pool);
+    } catch (e) {}
     const { filter = 'ALL', search = '', date = 'today', dayId } = req.query;
 
     const request = pool.request();
@@ -1244,12 +1248,21 @@ async function getOrders(req, res) {
           WHEN o.StatusCode = 80 THEN 0
           ELSE 
             DATEDIFF(MINUTE, o.CreatedDate, GETDATE())
-        END AS WaitMinutes
+        END AS WaitMinutes,
+        ISNULL(ap.PendingAddonAmount, 0) AS PendingAddonAmount,
+        ISNULL(ap.PaidAddonAmount, 0) AS PaidAddonAmount
       FROM dbo.CarWashOrder o WITH (NOLOCK)
       LEFT JOIN dbo.VehicleTypeMaster vt WITH (NOLOCK) ON o.VehicleTypeId = vt.VehicleTypeId
       LEFT JOIN dbo.ServiceCategoryMaster sc WITH (NOLOCK) ON o.ServiceCategoryId = sc.ServiceCategoryId
       LEFT JOIN dbo.ServicePackageMaster sp WITH (NOLOCK) ON o.PackageId = sp.PackageId
       LEFT JOIN dbo.DealerMaster dm WITH (NOLOCK) ON o.DealerId = dm.DealerId
+      OUTER APPLY (
+        SELECT
+          SUM(CASE WHEN PaymentStatus = 'PENDING' THEN TotalAddonAmount ELSE 0 END) AS PendingAddonAmount,
+          SUM(CASE WHEN PaymentStatus = 'PAID' THEN TotalAddonAmount ELSE 0 END) AS PaidAddonAmount
+        FROM dbo.OrderAddonPayment WITH (NOLOCK)
+        WHERE OrderId = o.OrderId
+      ) ap
       ${whereClause}
       ORDER BY 
         CASE 
@@ -1309,6 +1322,8 @@ async function getOrders(req, res) {
         dealerId: row.DealerId,
         dealerName: row.DealerName || (row.DealerId ? `Dealer #${row.DealerId}` : null),
         additionalServices: row.AdditionalServices,
+        pendingAddonAmount: Number(row.PendingAddonAmount || 0),
+        paidAddonAmount: Number(row.PaidAddonAmount || 0),
         paidAmount: row.PaidAmount != null ? Number(row.PaidAmount) : 0,
         outstandingAmount: row.OutstandingAmount != null ? Number(row.OutstandingAmount) : (row.CreditStatus === 'PENDING' ? Number(row.TotalAmount) : 0),
         creditStatus: row.CreditStatus,
@@ -1402,12 +1417,21 @@ async function getOrderById(req, res) {
           WHEN o.StatusCode = 80 THEN 0
           ELSE 
             DATEDIFF(MINUTE, o.CreatedDate, GETDATE())
-        END AS WaitMinutes
+        END AS WaitMinutes,
+        ISNULL(ap.PendingAddonAmount, 0) AS PendingAddonAmount,
+        ISNULL(ap.PaidAddonAmount, 0) AS PaidAddonAmount
       FROM dbo.CarWashOrder o WITH (NOLOCK)
       LEFT JOIN dbo.VehicleTypeMaster vt WITH (NOLOCK) ON o.VehicleTypeId = vt.VehicleTypeId
       LEFT JOIN dbo.ServiceCategoryMaster sc WITH (NOLOCK) ON o.ServiceCategoryId = sc.ServiceCategoryId
       LEFT JOIN dbo.ServicePackageMaster sp WITH (NOLOCK) ON o.PackageId = sp.PackageId
       LEFT JOIN dbo.DealerMaster dm WITH (NOLOCK) ON o.DealerId = dm.DealerId
+      OUTER APPLY (
+        SELECT
+          SUM(CASE WHEN PaymentStatus = 'PENDING' THEN TotalAddonAmount ELSE 0 END) AS PendingAddonAmount,
+          SUM(CASE WHEN PaymentStatus = 'PAID' THEN TotalAddonAmount ELSE 0 END) AS PaidAddonAmount
+        FROM dbo.OrderAddonPayment WITH (NOLOCK)
+        WHERE OrderId = o.OrderId
+      ) ap
       WHERE o.OrderId = @orderId;
     `;
 
@@ -1454,6 +1478,8 @@ async function getOrderById(req, res) {
         dealerId: row.DealerId,
         dealerName: row.DealerName || (row.DealerId ? `Dealer #${row.DealerId}` : null),
         additionalServices: row.AdditionalServices,
+        pendingAddonAmount: Number(row.PendingAddonAmount || 0),
+        paidAddonAmount: Number(row.PaidAddonAmount || 0),
         paidAmount: row.PaidAmount != null ? Number(row.PaidAmount) : 0,
         outstandingAmount: row.OutstandingAmount != null ? Number(row.OutstandingAmount) : (row.CreditStatus === 'PENDING' ? Number(row.TotalAmount) : 0),
         creditStatus: row.CreditStatus,
