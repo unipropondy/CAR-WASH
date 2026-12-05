@@ -14,6 +14,7 @@ import { KioskBackground } from '../components/KioskBackground';
 import { VehicleOption, DealerOption } from '../types/kiosk.types';
 import { fetchVehicleTypes, getCachedVehicleTypes } from '../../../services/vehicleApi';
 import { resolveApiUrl } from '../../../services/apiConfig';
+import { getCachedImageUri } from '../../../services/kioskImageCache';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
@@ -108,7 +109,7 @@ export function getVehicleImageSource(item?: VehicleOption | null, hasLoadFailed
   if (item.imageUrl && !hasLoadFailed) {
     const resolved = resolveApiUrl(item.imageUrl);
     if (resolved) {
-      return { uri: resolved };
+      return { uri: getCachedImageUri(resolved) || resolved };
     }
   }
 

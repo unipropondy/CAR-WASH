@@ -28,6 +28,7 @@ import { RED_BAY_COLORS } from '../../../theme/colors';
 import { useKioskTheme } from '../../../theme/kioskThemes';
 import { makeShadow } from '../../../theme/shadows';
 import { getCategoryVisualMeta } from '../data/kioskCategoryAssets';
+import { getCachedImageUri } from '../../../services/kioskImageCache';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
 import { resolveApiUrl } from '../../../services/apiConfig';
 import { fetchAllAddons, AddonPackageStatus } from '../../../services/masterApi';
@@ -1476,7 +1477,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                         isLandscapeShort && styles.cardImageBoxShort,
                       ]}>
                         <Image
-                          source={cat.imageUrl ? { uri: resolveApiUrl(cat.imageUrl) } : meta.image}
+                          source={cat.imageUrl ? { uri: getCachedImageUri(resolveApiUrl(cat.imageUrl)) || resolveApiUrl(cat.imageUrl) } : meta.image}
                           style={styles.cardImage}
                           resizeMode="cover"
                         />
@@ -1490,7 +1491,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                           ]}>
                             {cat.iconUrl ? (
                               <Image
-                                source={{ uri: resolveApiUrl(cat.iconUrl) }}
+                                source={{ uri: getCachedImageUri(resolveApiUrl(cat.iconUrl)) || resolveApiUrl(cat.iconUrl) }}
                                 style={styles.cardEmblemImage}
                                 resizeMode="contain"
                               />
@@ -1551,7 +1552,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                   ]}>
                     {selectedCategory?.iconUrl ? (
                       <Image
-                        source={{ uri: resolveApiUrl(selectedCategory.iconUrl) }}
+                        source={{ uri: getCachedImageUri(resolveApiUrl(selectedCategory.iconUrl)) || resolveApiUrl(selectedCategory.iconUrl) }}
                         style={styles.switchCatImage}
                         resizeMode="contain"
                       />

@@ -1,5 +1,6 @@
 import { VehicleOption } from '../features/kiosk/types/kiosk.types';
 import { apiFetch, getApiBaseUrl, resolveApiUrl } from './apiConfig';
+import { preloadKioskImageUrls } from './kioskImageCache';
 
 export interface VehicleTypeDto {
   vehicleTypeId: number;
@@ -95,6 +96,7 @@ export async function fetchVehicleTypes(): Promise<VehicleOption[]> {
 
     if (mapped.length > 0) {
       setCachedVehicleTypes(mapped);
+      preloadKioskImageUrls(mapped.map((v) => v.imageUrl)).catch(() => {});
     }
 
     return mapped.length > 0 ? mapped : getCachedVehicleTypes();

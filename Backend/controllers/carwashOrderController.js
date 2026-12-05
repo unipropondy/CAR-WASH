@@ -31,7 +31,7 @@ const ALLOWED_TRANSITIONS = {
   30: [40, 50, 60, 80],   // PAID -> BAY_ASSIGNED, IN_SERVICE, COMPLETED, or CANCELLED
   40: [50, 60, 80],       // BAY_ASSIGNED -> IN_SERVICE, COMPLETED, or CANCELLED
   50: [60],               // IN_SERVICE -> COMPLETED
-  60: [70],               // COMPLETED -> CLOSED
+  60: [40, 50, 70],       // COMPLETED -> BAY_ASSIGNED, IN_SERVICE (re-queued for add-ons), or CLOSED
   70: [],                 // CLOSED is final
   80: [],                 // CANCELLED is final
 };
@@ -977,6 +977,7 @@ async function updateStatus(req, res) {
       `);
     } else if (targetStatusCode === STATUS_CODES.IN_SERVICE) {
       updateFields.push(`StartedDate = ISNULL(StartedDate, GETDATE())`);
+      updateFields.push(`CompletedDate = NULL`);
       if (targetBayNum) {
         updReq.input('bayId', sql.Int, targetBayNum);
         updateFields.push(`BayId = @bayId`);
@@ -1122,6 +1123,9 @@ async function updateStatus(req, res) {
  * - search: search by customerName, vehicleNumber, orderNo
  * - date: 'today' | 'all' | 'YYYY-MM-DD'
  */
+// Short 8s cache for active open business day to avoid repeated remote DB roundtrips in getOrders polling
+let activeDayCache = { data: undefined, timestamp: 0 };
+
 async function getOrders(req, res) {
   try {
     const pool = await getPool();
@@ -1136,18 +1140,23 @@ async function getOrders(req, res) {
 
     // Check for an active open business day from CarWashDayMaster
     let activeDay = null;
-    try {
-      const activeDayRes = await pool.request().query(`
-        SELECT TOP 1 DayId, BusinessDate, StartedDate, DayStatus 
-        FROM dbo.CarWashDayMaster 
-        WHERE DayStatus = 'OPEN' 
-        ORDER BY DayId DESC;
-      `);
-      if (activeDayRes.recordset.length > 0) {
-        activeDay = activeDayRes.recordset[0];
+    if (!dayId && date !== 'all') {
+      if (activeDayCache.data !== undefined && Date.now() - activeDayCache.timestamp < 8000) {
+        activeDay = activeDayCache.data;
+      } else {
+        try {
+          const activeDayRes = await pool.request().query(`
+            SELECT TOP 1 DayId, BusinessDate, StartedDate, DayStatus 
+            FROM dbo.CarWashDayMaster WITH (NOLOCK)
+            WHERE DayStatus = 'OPEN' 
+            ORDER BY DayId DESC;
+          `);
+          activeDay = activeDayRes.recordset.length > 0 ? activeDayRes.recordset[0] : null;
+          activeDayCache = { data: activeDay, timestamp: Date.now() };
+        } catch (dayErr) {
+          console.warn('[getOrders] Day check error:', dayErr.message);
+        }
       }
-    } catch (dayErr) {
-      console.warn('[getOrders] Day check error:', dayErr.message);
     }
 
     // Filter by specific dayId, or active business day, or date

@@ -25,10 +25,12 @@ let vehicleCache = {
   data: null,
   timestamp: 0,
 };
+const vehicleImageCache = new Map();
 
 function invalidateVehicleCache() {
   vehicleCache.data = null;
   vehicleCache.timestamp = 0;
+  vehicleImageCache.clear();
 }
 
 /**
@@ -134,6 +136,17 @@ async function getVehicleImage(req, res) {
       return res.status(400).send('Invalid Vehicle ID');
     }
 
+    const cacheControlHeader = req.query?.v
+      ? 'public, max-age=86400, immutable'
+      : 'public, max-age=3600';
+
+    const cached = vehicleImageCache.get(vehicleId);
+    if (cached) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', cacheControlHeader);
+      return res.send(cached.data);
+    }
+
     const pool = await getPool();
     const request = pool.request();
     request.input('id', sql.Int, vehicleId);
@@ -146,6 +159,7 @@ async function getVehicleImage(req, res) {
 
     if (!result.recordset || result.recordset.length === 0) {
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(DEFAULT_CAR_SVG);
     }
 
@@ -153,14 +167,18 @@ async function getVehicleImage(req, res) {
 
     if (!row.ImageData || row.ImageData.length === 0) {
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(DEFAULT_CAR_SVG);
     }
 
     const contentType = row.ImageContentType || 'image/png';
+    vehicleImageCache.set(vehicleId, {
+      contentType,
+      data: row.ImageData,
+    });
+
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
+    res.setHeader('Cache-Control', cacheControlHeader);
     return res.send(row.ImageData);
   } catch (err) {
     console.error('[getVehicleImage Error]', err);

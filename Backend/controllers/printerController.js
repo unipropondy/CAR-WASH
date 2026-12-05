@@ -781,31 +781,9 @@ async function printKioskReceipt(req, res) {
 
     const pool = await getPool();
 
-    // 1. Automatically find the active configured Kiosk printer (PrinterType = 3) from PrintMaster
-    const printerQuery = await pool.request().query(`
-      SELECT TOP 1
-        PrinterId,
-        PrinterName,
-        PrinterPath,
-        PrinterIP,
-        ISNULL(PrinterPort, 9100) AS PrinterPort,
-        PrinterType,
-        KitchenTypeName,
-        IsActive,
-        PrintCopy,
-        IsEnabled
-      FROM dbo.PrintMaster
-      WHERE IsEnabled = 1 
-        AND IsActive = 1 
-        AND (PrinterType = 3 OR KitchenTypeName LIKE '%Kiosk%')
-      ORDER BY IsActive DESC, PrinterName ASC
-    `);
-
-    let targetPrinter = printerQuery.recordset[0];
-
-    // Fallback if no printer has IsActive=1 with PrinterType=3
-    if (!targetPrinter) {
-      const fallbackQuery = await pool.request().query(`
+    // 1. Fetch active Kiosk printer (PrinterType = 3) and CompanySettings in parallel
+    const [printerQuery, compRes] = await Promise.all([
+      pool.request().query(`
         SELECT TOP 1
           PrinterId,
           PrinterName,
@@ -817,12 +795,16 @@ async function printKioskReceipt(req, res) {
           IsActive,
           PrintCopy,
           IsEnabled
-        FROM dbo.PrintMaster
-        WHERE IsEnabled = 1 AND (PrinterType = 3 OR KitchenTypeName LIKE '%Kiosk%') AND PrinterIP != ''
-        ORDER BY PrinterType ASC, PrinterName ASC
-      `);
-      targetPrinter = fallbackQuery.recordset[0];
-    }
+        FROM dbo.PrintMaster WITH (NOLOCK)
+        WHERE IsEnabled = 1 
+          AND (PrinterType = 3 OR KitchenTypeName LIKE '%Kiosk%')
+          AND ISNULL(PrinterIP, '') != ''
+        ORDER BY IsActive DESC, PrinterType ASC, PrinterName ASC
+      `),
+      pool.request().query('SELECT TOP 1 * FROM dbo.CompanySettings WITH (NOLOCK)').catch(() => ({ recordset: [] })),
+    ]);
+
+    const targetPrinter = printerQuery.recordset[0];
 
     if (!targetPrinter || !targetPrinter.PrinterIP) {
       return res.json({
@@ -833,21 +815,12 @@ async function printKioskReceipt(req, res) {
       });
     }
 
-    // Load CompanySettings to dynamically print brand header & tax details
-    let companySettings = {};
-    try {
-      const compRes = await pool.request().query('SELECT TOP 1 * FROM dbo.CompanySettings');
-      if (compRes.recordset && compRes.recordset.length > 0) {
-        companySettings = compRes.recordset[0];
-      }
-    } catch (compErr) {
-      console.warn('[PrinterController] Could not fetch CompanySettings for kiosk receipt header:', compErr.message);
-    }
+    const companySettings = (compRes?.recordset && compRes.recordset[0]) ? compRes.recordset[0] : {};
 
     const binaryBuffer = buildEscPosReceipt(order, targetPrinter.PrinterName, companySettings);
 
     try {
-      await sendToPrinterSocket(targetPrinter.PrinterIP, targetPrinter.PrinterPort, binaryBuffer, 3500);
+      await sendToPrinterSocket(targetPrinter.PrinterIP, targetPrinter.PrinterPort, binaryBuffer, 1500);
 
       console.log(`[PrinterController] Kiosk bill receipt printed successfully to "${targetPrinter.PrinterName}" (${targetPrinter.PrinterIP}:${targetPrinter.PrinterPort}) for Order ${order.billNumber || order.orderNo}`);
 

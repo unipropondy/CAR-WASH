@@ -32,6 +32,10 @@ import {
   subscribeCompanySettings,
 } from '../../../services/companySettingsApi';
 import { KioskTopHeader } from '../components/KioskTopHeader';
+import { fetchVehicleTypes } from '../../../services/vehicleApi';
+import { fetchServiceCategories } from '../../../services/categoryApi';
+import { fetchPaymodes } from '../../../services/carwashOrderApi';
+import { preloadKioskImageUrls, getCachedImageUri } from '../../../services/kioskImageCache';
 
 // Fallback high-resolution local card images extracted from the exact kiosk reference UI
 const defaultCustomerImage = require('../../../../assets/images/kiosk_customer_card.png');
@@ -78,6 +82,25 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
   useEffect(() => {
     const unsub = subscribeCompanySettings((s) => { if (s) setCompanySettings(s); });
     fetchCompanySettings().then(setCompanySettings).catch(() => { });
+    // Pre-warm Kiosk data & images in the background while user is on welcome screen
+    fetchVehicleTypes()
+      .then((vehicles) => preloadKioskImageUrls(vehicles.map((v) => v.imageUrl)))
+      .catch(() => {});
+    fetchServiceCategories()
+      .then((cats) =>
+        preloadKioskImageUrls(
+          cats.flatMap((c) => [
+            c.imageUrl ? resolveApiUrl(c.imageUrl) : null,
+            c.iconUrl ? resolveApiUrl(c.iconUrl) : null,
+          ])
+        )
+      )
+      .catch(() => {});
+    fetchPaymodes()
+      .then((pms) =>
+        preloadKioskImageUrls(pms.map((p) => (p.paymodeImage ? resolveApiUrl(p.paymodeImage) : null)))
+      )
+      .catch(() => {});
     return unsub;
   }, []);
 
@@ -87,6 +110,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
       .then((types) => {
         if (isMounted && types && types.length > 0) {
           setAccountTypes(types);
+          preloadKioskImageUrls(types.map((t) => (t.imageUrl ? resolveApiUrl(t.imageUrl) : null))).catch(() => {});
         }
       })
       .catch((err) => {
@@ -127,12 +151,12 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
 
   // Customer Card image source
   const customerImgSource = (customerOption.imageUrl && !customerImgError)
-    ? { uri: resolveApiUrl(customerOption.imageUrl) }
+    ? { uri: getCachedImageUri(resolveApiUrl(customerOption.imageUrl)) || resolveApiUrl(customerOption.imageUrl) }
     : defaultCustomerImage;
 
   // Dealer Card image source
   const dealerImgSource = (dealerOption.imageUrl && !dealerImgError)
-    ? { uri: resolveApiUrl(dealerOption.imageUrl) }
+    ? { uri: getCachedImageUri(resolveApiUrl(dealerOption.imageUrl)) || resolveApiUrl(dealerOption.imageUrl) }
     : defaultDealerImage;
 
   // Responsive max width so it has generous equal spacing on left & right and never touches screen edges

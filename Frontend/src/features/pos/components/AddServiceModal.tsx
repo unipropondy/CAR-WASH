@@ -148,18 +148,6 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
     });
   };
 
-  const adjustQty = (addonId: number, delta: number) => {
-    setQuantities((prev) => {
-      const nextQty = (prev[addonId] || 0) + delta;
-      if (nextQty <= 0) {
-        const next = { ...prev };
-        delete next[addonId];
-        return next;
-      }
-      return { ...prev, [addonId]: Math.min(10, nextQty) };
-    });
-  };
-
   const handleAddToBillPending = async () => {
     if (!order || selectedItemsList.length === 0 || submitLockRef.current) return;
     submitLockRef.current = true;
@@ -340,7 +328,7 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                               </View>
                               <Text style={styles.addonPrice}>+${price.toFixed(2)}</Text>
                             </View>
-                            <Text style={styles.addonName}>{addon.addonName}</Text>
+                            <Text style={styles.addonName} numberOfLines={2}>{addon.addonName}</Text>
                             {addon.description ? (
                               <Text style={styles.addonDesc} numberOfLines={2}>
                                 {addon.description}
@@ -348,31 +336,16 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                             ) : null}
                           </View>
 
-                          {selected ? (
-                            <View style={styles.qtyRow}>
-                              <TouchableOpacity
-                                style={styles.qtyBtn}
-                                onPress={() => adjustQty(addon.addonId, -1)}
-                              >
-                                <Ionicons name="remove" size={16} color="#0F172A" />
-                              </TouchableOpacity>
-                              <Text style={styles.qtyText}>{qty}</Text>
-                              <TouchableOpacity
-                                style={styles.qtyBtn}
-                                onPress={() => adjustQty(addon.addonId, 1)}
-                              >
-                                <Ionicons name="add" size={16} color="#0F172A" />
-                              </TouchableOpacity>
-                              <Text style={styles.lineTotalText}>
-                                ${(price * qty).toFixed(2)}
-                              </Text>
-                            </View>
-                          ) : (
-                            <View style={styles.selectPill}>
-                              <Ionicons name="add-circle-outline" size={16} color="#475569" />
-                              <Text style={styles.selectPillText}>Select</Text>
-                            </View>
-                          )}
+                          <View style={[styles.selectPill, selected && styles.selectPillSelected]}>
+                            <Ionicons
+                              name={selected ? 'checkmark-circle' : 'add-circle-outline'}
+                              size={16}
+                              color={selected ? '#FFFFFF' : '#475569'}
+                            />
+                            <Text style={[styles.selectPillText, selected && styles.selectPillTextSelected]}>
+                              {selected ? 'Selected' : 'Select'}
+                            </Text>
+                          </View>
                         </TouchableOpacity>
                       );
                     })}
@@ -570,7 +543,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 640,
+    maxWidth: 700,
     maxHeight: '90%',
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
@@ -621,12 +594,19 @@ const styles = StyleSheet.create({
   orderMiniPaid: { fontSize: 12, fontWeight: '800', color: '#059669' },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, gap: 10 },
   loadingText: { fontSize: 13, color: '#64748B' },
-  addonGrid: { gap: 10 },
-  addonCard: {
+  addonGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  addonCard: {
+    width: '48.8%',
+    flexGrow: 1,
+    minWidth: 230,
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 13,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
@@ -636,33 +616,27 @@ const styles = StyleSheet.create({
     borderColor: RED_BAY_COLORS.primary,
     backgroundColor: '#FFF5F5',
   },
-  addonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  addonTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
   catBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
   catBadgeText: { fontSize: 10, fontWeight: '800' },
-  addonPrice: { fontSize: 13, fontWeight: '800', color: RED_BAY_COLORS.primary },
+  addonPrice: { fontSize: 13.5, fontWeight: '800', color: RED_BAY_COLORS.primary },
   addonName: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  addonDesc: { fontSize: 11, color: '#64748B', marginTop: 2 },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  qtyBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyText: { fontSize: 14, fontWeight: '800', color: '#0F172A', minWidth: 18, textAlign: 'center' },
-  lineTotalText: { fontSize: 13, fontWeight: '800', color: '#0F172A', minWidth: 56, textAlign: 'right' },
+  addonDesc: { fontSize: 11, color: '#64748B', marginTop: 3 },
   selectPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 8,
     backgroundColor: '#F1F5F9',
   },
+  selectPillSelected: {
+    backgroundColor: RED_BAY_COLORS.primary,
+  },
   selectPillText: { fontSize: 12, fontWeight: '700', color: '#475569' },
+  selectPillTextSelected: { color: '#FFFFFF' },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 14,

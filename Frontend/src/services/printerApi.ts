@@ -310,15 +310,22 @@ export async function printKioskReceipt(
   // 2. Secondary: Fallback to backend API (uses PrinterType=3 — Kiosk billing printer)
   try {
     const url = `${getApiBaseUrl()}/api/printers/print-kiosk-receipt`;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
     const res = await apiFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ order }),
+      ...(controller ? { signal: controller.signal } : {}),
     });
+    if (timer) clearTimeout(timer);
 
     if (res.ok) {
       const json: PrintReceiptResponse = await res.json();
-      if (Platform.OS === 'web' && json.printedVia === 'NO_PRINTER_CONFIGURED') {
+      if (
+        Platform.OS === 'web' &&
+        (json.printedVia === 'NO_PRINTER_CONFIGURED' || json.printedVia === 'NO_KIOSK_PRINTER_CONFIGURED')
+      ) {
         const company = await fetchCompanySettings().catch(() => ({} as CompanySettings));
         triggerBrowserReceiptPrint(order, company);
       }

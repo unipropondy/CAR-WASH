@@ -73,11 +73,15 @@ let categoryCache = {
   timestamp: 0,
 };
 let cacheBustVersion = Date.now();
+const categoryImageCache = new Map();
+const categoryIconCache = new Map();
 
 function invalidateCategoryCache() {
   categoryCache.data = null;
   categoryCache.timestamp = 0;
   cacheBustVersion = Date.now();
+  categoryImageCache.clear();
+  categoryIconCache.clear();
 }
 
 /**
@@ -191,6 +195,17 @@ async function getCategoryImage(req, res) {
       return res.status(400).send('Invalid Category ID');
     }
 
+    const cacheControlHeader = req.query?.v
+      ? 'public, max-age=86400, immutable'
+      : 'public, max-age=3600';
+
+    const cached = categoryImageCache.get(categoryId);
+    if (cached) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', cacheControlHeader);
+      return res.send(cached.data);
+    }
+
     const pool = await getPool();
     const request = pool.request();
     request.input('id', sql.Int, categoryId);
@@ -203,6 +218,7 @@ async function getCategoryImage(req, res) {
 
     if (!result.recordset || result.recordset.length === 0) {
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(CATEGORY_SVGS.DEFAULT);
     }
 
@@ -211,12 +227,14 @@ async function getCategoryImage(req, res) {
     if (!row.ImageData || row.ImageData.length === 0) {
       const svg = CATEGORY_SVGS[row.ServiceCategoryCode] || CATEGORY_SVGS.DEFAULT;
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(svg);
     }
 
     const contentType = row.ImageContentType || 'image/png';
+    categoryImageCache.set(categoryId, { contentType, data: row.ImageData });
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.setHeader('Cache-Control', cacheControlHeader);
     return res.send(row.ImageData);
   } catch (err) {
     console.error('[getCategoryImage Error]', err);
@@ -236,6 +254,17 @@ async function getCategoryIcon(req, res) {
       return res.status(400).send('Invalid Category ID');
     }
 
+    const cacheControlHeader = req.query?.v
+      ? 'public, max-age=86400, immutable'
+      : 'public, max-age=3600';
+
+    const cached = categoryIconCache.get(categoryId);
+    if (cached) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', cacheControlHeader);
+      return res.send(cached.data);
+    }
+
     const pool = await getPool();
     await ensureIconColumns(pool);
     const request = pool.request();
@@ -249,6 +278,7 @@ async function getCategoryIcon(req, res) {
 
     if (!result.recordset || result.recordset.length === 0) {
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(CATEGORY_SVGS.DEFAULT);
     }
 
@@ -257,12 +287,14 @@ async function getCategoryIcon(req, res) {
     if (!row.IconData || row.IconData.length === 0) {
       const svg = CATEGORY_SVGS[row.ServiceCategoryCode] || CATEGORY_SVGS.DEFAULT;
       res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', cacheControlHeader);
       return res.send(svg);
     }
 
     const contentType = row.IconContentType || 'image/png';
+    categoryIconCache.set(categoryId, { contentType, data: row.IconData });
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.setHeader('Cache-Control', cacheControlHeader);
     return res.send(row.IconData);
   } catch (err) {
     console.error('[getCategoryIcon Error]', err);

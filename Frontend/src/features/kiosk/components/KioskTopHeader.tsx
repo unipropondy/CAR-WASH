@@ -10,6 +10,7 @@ import { KIOSK_TRANSLATIONS } from '../data/kioskTranslations';
 import { sendKioskHelpRequest } from '../../../services/helpNotificationService';
 import { RedBayAlertModal } from '../../../components/common/RedBayAlertModal';
 import { useKioskResponsive } from '../utils/useKioskResponsive';
+import { useCachedImageUri } from '../../../services/kioskImageCache';
 import {
   CompanySettings,
   getCachedCompanySettings,
@@ -28,6 +29,8 @@ export interface KioskTopHeaderProps {
   backLabel?: string;
 }
 
+const headerAspectRatioCache = new Map<string, number>();
+
 export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
   subtitle,
   screenName,
@@ -45,8 +48,13 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
   const [isHelpRequested, setIsHelpRequested] = useState<boolean>(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(() => getCachedCompanySettings());
+  const kioskHeaderImageUrl = getKioskHeaderImageUrl(companySettings);
+  const cachedHeaderImageUrl = useCachedImageUri(kioskHeaderImageUrl);
+  const hasCustomHeader = Boolean(cachedHeaderImageUrl);
   // Default to 3.6 (the exact aspect ratio of the RedBay kiosk header banner: 8794x2445)
-  const [aspectRatio, setAspectRatio] = useState<number>(3.6);
+  const [aspectRatio, setAspectRatio] = useState<number>(
+    () => (kioskHeaderImageUrl ? headerAspectRatioCache.get(kioskHeaderImageUrl) : undefined) || 3.6
+  );
 
   const shouldShowExitPos = showExitPos === true;
 
@@ -56,31 +64,36 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
     return unsub;
   }, []);
 
-  const kioskHeaderImageUrl = getKioskHeaderImageUrl(companySettings);
-  const hasCustomHeader = Boolean(kioskHeaderImageUrl);
-
   // Dynamically detect true image aspect ratio to prevent stretching or distortion
   useEffect(() => {
-    if (kioskHeaderImageUrl) {
-      if (typeof window !== 'undefined' && typeof (window as any).Image !== 'undefined') {
-        const img = new (window as any).Image();
-        img.onload = () => {
-          if (img.naturalWidth && img.naturalHeight) {
-            setAspectRatio(img.naturalWidth / img.naturalHeight);
+    if (!kioskHeaderImageUrl) return;
+    const cachedRatio = headerAspectRatioCache.get(kioskHeaderImageUrl);
+    if (cachedRatio) {
+      setAspectRatio(cachedRatio);
+      return;
+    }
+    if (typeof window !== 'undefined' && typeof (window as any).Image !== 'undefined') {
+      const img = new (window as any).Image();
+      img.onload = () => {
+        if (img.naturalWidth && img.naturalHeight) {
+          const ratio = img.naturalWidth / img.naturalHeight;
+          headerAspectRatioCache.set(kioskHeaderImageUrl, ratio);
+          setAspectRatio(ratio);
+        }
+      };
+      img.src = kioskHeaderImageUrl;
+    } else {
+      Image.getSize(
+        kioskHeaderImageUrl,
+        (w, h) => {
+          if (w > 0 && h > 0) {
+            const ratio = w / h;
+            headerAspectRatioCache.set(kioskHeaderImageUrl, ratio);
+            setAspectRatio(ratio);
           }
-        };
-        img.src = kioskHeaderImageUrl;
-      } else {
-        Image.getSize(
-          kioskHeaderImageUrl,
-          (w, h) => {
-            if (w > 0 && h > 0) {
-              setAspectRatio(w / h);
-            }
-          },
-          () => {}
-        );
-      }
+        },
+        () => {}
+      );
     }
   }, [kioskHeaderImageUrl]);
 
@@ -113,10 +126,10 @@ export const KioskTopHeader: React.FC<KioskTopHeaderProps> = ({
   return (
     <View style={styles.headerWrapper} pointerEvents="box-none">
       {/* 1. Full-Width Kiosk Header Image: Edge-to-edge from left to right */}
-      {kioskHeaderImageUrl ? (
+      {cachedHeaderImageUrl ? (
         <View style={[styles.fullWidthBannerContainer, { height: bannerHeight }]}>
           <Image
-            source={{ uri: kioskHeaderImageUrl }}
+            source={{ uri: cachedHeaderImageUrl }}
             style={[styles.fullWidthBannerImage, { width: '100%', height: '100%' }]}
             resizeMode="cover"
             accessibilityLabel="Kiosk Header Banner"

@@ -43,7 +43,7 @@ export class LanPrinterDriver implements IPrinterDriver {
       autoCut: true,
       openDrawer: false,
       copies: 1,
-      timeoutMs: 4000,
+      timeoutMs: 1800,
     };
   }
 
@@ -53,7 +53,7 @@ export class LanPrinterDriver implements IPrinterDriver {
     const cfg = this.resolveConfig(config);
     const ip = cfg.lanIp?.trim();
     const port = cfg.lanPort || 9100;
-    const timeout = cfg.timeoutMs || 4000;
+    const timeout = cfg.timeoutMs || 1800;
 
     if (!ip) {
       return {
@@ -158,7 +158,7 @@ export class LanPrinterDriver implements IPrinterDriver {
     const cfg = this.resolveConfig(config);
     const ip = cfg.lanIp?.trim();
     const port = cfg.lanPort || 9100;
-    const timeout = cfg.timeoutMs || 4000;
+    const timeout = cfg.timeoutMs || 1800;
 
     if (!ip) {
       throw new Error('LAN printer IP address is not configured');

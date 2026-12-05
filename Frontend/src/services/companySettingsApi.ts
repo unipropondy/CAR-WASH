@@ -91,21 +91,41 @@ export function setCachedCompanySettings(settings: CompanySettings | null): void
   notifySettingsListeners(settings);
 }
 
+let lastCompanySettingsFetchAt = 0;
+let inflightCompanySettingsPromise: Promise<CompanySettings> | null = null;
+
 /**
- * Fetch company settings from dbo.CompanySettings
+ * Fetch company settings from dbo.CompanySettings (deduped with a 30s TTL)
  */
-export async function fetchCompanySettings(): Promise<CompanySettings> {
-  const url = `${getApiBaseUrl()}/api/settings/company`;
-  const res = await apiFetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to load company settings (HTTP ${res.status})`);
+export async function fetchCompanySettings(forceRefresh = false): Promise<CompanySettings> {
+  const cached = getCachedCompanySettings();
+  if (!forceRefresh && cached && Date.now() - lastCompanySettingsFetchAt < 30000) {
+    return cached;
   }
-  const json = await res.json();
-  if (!json.success || !json.settings) {
-    throw new Error(json.message || 'Error fetching company settings');
+  if (inflightCompanySettingsPromise) {
+    return inflightCompanySettingsPromise;
   }
-  setCachedCompanySettings(json.settings);
-  return json.settings;
+
+  inflightCompanySettingsPromise = (async () => {
+    try {
+      const url = `${getApiBaseUrl()}/api/settings/company`;
+      const res = await apiFetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to load company settings (HTTP ${res.status})`);
+      }
+      const json = await res.json();
+      if (!json.success || !json.settings) {
+        throw new Error(json.message || 'Error fetching company settings');
+      }
+      lastCompanySettingsFetchAt = Date.now();
+      setCachedCompanySettings(json.settings);
+      return json.settings;
+    } finally {
+      inflightCompanySettingsPromise = null;
+    }
+  })();
+
+  return inflightCompanySettingsPromise;
 }
 
 /**
@@ -134,7 +154,7 @@ export function getCompanyBannerUrl(settings?: CompanySettings | null): string {
 export function getKioskHeaderImageUrl(settings?: CompanySettings | null): string | null {
   const imagePath = settings?.KioskHeaderImage;
   const base = getApiBaseUrl().replace(/\/+$/, '');
-  const v = settings?.UpdatedOn ? new Date(settings.UpdatedOn).getTime() : Date.now();
+  const v = settings?.UpdatedOn ? new Date(settings.UpdatedOn).getTime() : 1;
 
   if (imagePath && typeof imagePath === 'string' && imagePath.trim().length > 0) {
     const cleanPath = imagePath.startsWith('/') ? imagePath : `/${imagePath}`;

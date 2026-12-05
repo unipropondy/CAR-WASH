@@ -3,7 +3,16 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 
+let kioskThemeEnsured = false;
+let companySettingsCache = { data: null, timestamp: 0 };
+
+function invalidateCompanySettingsCache() {
+  companySettingsCache.data = null;
+  companySettingsCache.timestamp = 0;
+}
+
 async function ensureKioskThemeColumn(pool) {
+  if (kioskThemeEnsured) return;
   try {
     await pool.request().query(`
       IF COL_LENGTH('dbo.CompanySettings', 'KioskTheme') IS NULL
@@ -11,6 +20,7 @@ async function ensureKioskThemeColumn(pool) {
         ALTER TABLE dbo.CompanySettings ADD KioskTheme NVARCHAR(50) NULL;
       END
     `);
+    kioskThemeEnsured = true;
   } catch (e) {}
 }
 
@@ -20,6 +30,10 @@ async function ensureKioskThemeColumn(pool) {
  */
 async function getCompanySettings(req, res) {
   try {
+    if (companySettingsCache.data && Date.now() - companySettingsCache.timestamp < 60000) {
+      return res.json({ success: true, settings: companySettingsCache.data });
+    }
+
     const pool = await getPool();
     await ensureKioskThemeColumn(pool);
     const result = await pool.request().query(`
@@ -44,7 +58,7 @@ async function getCompanySettings(req, res) {
         KioskHeaderImage,
         ISNULL(KioskTheme, 'REDBAY_RED') AS KioskTheme,
         UpdatedOn
-      FROM dbo.CompanySettings
+      FROM dbo.CompanySettings WITH (NOLOCK)
     `);
 
     if (result.recordset.length === 0) {
@@ -56,10 +70,12 @@ async function getCompanySettings(req, res) {
           '1', 'RED BAY CAR WASH', '48 Toh Guan Rd East, Singapore 608586', 'M90382711', 9.00, 'SGD', '$', GETDATE()
         );
       `);
-      const newRow = await pool.request().query(`SELECT TOP 1 * FROM dbo.CompanySettings`);
+      const newRow = await pool.request().query(`SELECT TOP 1 * FROM dbo.CompanySettings WITH (NOLOCK)`);
+      companySettingsCache = { data: newRow.recordset[0], timestamp: Date.now() };
       return res.json({ success: true, settings: newRow.recordset[0] });
     }
 
+    companySettingsCache = { data: result.recordset[0], timestamp: Date.now() };
     res.json({
       success: true,
       settings: result.recordset[0],
@@ -159,6 +175,7 @@ async function updateCompanySettings(req, res) {
         `);
     }
 
+    invalidateCompanySettingsCache();
     const updated = await pool.request().query(`
       SELECT TOP 1
         Id,
@@ -550,6 +567,7 @@ async function uploadKioskHeaderImage(req, res) {
           WHERE Id = '1'
         `);
 
+      invalidateCompanySettingsCache();
       return res.json({
         success: true,
         message: 'Kiosk header image uploaded successfully.',
@@ -609,6 +627,7 @@ async function deleteKioskHeaderImage(req, res) {
       WHERE Id = '1'
     `);
 
+    invalidateCompanySettingsCache();
     return res.json({
       success: true,
       message: 'Kiosk header image removed successfully.',

@@ -111,6 +111,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   const [addServiceModalMode, setAddServiceModalMode] = useState<'SELECT' | 'SETTLE_PENDING'>('SELECT');
   const [pendingCloseAfterAddons, setPendingCloseAfterAddons] = useState<PosOrder | null>(null);
   const [viewOrderAddonsSummary, setViewOrderAddonsSummary] = useState<OrderAddonsSummary | null>(null);
+  const [ordersWithNewAddons, setOrdersWithNewAddons] = useState<Record<number, boolean>>({});
   const mainScrollRef = useRef<ScrollView>(null);
   const bayOverviewYRef = useRef<number>(0);
 
@@ -583,6 +584,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
     });
 
     const pollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       loadOrders(true);
       fetchActiveHelpRequests()
         .then((alerts) => {
@@ -599,7 +601,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
           });
         })
         .catch(() => {});
-    }, 4000);
+    }, 12000);
 
     return () => {
       unsubscribeHelp();
@@ -659,17 +661,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
     const bayNum = parseInt(bayIdStr.replace(/\D/g, '') || '1', 10);
 
     try {
-      // 1. Assign in dbo.BayMaster table
-      await assignBayMaster(bayNum, {
-        customerName: selectedOrderForAssign.customerName,
-        customerMobile: selectedOrderForAssign.customerMobile,
-        vehicleNumber: selectedOrderForAssign.vehiclePlate,
-        currentOrderId: selectedOrderForAssign.orderNumber,
-        totalAmount: selectedOrderForAssign.totalAmount,
-        remarks: `Assigned order #${selectedOrderForAssign.orderNumber}`,
-      }).catch((err) => console.warn('BayMaster assign warning:', err));
-
-      // 2. Update status in dbo.CarWashOrder directly to 50 (IN_SERVICE) with assigned bay
+      // 1. Update CarWashOrder + BayMaster atomically in SQL Server first
       await updateOrderStatus(orderId, {
         statusCode: 50, // IN_SERVICE
         bayId: bayNum,
@@ -677,7 +669,15 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
         remarks: `Assigned to Washing Bay ${bayNum} - Service started`,
       });
 
-      // 3. Optimistic local state update
+      // Clear post-completion add-on flag once order is sent back to a bay
+      setOrdersWithNewAddons((prev) => {
+        if (!prev[orderId]) return prev;
+        const next = { ...prev };
+        delete next[orderId];
+        return next;
+      });
+
+      // 2. Optimistic local state update
       setOrders((prev) =>
         prev.map((o) => {
           const id = o.orderId || parseInt(o.id, 10);
@@ -927,12 +927,17 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
         Alert.alert(bay.name, 'This bay is currently available. There are no paid waiting orders to assign.');
       }
     } else {
-      const order = orders.find(
-        (o) =>
-          o.id === bay.orderId ||
-          o.orderNumber === bay.currentOrderId ||
-          String(o.assignedBayId) === String(bay.bayNumber)
-      );
+      const order =
+        orders.find(
+          (o) =>
+            (bay.currentOrderId && o.orderNumber === bay.currentOrderId) ||
+            (bay.orderId && (o.id === bay.orderId || o.orderNumber === bay.orderId))
+        ) ||
+        orders.find(
+          (o) =>
+            String(o.assignedBayId) === String(bay.bayNumber) &&
+            (o.statusCode === 40 || o.statusCode === 50 || o.status === 'IN_SERVICE' || o.status === 'ASSIGNED_TO_BAY')
+        );
       if (order) {
         handleOpenViewModal(order);
       }
@@ -1746,7 +1751,12 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                         }
 
                         return (
-                          <View style={{ width: '100%', backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}>
+                          <ScrollView
+                            style={{ width: '100%', maxHeight: 185, backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A' }}
+                            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}
+                            nestedScrollEnabled={true}
+                            showsVerticalScrollIndicator={true}
+                          >
                             {originalAddons.map((orig, idx) => (
                               <View key={`orig-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                                 <View style={{ flex: 1 }}>
@@ -1804,7 +1814,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                                 </TouchableOpacity>
                               </View>
                             )}
-                          </View>
+                          </ScrollView>
                         );
                       })()}
                     </View>
@@ -1898,15 +1908,45 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       </TouchableOpacity>
                     )}
 
-                    {selectedOrderForView.statusCode === 60 && (
-                      <TouchableOpacity
-                        style={styles.closeOrderBtn}
-                        onPress={() => handleCloseOrder(selectedOrderForView)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={styles.closeOrderText}>Close Order & Handover</Text>
-                      </TouchableOpacity>
-                    )}
+                    {selectedOrderForView.statusCode === 60 && (() => {
+                      const numericViewId = selectedOrderForView.orderId || Number(selectedOrderForView.id);
+                      const completedAtMs = (selectedOrderForView as any).completedDate
+                        ? new Date((selectedOrderForView as any).completedDate).getTime()
+                        : 0;
+                      const hasPostCompletionAddon = Boolean(
+                        completedAtMs > 0 &&
+                          viewOrderAddonsSummary?.details?.some(
+                            (d) => new Date(d.createdDate).getTime() > completedAtMs
+                          )
+                      );
+                      const canSendToBay = Boolean(ordersWithNewAddons[numericViewId] || hasPostCompletionAddon);
+
+                      return (
+                        <View style={{ gap: 10, width: '100%' }}>
+                          {canSendToBay && (
+                            <TouchableOpacity
+                              style={[styles.completeWashBtn, { backgroundColor: '#0284C7' }]}
+                              onPress={() => {
+                                const orderToAssign = selectedOrderForView;
+                                setViewModalVisible(false);
+                                handleOpenAssignModal(orderToAssign);
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <Text style={styles.completeWashText}>💧 Send to Bay</Text>
+                            </TouchableOpacity>
+                          )}
+
+                          <TouchableOpacity
+                            style={styles.closeOrderBtn}
+                            onPress={() => handleCloseOrder(selectedOrderForView)}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.closeOrderText}>Close Order & Handover</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })()}
 
                     {/* If Order is already Closed (StatusCode 70) */}
                     {selectedOrderForView.statusCode === 70 && (
@@ -2286,12 +2326,19 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
         }}
         onSuccess={async (_msg, settledAtClose) => {
           const orderToClose = settledAtClose ? pendingCloseAfterAddons : null;
+          const addedOrder = selectedOrderForAddService;
           setAddServiceModalVisible(false);
           setSelectedOrderForAddService(null);
           setPendingCloseAfterAddons(null);
           if (orderToClose) {
             await handleCloseOrder(orderToClose, true);
           } else {
+            if (addedOrder && addedOrder.statusCode === 60) {
+              const numericId = addedOrder.orderId || Number(addedOrder.id);
+              if (numericId) {
+                setOrdersWithNewAddons((prev) => ({ ...prev, [numericId]: true }));
+              }
+            }
             await loadOrders(false);
           }
         }}

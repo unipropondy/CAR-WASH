@@ -11,6 +11,7 @@ if (typeof Promise.withResolvers !== 'function') {
 }
 
 const http = require('http');
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -58,6 +59,35 @@ app.use(cors({
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Lightweight gzip compression for JSON/text API responses >= 1KB
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip') || req.path.includes('/image')) {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (res.headersSent) return origJson(body);
+    try {
+      const jsonStr = JSON.stringify(body);
+      if (!jsonStr || jsonStr.length < 1024) {
+        return origJson(body);
+      }
+      zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+        if (err || res.headersSent) return origJson(body);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.send(compressed);
+      });
+    } catch {
+      return origJson(body);
+    }
+    return res;
+  };
+  next();
+});
 
 // Request logger
 app.use(logger.requestLogger);
