@@ -396,10 +396,6 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
             </View>
             {renderStationAddress()}
           </View>
-
-          <View style={styles.stationCarBox}>
-            <IconStationRedCar size={38} color="#E60012" />
-          </View>
         </View>
       </View>
     </View>

@@ -595,31 +595,6 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
     onConfirm: () => void;
     onCancel?: () => void;
   }) => {
-    if (Platform.OS !== 'web') {
-      Alert.alert(
-        title,
-        message,
-        [
-          {
-            text: cancelText,
-            style: 'cancel',
-            onPress: () => {
-              if (onCancel) onCancel();
-            },
-          },
-          {
-            text: confirmText,
-            style: 'destructive',
-            onPress: () => {
-              if (onConfirm) onConfirm();
-            },
-          },
-        ],
-        { cancelable: true }
-      );
-      return;
-    }
-
     setPopup({
       visible: true,
       type: 'confirm',
@@ -7726,7 +7701,40 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             <Sidebar />
           </>
         )}
-        <View style={styles.contentArea}>{renderActiveScreen()}</View>
+        <View style={styles.contentArea}>
+          {renderActiveScreen()}
+          {settingsLoading && (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: 'rgba(10, 10, 12, 0.55)',
+                justifyContent: 'center',
+                alignItems: 'center',
+                zIndex: 50,
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: '#18181B',
+                  paddingHorizontal: 24,
+                  paddingVertical: 18,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.1)',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <ActivityIndicator size="large" color={C.accent} />
+                <Text style={{ color: '#F4F4F5', fontSize: 13, fontWeight: '600' }}>Loading...</Text>
+              </View>
+            </View>
+          )}
+        </View>
       </View>
 
       {/* Paymode Management Modal */}

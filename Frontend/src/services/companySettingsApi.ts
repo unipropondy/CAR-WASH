@@ -133,7 +133,15 @@ export async function fetchCompanySettings(forceRefresh = false): Promise<Compan
  * Always includes a cache-bust version keyed to UpdatedOn so changes propagate.
  */
 export function getCompanyLogoUrl(settings?: CompanySettings | null): string {
-  const base = getApiBaseUrl();
+  const base = getApiBaseUrl().replace(/\/+$/, '');
+  const customLogo = settings?.CompanyLogoUrl?.trim();
+  if (customLogo) {
+    if (customLogo.startsWith('data:') || customLogo.startsWith('http://') || customLogo.startsWith('https://')) {
+      return customLogo;
+    }
+    const cleanPath = customLogo.startsWith('/') ? customLogo : `/${customLogo}`;
+    return `${base}${cleanPath}`;
+  }
   const v = settings?.UpdatedOn ? new Date(settings.UpdatedOn).getTime() : 1;
   return `${base}/api/company-settings/logo?v=${v}`;
 }
@@ -310,6 +318,7 @@ export async function updateCompanySettings(data: Partial<CompanySettings>): Pro
       currencySymbol: data.CurrencySymbol,
       taxMode: data.TaxMode,
       kioskTheme: data.KioskTheme,
+      companyLogoUrl: data.CompanyLogoUrl,
     }),
   });
 

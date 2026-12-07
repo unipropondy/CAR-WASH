@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Platform,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDayManagementStore } from '../store/dayManagementStore';
@@ -87,7 +88,7 @@ export const SimpleDayModal: React.FC<SimpleDayModalProps> = ({ onViewHistory })
     try {
       await closeDay({
         closingCash: 0,
-        forceClose: true,
+        forceClose: false,
         endedBy: user?.userName || user?.userCode || 'Cashier',
         closingRemarks: `Day ended on ${cleanDate}`,
       });
@@ -125,75 +126,155 @@ export const SimpleDayModal: React.FC<SimpleDayModalProps> = ({ onViewHistory })
           </View>
 
           {/* Modal Body */}
+          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
           {isOpen ? (
             // ==========================================
-            // DAY OPEN STATE: Total Sales, Washes & End Day
+            // DAY OPEN STATE: Clean, Compact Summary & End Day
             // ==========================================
-            <View style={styles.body}>
-              <Text style={styles.bodySubtitle}>
-                Review today's performance and close the current business day.
-              </Text>
-
-              {/* Business Date Pill */}
-              <View style={styles.dateBanner}>
-                <View style={styles.dateBannerIconWrap}>
-                  <Ionicons name="calendar" size={18} color="#E60012" />
+            <View style={{ padding: 20, gap: 14 }}>
+              {/* Minimal Business Date Row */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingVertical: 4,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="calendar-outline" size={16} color="#E60012" />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>
+                    {formatFriendlyDate(cleanDate)}
+                  </Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.dateBannerLabel}>ACTIVE BUSINESS DATE</Text>
-                  <Text style={styles.dateBannerValue}>{formatFriendlyDate(cleanDate)}</Text>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    backgroundColor: '#ECFDF5',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: '#A7F3D0',
+                  }}
+                >
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#047857', letterSpacing: 0.4 }}>
+                    DAY OPEN
+                  </Text>
                 </View>
               </View>
 
-              {/* Metrics Display */}
-              <View style={styles.metricsGrid}>
-                {/* Total Sales Card */}
-                <View style={styles.metricCardSales}>
-                  <View style={styles.metricHeaderRow}>
-                    <Text style={styles.metricLabelSales}>TOTAL SALES</Text>
-                    <Ionicons name="cash-outline" size={16} color="#16A34A" />
+              {/* Sleek 2-Column Metrics Strip */}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#0F172A',
+                    borderRadius: 14,
+                    padding: 14,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#94A3B8', letterSpacing: 0.6 }}>
+                      TOTAL SALES
+                    </Text>
+                    <Ionicons name="cash-outline" size={15} color="#4ADE80" />
                   </View>
-                  <Text style={styles.metricValueSales}>${totalSales}</Text>
-                  <Text style={styles.metricHint}>Paid wash revenue</Text>
+                  <Text style={{ fontSize: 24, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5 }}>
+                    ${totalSales}
+                  </Text>
                 </View>
 
-                {/* Total Washes Card */}
-                <View style={styles.metricCardWashes}>
-                  <View style={styles.metricHeaderRow}>
-                    <Text style={styles.metricLabelWashes}>TOTAL WASHES</Text>
-                    <Ionicons name="car-outline" size={16} color="#2563EB" />
+                <View
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#F8FAFC',
+                    borderRadius: 14,
+                    padding: 14,
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#64748B', letterSpacing: 0.6 }}>
+                      TOTAL WASHES
+                    </Text>
+                    <Ionicons name="car-sport-outline" size={15} color="#2563EB" />
                   </View>
-                  <Text style={styles.metricValueWashes}>{totalWashes}</Text>
-                  <Text style={styles.metricHint}>Completed orders</Text>
+                  <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5 }}>
+                    {totalWashes}
+                  </Text>
                 </View>
               </View>
 
               {errorMsg ? (
-                <View style={styles.errorBanner}>
-                  <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    backgroundColor: '#FEF2F2',
+                    borderWidth: 1,
+                    borderColor: '#FECACA',
+                    borderRadius: 10,
+                    padding: 10,
+                  }}
+                >
+                  <Ionicons name="alert-circle" size={16} color="#DC2626" style={{ marginTop: 1 }} />
+                  <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: '#B91C1C', lineHeight: 17 }}>
+                    {errorMsg}
+                  </Text>
                 </View>
               ) : null}
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderRadius: 8, padding: 10, marginTop: 12, marginBottom: 4, borderWidth: 1, borderColor: '#E2E8F0' }}>
-                <Ionicons name="mail-outline" size={15} color="#475569" style={{ marginRight: 6 }} />
-                <Text style={{ fontSize: 12, color: '#475569', flex: 1 }}>
-                  Daily sales summary and reconciliation report will be emailed automatically to the report email address upon closing.
+              {/* Subtle Email Note */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 }}>
+                <Ionicons name="mail-outline" size={14} color="#64748B" />
+                <Text style={{ fontSize: 11.5, color: '#64748B', flex: 1 }}>
+                  Reconciliation report will be emailed automatically upon closing.
                 </Text>
               </View>
 
               {/* Action Buttons */}
-              <View style={styles.actionsRow}>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                 <TouchableOpacity
-                  style={styles.cancelBtn}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: 12,
+                    backgroundColor: '#F1F5F9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                   onPress={closeModal}
                   disabled={loading}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                  <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#475569' }}>Cancel</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.endDayBtn, loading && styles.btnDisabled]}
+                  style={[
+                    {
+                      flex: 1.7,
+                      height: 44,
+                      borderRadius: 12,
+                      backgroundColor: '#DC2626',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexDirection: 'row',
+                      gap: 7,
+                      shadowColor: '#DC2626',
+                      shadowOffset: { width: 0, height: 4 },
+                      shadowOpacity: 0.25,
+                      shadowRadius: 8,
+                      elevation: 4,
+                    },
+                    loading && styles.btnDisabled,
+                  ]}
                   onPress={handleEndDay}
                   disabled={loading}
                   activeOpacity={0.85}
@@ -201,28 +282,36 @@ export const SimpleDayModal: React.FC<SimpleDayModalProps> = ({ onViewHistory })
                   {loading ? (
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
-                    <View style={styles.btnContentRow}>
-                      <Ionicons name="power" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
-                      <Text style={styles.endDayBtnText}>Confirm Day End</Text>
-                    </View>
+                    <>
+                      <Ionicons name="power-outline" size={16} color="#FFFFFF" />
+                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.2 }}>
+                        Confirm Day End
+                      </Text>
+                    </>
                   )}
                 </TouchableOpacity>
               </View>
 
               {onViewHistory && (
                 <TouchableOpacity
-                  style={styles.modalHistoryLink}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    paddingVertical: 6,
+                  }}
                   onPress={() => {
                     closeModal();
                     onViewHistory();
                   }}
                   activeOpacity={0.7}
                 >
-                  <View style={styles.historyLinkRow}>
-                    <Ionicons name="time-outline" size={15} color="#475569" style={{ marginRight: 6 }} />
-                    <Text style={styles.modalHistoryLinkText}>View Previous Days & History</Text>
-                    <Ionicons name="chevron-forward" size={14} color="#64748B" style={{ marginLeft: 4 }} />
-                  </View>
+                  <Ionicons name="time-outline" size={14} color="#64748B" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#475569' }}>
+                    View Previous Days & History
+                  </Text>
+                  <Ionicons name="chevron-forward" size={13} color="#94A3B8" />
                 </TouchableOpacity>
               )}
             </View>
@@ -349,6 +438,7 @@ export const SimpleDayModal: React.FC<SimpleDayModalProps> = ({ onViewHistory })
               )}
             </View>
           )}
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -369,6 +459,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     width: '100%',
     maxWidth: 460,
+    maxHeight: '92%',
     overflow: 'hidden',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 16 },

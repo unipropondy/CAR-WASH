@@ -155,6 +155,7 @@ async function updateCompanySettings(req, res) {
         .input('taxMode', sql.NVarChar(20), taxMode !== undefined ? taxMode : null)
         .input('kioskHeaderImage', sql.NVarChar(sql.MAX), finalKioskHeaderImage !== undefined ? finalKioskHeaderImage : null)
         .input('kioskTheme', sql.NVarChar(50), finalKioskTheme !== undefined ? finalKioskTheme : null)
+        .input('companyLogoUrl', sql.NVarChar(sql.MAX), (req.body.CompanyLogoUrl ?? req.body.companyLogoUrl) !== undefined ? (req.body.CompanyLogoUrl ?? req.body.companyLogoUrl) : null)
         .query(`
           UPDATE dbo.CompanySettings
           SET
@@ -170,6 +171,7 @@ async function updateCompanySettings(req, res) {
             TaxMode = COALESCE(@taxMode, TaxMode),
             KioskHeaderImage = CASE WHEN @kioskHeaderImage IS NOT NULL THEN @kioskHeaderImage ELSE KioskHeaderImage END,
             KioskTheme = COALESCE(@kioskTheme, KioskTheme),
+            CompanyLogoUrl = CASE WHEN @companyLogoUrl IS NOT NULL THEN @companyLogoUrl ELSE CompanyLogoUrl END,
             UpdatedOn = GETDATE()
           WHERE Id = @id;
         `);

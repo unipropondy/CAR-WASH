@@ -1954,13 +1954,6 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                         <View style={{ backgroundColor: '#F0FDF4', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0', marginBottom: 12 }}>
                           <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 13 }}>✓ Service Completed & Order Closed</Text>
                         </View>
-                        <TouchableOpacity
-                          style={[styles.closeOrderBtn, { backgroundColor: '#64748B' }]}
-                          onPress={() => setViewModalVisible(false)}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={styles.closeOrderText}>Close Window</Text>
-                        </TouchableOpacity>
                       </View>
                     )}
 
@@ -1970,13 +1963,6 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                         <View style={{ backgroundColor: '#FEF2F2', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: '#FEE2E2', marginBottom: 12 }}>
                           <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 13 }}>✕ Order Cancelled</Text>
                         </View>
-                        <TouchableOpacity
-                          style={[styles.closeOrderBtn, { backgroundColor: '#64748B' }]}
-                          onPress={() => setViewModalVisible(false)}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={styles.closeOrderText}>Close Window</Text>
-                        </TouchableOpacity>
                       </View>
                     )}
                   </View>

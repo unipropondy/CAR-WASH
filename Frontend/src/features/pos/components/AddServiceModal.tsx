@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Print from 'expo-print';
 import { PosOrder } from '../../../types/pos.types';
 import { fetchAllAddons, ServiceAddonRecord } from '../../../services/masterApi';
 import {
@@ -222,26 +223,61 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
     }
   };
 
-  const handlePrintAddonReceipt = () => {
-    if (!order || Platform.OS !== 'web') return;
+  const handlePrintAddonReceipt = async () => {
+    if (!order) return;
     const paidItems = paymentResult?.items || (isSettlingPending ? pendingDetails : selectedItemsList);
     const addonSummaryText = (paidItems || [])
       .map((i: any) => `${i.addonName}${i.quantity > 1 ? ` x${i.quantity}` : ''} ($${Number(i.lineTotal).toFixed(2)})`)
       .join(', ');
 
-    triggerBrowserReceiptPrint({
-      orderNo: `${order.orderNumber} (ADD-ONS)`,
-      customerName: order.customerName,
-      vehicleNumber: order.vehiclePlate,
-      packageName: 'Additional Services (À La Carte)',
-      packagePrice: additionalPayable,
-      additionalServices: addonSummaryText,
-      additionalAmount: 0,
-      gstAmount: Number(paymentResult?.gstAmount || 0),
-      totalAmount: additionalPayable,
-      payMode: selectedPayMode,
-      createdDate: new Date().toISOString(),
-    });
+    if (Platform.OS === 'web') {
+      triggerBrowserReceiptPrint({
+        orderNo: `${order.orderNumber} (ADD-ONS)`,
+        customerName: order.customerName,
+        vehicleNumber: order.vehiclePlate,
+        packageName: 'Additional Services (À La Carte)',
+        packagePrice: additionalPayable,
+        additionalServices: addonSummaryText,
+        additionalAmount: 0,
+        gstAmount: Number(paymentResult?.gstAmount || 0),
+        totalAmount: additionalPayable,
+        payMode: selectedPayMode,
+        paymentStatus: 'PAID',
+        createdDate: new Date().toISOString(),
+      });
+      return;
+    }
+
+    const itemsHtml = (paidItems || [])
+      .map(
+        (i: any) =>
+          `<tr><td style="padding:4px 0;">${i.addonName}${i.quantity > 1 ? ` x${i.quantity}` : ''}</td><td style="text-align:right;padding:4px 0;">$${Number(i.lineTotal).toFixed(2)}</td></tr>`
+      )
+      .join('');
+
+    const html = `
+      <html>
+        <body style="font-family:monospace;padding:16px;max-width:320px;margin:0 auto;">
+          <h3 style="text-align:center;margin:0 0 4px;">RED BAY CAR WASH</h3>
+          <p style="text-align:center;margin:0 0 12px;font-size:12px;">Add-on Services Receipt</p>
+          <hr style="border:none;border-top:1px dashed #999;" />
+          <p style="font-size:12px;margin:6px 0;"><strong>Order:</strong> #${order.orderNumber}</p>
+          <p style="font-size:12px;margin:6px 0;"><strong>Vehicle:</strong> ${order.vehiclePlate}</p>
+          <p style="font-size:12px;margin:6px 0;"><strong>Customer:</strong> ${order.customerName}</p>
+          <p style="font-size:12px;margin:6px 0;"><strong>Payment:</strong> ${selectedPayMode} (PAID)</p>
+          <hr style="border:none;border-top:1px dashed #999;" />
+          <table style="width:100%;font-size:12px;border-collapse:collapse;">${itemsHtml}</table>
+          <hr style="border:none;border-top:1px dashed #999;" />
+          <p style="font-size:14px;font-weight:bold;text-align:right;margin:8px 0;">Total Paid: $${Number(paymentResult?.totalAddonAmount ?? additionalPayable).toFixed(2)}</p>
+        </body>
+      </html>
+    `;
+
+    try {
+      await Print.printAsync({ html });
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Failed to print add-on receipt.');
+    }
   };
 
   if (!order) return null;
@@ -505,12 +541,10 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
               </Text>
 
               <View style={[styles.footerBtnRow, { marginTop: 20, width: '100%' }]}>
-                {Platform.OS === 'web' && (
-                  <TouchableOpacity style={styles.btnOutline} onPress={handlePrintAddonReceipt}>
-                    <Ionicons name="print-outline" size={16} color="#0F172A" />
-                    <Text style={styles.btnOutlineText}>Print Add-on Receipt</Text>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity style={styles.btnOutline} onPress={handlePrintAddonReceipt}>
+                  <Ionicons name="print-outline" size={16} color="#0F172A" />
+                  <Text style={styles.btnOutlineText}>Print Add-on Receipt</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.btnPrimary, { flex: 1 }]}
                   onPress={() =>

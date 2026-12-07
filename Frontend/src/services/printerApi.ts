@@ -404,9 +404,11 @@ export function triggerBrowserReceiptPrint(order: any, company?: Partial<Company
   const payMode = (order.paymentMode || order.payMode || order.PaymentMode || 'CASH').toUpperCase();
   const isDealerOrder = order.userType === 'DEALER' || Boolean(order.selectedDealer || order.dealerId || order.DealerId);
   const rawPayStatus = String(order.paymentStatus || order.PaymentStatus || '').toUpperCase();
-  const payStatus = (payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING')
-    ? 'PENDING'
-    : (rawPayStatus || 'PAID');
+  const payStatus = (rawPayStatus === 'PAID')
+    ? 'PAID'
+    : ((payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING')
+      ? 'PENDING'
+      : (rawPayStatus || 'PAID'));
   const timeStr = order.createdAt ? formatSgTime(order.createdAt) : formatSgTime(order.createdDate || getDbTime());
 
   // Dynamic Company Details from dbo.CompanySettings

@@ -13,6 +13,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Print from 'expo-print';
 import {
   fetchAllDealers,
   fetchDealerOutstandingBills,
@@ -45,9 +48,33 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
   const { width } = useWindowDimensions();
   const isStacked = width < 980;
 
-  const triggerWebDownload = (filename: string, content: string, mimeType: string) => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
-      Alert.alert('Download', 'File download is currently supported on Web.');
+  const triggerWebDownload = async (filename: string, content: string, mimeType: string) => {
+    if (Platform.OS !== 'web') {
+      try {
+        const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+        if (!baseDir) {
+          Alert.alert('Download Error', 'Storage directory is unavailable on this device.');
+          return;
+        }
+        const fileUri = `${baseDir}${filename}`;
+        await FileSystem.writeAsStringAsync(fileUri, content, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType,
+            dialogTitle: filename,
+          });
+        } else {
+          Alert.alert('Saved', `File saved to ${fileUri}`);
+        }
+      } catch (err: any) {
+        Alert.alert('Download Error', err?.message || 'Failed to export file.');
+      }
+      return;
+    }
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
       return;
     }
     const blob = new Blob([content], { type: mimeType });
@@ -61,9 +88,16 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
     URL.revokeObjectURL(url);
   };
 
-  const openPrintOrDownloadHtml = (filename: string, html: string) => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') {
-      Alert.alert('Download', 'PDF/Print export is currently supported on Web.');
+  const openPrintOrDownloadHtml = async (filename: string, html: string) => {
+    if (Platform.OS !== 'web') {
+      try {
+        await Print.printAsync({ html });
+      } catch (err: any) {
+        Alert.alert('Print / PDF Error', err?.message || 'Failed to open print dialog.');
+      }
+      return;
+    }
+    if (typeof window === 'undefined') {
       return;
     }
     const win = window.open('', '_blank', 'width=900,height=700');

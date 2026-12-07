@@ -10,6 +10,9 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Print from 'expo-print';
 import {
   fetchDealerVehicleHistorySummary,
   fetchDealerDetailedVisits,
@@ -239,6 +242,25 @@ export const DealerVehicleHistoryView: React.FC<DealerVehicleHistoryViewProps> =
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+    } else if (Platform.OS !== 'web') {
+      (async () => {
+        try {
+          const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+          if (!baseDir) return;
+          const fileUri = `${baseDir}${fileName}`;
+          await FileSystem.writeAsStringAsync(fileUri, csvContent, {
+            encoding: FileSystem.EncodingType.UTF8,
+          });
+          if (await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(fileUri, {
+              mimeType: 'text/csv',
+              dialogTitle: fileName,
+            });
+          }
+        } catch (err) {
+          console.error('CSV export error:', err);
+        }
+      })();
     }
   };
 
@@ -481,6 +503,10 @@ export const DealerVehicleHistoryView: React.FC<DealerVehicleHistoryViewProps> =
           }, 500);
         }
       }
+    } else if (Platform.OS !== 'web') {
+      Print.printAsync({ html: htmlContent }).catch((err) => {
+        console.error('PDF print error:', err);
+      });
     }
   };
 

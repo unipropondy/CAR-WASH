@@ -12,8 +12,10 @@ import {
   ActivityIndicator,
   Modal,
   useWindowDimensions,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import {
   PrinterConfig,
@@ -53,6 +55,7 @@ export const PosSettingsView: React.FC<PosSettingsViewProps> = ({
 
   // General / Company Settings State (from dbo.CompanySettings)
   const [stationName, setStationName] = useState('Station #01 - Toh Guan Main');
+  const [companyLogoUrl, setCompanyLogoUrl] = useState('');
   const [stationAddress, setStationAddress] = useState('48 Toh Guan Rd East, Singapore 608586');
   const [gstRate, setGstRate] = useState('0');
   const [currencySymbol, setCurrencySymbol] = useState('$');
@@ -157,6 +160,7 @@ export const PosSettingsView: React.FC<PosSettingsViewProps> = ({
       const data = await fetchCompanySettings();
       if (data) {
         if (data.CompanyName) setStationName(data.CompanyName);
+        if (data.CompanyLogoUrl !== undefined) setCompanyLogoUrl(data.CompanyLogoUrl || '');
         if (data.Address) setStationAddress(data.Address);
         if (data.GSTPercentage !== undefined && data.GSTPercentage !== null) {
           setGstRate(String(data.GSTPercentage));
@@ -344,6 +348,7 @@ export const PosSettingsView: React.FC<PosSettingsViewProps> = ({
         Phone: phone.trim(),
         Email: email.trim(),
         ReportEmail: reportEmail.trim(),
+        CompanyLogoUrl: companyLogoUrl.trim(),
       });
 
       setSavedSuccess(true);
@@ -391,6 +396,7 @@ export const PosSettingsView: React.FC<PosSettingsViewProps> = ({
         Phone: phone.trim(),
         Email: email.trim(),
         ReportEmail: reportEmail.trim(),
+        CompanyLogoUrl: companyLogoUrl.trim(),
       });
 
       const res = await sendReportEmailApi({ email: target });
@@ -575,6 +581,90 @@ export const PosSettingsView: React.FC<PosSettingsViewProps> = ({
               </View>
             ) : (
               <>
+                <View style={styles.formGroup}>
+                  <Text style={styles.fieldLabel}>Company Logo (Shown in Side Menu)</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 }}>
+                    <View
+                      style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: 14,
+                        backgroundColor: '#F1F5F9',
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {companyLogoUrl ? (
+                        <Image source={{ uri: companyLogoUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                      ) : (
+                        <Ionicons name="image-outline" size={26} color="#94A3B8" />
+                      )}
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                          backgroundColor: '#0F172A',
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                        }}
+                        onPress={async () => {
+                          try {
+                            const res = await ImagePicker.launchImageLibraryAsync({
+                              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                              allowsEditing: true,
+                              aspect: [1, 1],
+                              quality: 0.6,
+                              base64: true,
+                            });
+                            if (!res.canceled && res.assets?.[0]) {
+                              const asset = res.assets[0];
+                              if (asset.base64) {
+                                const mime = asset.mimeType || 'image/jpeg';
+                                setCompanyLogoUrl(`data:${mime};base64,${asset.base64}`);
+                              } else if (asset.uri) {
+                                setCompanyLogoUrl(asset.uri);
+                              }
+                            }
+                          } catch (e) {
+                            console.error('Logo pick error:', e);
+                          }
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="cloud-upload-outline" size={16} color="#FFFFFF" />
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>Upload Logo</Text>
+                      </TouchableOpacity>
+                      {companyLogoUrl ? (
+                        <TouchableOpacity
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: '#FEF2F2',
+                            borderWidth: 1,
+                            borderColor: '#FECACA',
+                            paddingHorizontal: 12,
+                            paddingVertical: 10,
+                            borderRadius: 10,
+                          }}
+                          onPress={() => setCompanyLogoUrl('')}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                          <Text style={{ color: '#DC2626', fontSize: 13, fontWeight: '600' }}>Remove</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+
                 <View style={styles.formGroup}>
                   <Text style={styles.fieldLabel}>Station / Company Name</Text>
                   <TextInput

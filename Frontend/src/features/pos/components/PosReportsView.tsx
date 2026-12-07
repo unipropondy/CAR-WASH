@@ -7669,11 +7669,11 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '100%',
-    maxWidth: 620,
-    maxHeight: '92%',
+    maxWidth: 600,
+    maxHeight: '88%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 22,
+    borderRadius: 20,
+    padding: 18,
     ...(Platform.OS === 'web'
       ? ({
           boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
