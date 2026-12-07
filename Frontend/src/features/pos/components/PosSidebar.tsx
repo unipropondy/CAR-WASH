@@ -309,11 +309,13 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
 
         <View style={styles.brandHeader}>
           <View style={styles.logoBadgeContainer}>
-            <Image
-              source={{ uri: getCompanyLogoUrl(companySettings) }}
-              style={styles.logoBadge}
-              resizeMode="cover"
-            />
+            {Boolean(companySettings?.CompanyLogoUrl?.trim()) && (
+              <Image
+                source={{ uri: getCompanyLogoUrl(companySettings) }}
+                style={styles.logoBadge}
+                resizeMode="cover"
+              />
+            )}
           </View>
           <Text style={styles.brandSubtitle}>Car Wash POS</Text>
         </View>

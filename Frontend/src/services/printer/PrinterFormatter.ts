@@ -264,7 +264,9 @@ export class PrinterFormatter {
     const payMode = String(order?.paymentMode || order?.payMode || order?.PayMode || 'CASH').toUpperCase();
     const isDealerOrder = order?.userType === 'DEALER' || Boolean(order?.selectedDealer || order?.dealerId || order?.DealerId);
     const rawPayStatus = String(order?.paymentStatus || order?.PaymentStatus || '').toUpperCase();
-    const isPendingStatus = payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING';
+    const isPendingStatus = rawPayStatus === 'PAID'
+      ? false
+      : (payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING');
     const isReprint = Boolean(options?.isReprint);
 
     const rawDate = order?.createdDate || order?.createdAt || order?.CreatedDate;

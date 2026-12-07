@@ -1812,6 +1812,12 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const [selectedWashOrder, setSelectedWashOrder] = useState<RecentWashItem | null>(null);
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [isReprinting, setIsReprinting] = useState(false);
+  const [printFeedback, setPrintFeedback] = useState<{ visible: boolean; title: string; message: string; isError?: boolean }>({
+    visible: false,
+    title: '',
+    message: '',
+    isError: false,
+  });
 
   const handleOpenOrderDetails = (order: RecentWashItem) => {
     setSelectedWashOrder(order);
@@ -1854,34 +1860,22 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
         AdditionalServices: order.additionalServices,
         gstPercent: order.gstPercent || 0,
         gstAmount: order.gstAmount != null ? order.gstAmount : 0,
-        paymentMode: 'CASH',
-        paymentStatus: order.statusName || 'PAID',
+        paymentMode: (order as any).payMode || 'CASH',
+        paymentStatus: ['CLOSED', 'COMPLETED', 'PAID'].includes(String(order.statusName || '').toUpperCase()) ? 'PAID' : (order.statusName || 'PAID'),
         createdAt: order.createdDate,
         createdDate: order.createdDate,
       }, { isReprint: true });
 
       if (res.success && res.printedVia !== 'OFFLINE_FALLBACK' && res.printedVia !== 'NONE') {
         const msg = `Receipt ticket printed successfully for Order #${order.orderNo}${res.printer ? ` via ${res.printer}` : ''}`;
-        if (Platform.OS === 'web') {
-          alert(`✓ ${msg}`);
-        } else {
-          Alert.alert('Receipt Printed', msg);
-        }
+        setPrintFeedback({ visible: true, title: 'Receipt Printed', message: msg, isError: false });
       } else {
         const errMsg = res.message || 'Thermal printer offline or unreachable. Check printer IP in Settings.';
-        if (Platform.OS === 'web') {
-          alert(`✗ ${errMsg}`);
-        } else {
-          Alert.alert('Print Failed', errMsg);
-        }
+        setPrintFeedback({ visible: true, title: 'Print Failed', message: errMsg, isError: true });
       }
     } catch (err: any) {
       const errMsg = err?.message || 'Print error';
-      if (Platform.OS === 'web') {
-        alert('Print Error: ' + errMsg);
-      } else {
-        Alert.alert('Print Error', errMsg);
-      }
+      setPrintFeedback({ visible: true, title: 'Print Error', message: errMsg, isError: true });
     } finally {
       setIsReprinting(false);
     }
@@ -4687,6 +4681,66 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Print Feedback Modal */}
+      <Modal
+        visible={printFeedback.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPrintFeedback((prev) => ({ ...prev, visible: false }))}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 20,
+              padding: 24,
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: printFeedback.isError ? '#FEF2F2' : '#ECFDF5',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons
+                name={printFeedback.isError ? 'alert-circle' : 'checkmark-circle'}
+                size={30}
+                color={printFeedback.isError ? '#DC2626' : '#16A34A'}
+              />
+            </View>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: '#0F172A', textAlign: 'center' }}>
+              {printFeedback.title}
+            </Text>
+            <Text style={{ fontSize: 13.5, color: '#475569', textAlign: 'center', lineHeight: 20 }}>
+              {printFeedback.message}
+            </Text>
+            <TouchableOpacity
+              style={{
+                marginTop: 6,
+                width: '100%',
+                height: 42,
+                borderRadius: 12,
+                backgroundColor: printFeedback.isError ? '#DC2626' : '#0F172A',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              onPress={() => setPrintFeedback((prev) => ({ ...prev, visible: false }))}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>OK</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

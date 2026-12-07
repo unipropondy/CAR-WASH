@@ -25,6 +25,8 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
 
 import { ScreenNameBadge } from '../../../components/common/ScreenNameBadge';
@@ -550,11 +552,6 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   }, []);
 
   const showAlert = useCallback((title: string, message: string, customType?: 'success' | 'error' | 'warning' | 'info') => {
-    if (Platform.OS !== 'web') {
-      Alert.alert(title, message, [{ text: 'OK' }]);
-      return;
-    }
-
     let resolvedType: 'success' | 'error' | 'warning' | 'info' = customType || 'info';
     if (!customType) {
       const lower = (title || '').toLowerCase() + ' ' + (message || '').toLowerCase();
@@ -7339,12 +7336,24 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             </View>
             <Pressable
               style={styles.btnPrimary}
-              onPress={() => {
+              onPress={async () => {
                 const url = getExportUrl({ format: 'csv' });
                 if (Platform.OS === 'web') {
                   window.open(url, '_blank');
                 } else {
-                  showAlert('Export URL', url);
+                  try {
+                    const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+                    if (!baseDir) return;
+                    const fileUri = `${baseDir}CarWash_Orders_All.csv`;
+                    const res = await FileSystem.downloadAsync(url, fileUri);
+                    if (await Sharing.isAvailableAsync()) {
+                      await Sharing.shareAsync(res.uri, { mimeType: 'text/csv', dialogTitle: 'CarWash_Orders_All.csv' });
+                    } else {
+                      showAlert('Export Complete', `Saved to ${res.uri}`, 'success');
+                    }
+                  } catch (err: any) {
+                    showAlert('Export Failed', err?.message || 'Failed to download CSV.', 'error');
+                  }
                 }
               }}
             >
@@ -7363,12 +7372,24 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             </View>
             <Pressable
               style={styles.btnSecondary}
-              onPress={() => {
+              onPress={async () => {
                 const url = getExportUrl({ format: 'csv', status: 'PAID' });
                 if (Platform.OS === 'web') {
                   window.open(url, '_blank');
                 } else {
-                  showAlert('Export URL', url);
+                  try {
+                    const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+                    if (!baseDir) return;
+                    const fileUri = `${baseDir}CarWash_Orders_Paid.csv`;
+                    const res = await FileSystem.downloadAsync(url, fileUri);
+                    if (await Sharing.isAvailableAsync()) {
+                      await Sharing.shareAsync(res.uri, { mimeType: 'text/csv', dialogTitle: 'CarWash_Orders_Paid.csv' });
+                    } else {
+                      showAlert('Export Complete', `Saved to ${res.uri}`, 'success');
+                    }
+                  } catch (err: any) {
+                    showAlert('Export Failed', err?.message || 'Failed to download CSV.', 'error');
+                  }
                 }
               }}
             >
