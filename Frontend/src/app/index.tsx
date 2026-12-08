@@ -137,6 +137,33 @@ function AppContent() {
       return;
     }
 
+    // RBAC route guard for POS routes when permissions are configured
+    if (isSessionActive && userRole !== 'KIOSK') {
+      const perms = useAuthStore.getState().permissions;
+      if (Object.keys(perms || {}).length > 0) {
+        const routeScreenMap: Record<string, string> = {
+          '/orders': 'POS_ORDERS',
+          '/bays': 'POS_BAYS',
+          '/customers': 'POS_CUSTOMERS',
+          '/dealers': 'POS_DEALERS',
+          '/history': 'POS_HISTORY',
+          '/reports': 'POS_REPORTS',
+          '/settings': 'POS_SETTINGS',
+        };
+        const requiredScreen = routeScreenMap[location.pathname];
+        if (requiredScreen && !useAuthStore.getState().hasPermission(requiredScreen, 'canView')) {
+          const fallbackRoute =
+            Object.entries(routeScreenMap).find(([, code]) =>
+              useAuthStore.getState().hasPermission(code, 'canView')
+            )?.[0] || '/dashboard';
+          if (location.pathname !== fallbackRoute) {
+            navigate(fallbackRoute, { replace: true });
+            return;
+          }
+        }
+      }
+    }
+
     // KIOSK role guard: strictly restrict to Kiosk UI; do not allow POS or Backoffice
     if (isSessionActive && userRole === 'KIOSK') {
       const isPos = POS_ROUTES.includes(location.pathname);
