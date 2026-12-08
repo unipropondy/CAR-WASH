@@ -19,6 +19,8 @@ import { KioskPage, KioskUserType } from '../features/kiosk/types/kiosk.types';
 import { loadKioskSession } from '../features/kiosk/store/kioskSessionStorage';
 import { getRouteForUserGroup, resolveUserRoleCategory } from '../features/auth/utils/userGroupRouting';
 import { initTimeSync } from '../services/timeService';
+import { realtimeNotificationClient } from '../services/realtimeNotificationClient';
+import { fetchMyPermissions } from '../services/permissionService';
 
 export type AppMode = 'LOGIN' | 'POS' | 'KIOSK';
 
@@ -71,6 +73,25 @@ function AppContent() {
   const userRole = resolveUserRoleCategory(user);
   const hasValidToken = !!(token && isTokenValid(token));
   const isSessionActive = isAuthenticated && hasValidToken && !!user;
+  const setPermissions = useAuthStore((state) => state.setPermissions);
+
+  // Real-time permission sync via WebSocket
+  useEffect(() => {
+    if (!isSessionActive || !user?.userGroupId) return;
+    const unsubscribe = realtimeNotificationClient.on('PERMISSIONS_UPDATED', (payload: any) => {
+      if (
+        !payload?.userGroupId ||
+        String(payload.userGroupId).toUpperCase() === String(user.userGroupId).toUpperCase()
+      ) {
+        fetchMyPermissions()
+          .then((perms) => setPermissions(perms))
+          .catch((err) => console.warn('[Permission Sync Error]', err));
+      }
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [isSessionActive, user?.userGroupId, setPermissions]);
 
   // Backoffice requires an active authenticated session with ADMIN/BACKOFFICE role
   const isBackofficeAuthorized =

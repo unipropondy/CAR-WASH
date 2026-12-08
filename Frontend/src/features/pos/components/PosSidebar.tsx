@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuthStore } from '../../auth/store/authStore';
 import {
   CompanySettings,
   getCachedCompanySettings,
@@ -243,15 +244,23 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
     );
   };
 
-  const navItems: { id: PosNavTab; label: string }[] = [
-    { id: 'ORDERS', label: 'Orders' },
-    { id: 'BAYS', label: 'Bays' },
-    { id: 'CUSTOMERS', label: 'Customers' },
-    { id: 'DEALERS', label: 'Dealers' },
-    { id: 'HISTORY', label: 'History' },
-    { id: 'REPORTS', label: 'Reports' },
-    { id: 'SETTINGS', label: 'Settings' },
+  const permissions = useAuthStore((state) => state.permissions);
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const hasConfiguredPerms = Object.keys(permissions || {}).length > 0;
+
+  const allNavItems: { id: PosNavTab; label: string; screenCode: string }[] = [
+    { id: 'ORDERS', label: 'Orders', screenCode: 'POS_ORDERS' },
+    { id: 'BAYS', label: 'Bays', screenCode: 'POS_BAYS' },
+    { id: 'CUSTOMERS', label: 'Customers', screenCode: 'POS_CUSTOMERS' },
+    { id: 'DEALERS', label: 'Dealers', screenCode: 'POS_DEALERS' },
+    { id: 'HISTORY', label: 'History', screenCode: 'POS_HISTORY' },
+    { id: 'REPORTS', label: 'Reports', screenCode: 'POS_REPORTS' },
+    { id: 'SETTINGS', label: 'Settings', screenCode: 'POS_SETTINGS' },
   ];
+
+  const navItems = hasConfiguredPerms
+    ? allNavItems.filter((item) => hasPermission(item.screenCode, 'canView'))
+    : allNavItems;
 
   const handleKioskClick = () => {
     if (onSwitchToKiosk) {

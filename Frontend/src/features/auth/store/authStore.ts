@@ -1,16 +1,21 @@
 import { create } from 'zustand';
 import { Platform } from 'react-native';
 import { AuthenticatedUser } from '../../../types/auth.types';
+import { PermissionAction, PermissionMap } from '../../../types/permission.types';
 import { setRuntimeAuthToken } from '../../../services/apiConfig';
 
 export const AUTH_USER_KEY = 'redbay_authenticated_user';
 export const AUTH_TOKEN_KEY = 'redbay_auth_token';
+export const AUTH_PERMISSIONS_KEY = 'redbay_auth_permissions';
 
 interface AuthState {
   user: AuthenticatedUser | null;
   token: string | null;
+  permissions: PermissionMap;
   isAuthenticated: boolean;
-  setUser: (user: AuthenticatedUser, token?: string) => void;
+  setUser: (user: AuthenticatedUser, token?: string, permissions?: PermissionMap) => void;
+  setPermissions: (permissions: PermissionMap) => void;
+  hasPermission: (screenCode: string, action?: PermissionAction) => boolean;
   logout: () => void;
   loadStoredSession: () => void;
 }
@@ -80,39 +85,46 @@ const getStoredAuthState = () => {
       if (typeof sessionStorage !== 'undefined') {
         const storedUser = sessionStorage.getItem(AUTH_USER_KEY);
         const storedToken = sessionStorage.getItem(AUTH_TOKEN_KEY);
+        const storedPerms = sessionStorage.getItem(AUTH_PERMISSIONS_KEY);
         if (storedUser && storedToken && isTokenValid(storedToken)) {
           const user = JSON.parse(storedUser) as AuthenticatedUser;
-          return { user, token: storedToken, isAuthenticated: true };
+          const permissions = storedPerms ? (JSON.parse(storedPerms) as PermissionMap) : {};
+          return { user, token: storedToken, permissions, isAuthenticated: true };
         }
         // If token is missing, expired, or invalid, clear sessionStorage
         sessionStorage.removeItem(AUTH_USER_KEY);
         sessionStorage.removeItem(AUTH_TOKEN_KEY);
+        sessionStorage.removeItem(AUTH_PERMISSIONS_KEY);
       }
     } catch (e) {
       console.warn('Failed to load initial session from storage', e);
     }
   }
-  return { user: null, token: null, isAuthenticated: false };
+  return { user: null, token: null, permissions: {}, isAuthenticated: false };
 };
 
 const initialAuth = getStoredAuthState();
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: initialAuth.user,
   token: initialAuth.token,
+  permissions: initialAuth.permissions,
   isAuthenticated: initialAuth.isAuthenticated,
 
-  setUser: (user: AuthenticatedUser, token?: string) => {
+  setUser: (user: AuthenticatedUser, token?: string, permissions?: PermissionMap) => {
     const valid = isTokenValid(token || null);
+    const nextPerms = permissions || get().permissions || {};
     if (Platform.OS === 'web') {
       try {
         if (typeof sessionStorage !== 'undefined') {
           if (valid && token) {
             sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
             sessionStorage.setItem(AUTH_TOKEN_KEY, token);
+            sessionStorage.setItem(AUTH_PERMISSIONS_KEY, JSON.stringify(nextPerms));
           } else {
             sessionStorage.removeItem(AUTH_USER_KEY);
             sessionStorage.removeItem(AUTH_TOKEN_KEY);
+            sessionStorage.removeItem(AUTH_PERMISSIONS_KEY);
           }
         }
         // Always ensure persistent localStorage does not hold sensitive tokens
@@ -125,7 +137,33 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
     }
     setRuntimeAuthToken(valid ? (token || null) : null);
-    set({ user: valid ? user : null, token: valid ? (token || null) : null, isAuthenticated: valid });
+    set({
+      user: valid ? user : null,
+      token: valid ? (token || null) : null,
+      permissions: valid ? nextPerms : {},
+      isAuthenticated: valid,
+    });
+  },
+
+  setPermissions: (permissions: PermissionMap) => {
+    if (Platform.OS === 'web') {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(AUTH_PERMISSIONS_KEY, JSON.stringify(permissions || {}));
+        }
+      } catch (e) {
+        console.warn('Failed to persist permissions to sessionStorage', e);
+      }
+    }
+    set({ permissions: permissions || {} });
+  },
+
+  hasPermission: (screenCode: string, action: PermissionAction = 'canView') => {
+    const { user, permissions } = get();
+    if (!user) return false;
+    const perm = permissions[screenCode];
+    if (!perm) return false;
+    return Boolean(perm[action]);
   },
 
   logout: () => {
@@ -135,6 +173,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem(AUTH_USER_KEY);
           sessionStorage.removeItem(AUTH_TOKEN_KEY);
+          sessionStorage.removeItem(AUTH_PERMISSIONS_KEY);
         }
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem(AUTH_USER_KEY);
@@ -144,7 +183,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         console.warn('Failed to clear session from storage', e);
       }
     }
-    set({ user: null, token: null, isAuthenticated: false });
+    set({ user: null, token: null, permissions: {}, isAuthenticated: false });
   },
 
   loadStoredSession: () => {
@@ -152,3 +191,19 @@ export const useAuthStore = create<AuthState>((set) => ({
     set(stored);
   },
 }));
+
+/**
+ * Convenience hook for any screen to get all 6 action flags at once:
+ * const { canView, canAdd, canEdit, canDelete, canPrint, canApprove } = useScreenPermission('POS_BAYS');
+ */
+export function useScreenPermission(screenCode: string) {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  return {
+    canView: hasPermission(screenCode, 'canView'),
+    canAdd: hasPermission(screenCode, 'canAdd'),
+    canEdit: hasPermission(screenCode, 'canEdit'),
+    canDelete: hasPermission(screenCode, 'canDelete'),
+    canPrint: hasPermission(screenCode, 'canPrint'),
+    canApprove: hasPermission(screenCode, 'canApprove'),
+  };
+}

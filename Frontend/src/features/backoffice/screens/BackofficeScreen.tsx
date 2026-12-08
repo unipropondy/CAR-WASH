@@ -30,6 +30,7 @@ import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
 
 import { ScreenNameBadge } from '../../../components/common/ScreenNameBadge';
+import { PermissionGuard } from '../../../components/common/PermissionGuard';
 import { formatSgDateTime, formatSgTime } from '../../../services/timeService';
 
 // ── Auth & Store ──
@@ -43,6 +44,7 @@ import { PosNavTab } from '../../pos/components/PosSidebar';
 import { DealerCreditHistoryView } from '../components/DealerCreditHistoryView';
 import { DealerCreditSettlementView } from '../components/DealerCreditSettlementView';
 import { DealerVehicleHistoryView } from '../components/DealerVehicleHistoryView';
+import { PermissionManagementView } from '../components/PermissionManagementView';
 import { OffersPromotionsView } from '../components/OffersPromotionsView';
 import { KioskSettingsView } from '../components/KioskSettingsView';
 
@@ -347,6 +349,7 @@ type NavId =
   | 'paymodes'
   | 'users'
   | 'user-groups'
+  | 'permissions'
   | 'settings'
   | 'audit'
   | 'export'
@@ -522,7 +525,13 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
 
   const loggedInUser = useAuthStore((state) => state.user);
 
-  const [activeNav, setActiveNav] = useState<NavId>('dashboard');
+  const [activeNav, setActiveNav] = useState<NavId>(() => {
+    if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') {
+      const saved = sessionStorage.getItem('redbay_backoffice_active_nav') as NavId | null;
+      if (saved) return saved;
+    }
+    return 'dashboard';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cwTab, setCwTab] = useState<PosNavTab>('ORDERS');
 
@@ -2677,6 +2686,9 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
   ═══════════════════════════════════════════════════════════════ */
   const navigateTo = (id: NavId) => {
     setActiveNav(id);
+    if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('redbay_backoffice_active_nav', id);
+    }
     setSidebarOpen(false);
   };
 
@@ -3022,10 +3034,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           <Text style={styles.screenTitle}>User Management</Text>
           <Text style={styles.screenSub}>Manage staff credentials, access levels and active accounts in UserMaster</Text>
         </View>
-        <Pressable style={styles.btnPrimary} onPress={handleOpenAddUser}>
-          <Ionicons name="person-add-outline" size={16} color={C.white} />
-          <Text style={styles.btnPrimaryText}>Add New User</Text>
-        </Pressable>
+        <PermissionGuard screenCode="BO_USERS" action="canAdd">
+          <Pressable style={styles.btnPrimary} onPress={handleOpenAddUser}>
+            <Ionicons name="person-add-outline" size={16} color={C.white} />
+            <Text style={styles.btnPrimaryText}>Add New User</Text>
+          </Pressable>
+        </PermissionGuard>
       </View>
 
       {/* Sub Tabs: User Management vs User Group Master */}
@@ -3046,6 +3060,15 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           <Ionicons name="shield-checkmark-outline" size={15} color={activeNav === 'user-groups' ? C.white : C.textSec} />
           <Text style={[styles.subTabPillText, activeNav === 'user-groups' && styles.subTabPillTextActive]}>
             User Group Master ({userGroups.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.subTabPill, activeNav === 'permissions' && styles.subTabPillActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+          onPress={() => navigateTo('permissions')}
+        >
+          <Ionicons name="lock-closed-outline" size={15} color={activeNav === 'permissions' ? C.white : C.textSec} />
+          <Text style={[styles.subTabPillText, activeNav === 'permissions' && styles.subTabPillTextActive]}>
+            Role Permissions
           </Text>
         </Pressable>
       </View>
@@ -3254,10 +3277,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           <Text style={styles.screenTitle}>User Group Master</Text>
           <Text style={styles.screenSub}>Manage access roles, security profiles and permissions in UserGroupMaster</Text>
         </View>
-        <Pressable style={styles.btnPrimary} onPress={handleOpenAddGroup}>
-          <Ionicons name="add-circle-outline" size={16} color={C.white} />
-          <Text style={styles.btnPrimaryText}>Add New User Group</Text>
-        </Pressable>
+        <PermissionGuard screenCode="BO_USER_GROUPS" action="canAdd">
+          <Pressable style={styles.btnPrimary} onPress={handleOpenAddGroup}>
+            <Ionicons name="add-circle-outline" size={16} color={C.white} />
+            <Text style={styles.btnPrimaryText}>Add New User Group</Text>
+          </Pressable>
+        </PermissionGuard>
       </View>
 
       {/* Sub Tabs: User Management vs User Group Master */}
@@ -3278,6 +3303,15 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           <Ionicons name="shield-checkmark-outline" size={15} color={activeNav === 'user-groups' ? C.white : C.textSec} />
           <Text style={[styles.subTabPillText, activeNav === 'user-groups' && styles.subTabPillTextActive]}>
             User Group Master ({userGroups.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.subTabPill, activeNav === 'permissions' && styles.subTabPillActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+          onPress={() => navigateTo('permissions')}
+        >
+          <Ionicons name="lock-closed-outline" size={15} color={activeNav === 'permissions' ? C.white : C.textSec} />
+          <Text style={[styles.subTabPillText, activeNav === 'permissions' && styles.subTabPillTextActive]}>
+            Role Permissions
           </Text>
         </Pressable>
       </View>
@@ -7517,6 +7551,8 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         return renderUsers();
       case 'user-groups':
         return renderUserGroups();
+      case 'permissions':
+        return <PermissionManagementView />;
       case 'paymodes':
         return (
           <ScrollView style={styles.scrollPane} contentContainerStyle={styles.scrollPad} keyboardShouldPersistTaps="handled">
@@ -7560,10 +7596,15 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         {/* Navigation Group: DEALER CREDIT */}
         <Text style={styles.navGroupLabel}>DEALER CREDIT</Text>
         {[
-          { id: 'dealer-credit', icon: 'card-outline', label: 'Credit History' },
-          { id: 'dealer-settlement', icon: 'cash-outline', label: 'Credit Settlement' },
-          { id: 'dealer-history', icon: 'car-outline', label: 'Fleet & Visits' },
-        ].map((item) => {
+          { id: 'dealer-credit', icon: 'card-outline', label: 'Credit History', screenCode: 'BO_DEALER_CREDIT' },
+          { id: 'dealer-settlement', icon: 'cash-outline', label: 'Credit Settlement', screenCode: 'BO_DEALER_SETTLEMENT' },
+          { id: 'dealer-history', icon: 'car-outline', label: 'Fleet & Visits', screenCode: 'BO_DEALER_HISTORY' },
+        ]
+          .filter((item) => {
+            const perms = useAuthStore.getState().permissions;
+            return Object.keys(perms || {}).length === 0 || useAuthStore.getState().hasPermission(item.screenCode, 'canView');
+          })
+          .map((item) => {
           const active = activeNav === item.id;
           return (
             <Pressable
@@ -7583,15 +7624,20 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         {/* Navigation Group: SYSTEM */}
         <Text style={styles.navGroupLabel}>SYSTEM</Text>
         {[
-          { id: 'promotions', icon: 'images-outline', label: 'Offers & Promotions' },
-          { id: 'kiosk', icon: 'tv-outline', label: 'Kiosk' },
-          { id: 'paymodes', icon: 'wallet-outline', label: 'Payment Modes' },
-          { id: 'users', icon: 'people-outline', label: 'User Management' },
-          { id: 'settings', icon: 'settings-outline', label: 'Configuration' },
-          { id: 'audit', icon: 'shield-outline', label: 'Audit Logs' },
-          { id: 'export', icon: 'cloud-upload-outline', label: 'Data Export' },
-          { id: 'alerts', icon: 'notifications-outline', label: 'Alerts', badge: kioskAlerts.length > 0 ? String(kioskAlerts.length) : undefined },
-        ].map((item) => {
+          { id: 'promotions', icon: 'images-outline', label: 'Offers & Promotions', screenCode: 'BO_PROMOTIONS' },
+          { id: 'kiosk', icon: 'tv-outline', label: 'Kiosk', screenCode: 'BO_KIOSK' },
+          { id: 'paymodes', icon: 'wallet-outline', label: 'Payment Modes', screenCode: 'BO_PAYMODES' },
+          { id: 'users', icon: 'people-outline', label: 'User Management', screenCode: 'BO_USERS' },
+          { id: 'settings', icon: 'settings-outline', label: 'Configuration', screenCode: 'BO_SETTINGS' },
+          { id: 'audit', icon: 'shield-outline', label: 'Audit Logs', screenCode: 'BO_AUDIT' },
+          { id: 'export', icon: 'cloud-upload-outline', label: 'Data Export', screenCode: 'BO_EXPORT' },
+          { id: 'alerts', icon: 'notifications-outline', label: 'Alerts', screenCode: 'BO_ALERTS', badge: kioskAlerts.length > 0 ? String(kioskAlerts.length) : undefined },
+        ]
+          .filter((item) => {
+            const perms = useAuthStore.getState().permissions;
+            return Object.keys(perms || {}).length === 0 || useAuthStore.getState().hasPermission(item.screenCode, 'canView');
+          })
+          .map((item) => {
           const active = activeNav === item.id;
           return (
             <Pressable

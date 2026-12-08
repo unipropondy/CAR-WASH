@@ -208,7 +208,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       if (remember) store.set(trimmedId);
       else store.clear();
 
-      useAuthStore.getState().setUser(result.user, result.token);
+      useAuthStore.getState().setUser(result.user, result.token, (result as any).permissions);
 
       onLoginSuccess?.(result.user);
     } catch (e: any) {

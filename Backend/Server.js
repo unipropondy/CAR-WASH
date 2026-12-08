@@ -38,6 +38,7 @@ const paymodeRoutes = require('./routes/paymodeRoutes');
 const yeahpayRoutes = require('./routes/yeahpay');
 const addonRoutes = require('./routes/addonRoutes');
 const promotionRoutes = require('./routes/promotionRoutes');
+const permissionRoutes = require('./routes/permissionRoutes');
 const { getPool, checkInitialConnection, startConnectionMonitor, markStartupReported } = require('./config/db');
 const promotionController = require('./controllers/promotionController');
 const companySettingsController = require('./controllers/companySettingsController');
@@ -118,6 +119,7 @@ app.use('/api/yeahpay', yeahpayRoutes);
 app.use('/api/day-management', dayManagementRoutes);
 app.use('/api/carwash', carwashRoutes);
 app.use('/api/promotions', promotionRoutes);
+app.use('/api/permissions', permissionRoutes);
 app.use('/api', authRoutes); // Allows both /api/login and /api/auth/login
 
 // Serve static uploaded promotional images & media

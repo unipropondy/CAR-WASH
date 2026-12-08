@@ -73,14 +73,12 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
 
     setLoadingAddons(true);
     Promise.all([
-      fetchAllAddons(true, order.packageId).catch(() => []),
+      fetchAllAddons(true).catch(() => []),
       fetchOrderAddons(numericId).catch(() => null),
       fetchPaymodes(false).catch(() => []),
     ])
       .then(([addonList, summary, pms]) => {
-        const filteredAddons = (addonList || []).filter(
-          (a) => a.isActive && a.packageStatus !== 'NOT_AVAILABLE' && a.packageStatus !== 'ALREADY_INCLUDED'
-        );
+        const filteredAddons = (addonList || []).filter((a) => a.isActive);
         setAddons(filteredAddons);
         setOrderSummary(summary);
         const activePms = (pms || []).filter((p) => p.active && p.payMode.toUpperCase() !== 'CREDIT');
@@ -320,53 +318,89 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                     <Text style={styles.loadingText}>No additional À La Carte services available.</Text>
                   </View>
                 ) : (
-                  <View style={styles.addonGrid}>
-                    {addons.map((addon) => {
-                      const qty = quantities[addon.addonId] || 0;
-                      const selected = qty > 0;
-                      const price =
-                        isDealer && addon.dealerPrice != null
-                          ? Number(addon.dealerPrice)
-                          : Number(addon.customerPrice);
-                      const meta = getAddonCategoryMeta(addon.packageStatus || addon.category);
+                  <View style={{ gap: 16 }}>
+                    {[
+                      {
+                        title: 'Exterior',
+                        items: addons.filter(
+                          (a) =>
+                            !(a.category || '').toUpperCase().includes('INTERIOR') &&
+                            !a.addonName.toLowerCase().includes('interior')
+                        ),
+                      },
+                      {
+                        title: 'Interior',
+                        items: addons.filter(
+                          (a) =>
+                            (a.category || '').toUpperCase().includes('INTERIOR') ||
+                            a.addonName.toLowerCase().includes('interior')
+                        ),
+                      },
+                    ]
+                      .filter((sec) => sec.items.length > 0)
+                      .map((sec) => (
+                        <View key={sec.title} style={{ gap: 8 }}>
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: '800',
+                              color: '#0F172A',
+                              textTransform: 'uppercase',
+                              letterSpacing: 0.5,
+                            }}
+                          >
+                            {sec.title} ({sec.items.length})
+                          </Text>
+                          <View style={styles.addonGrid}>
+                            {sec.items.map((addon) => {
+                              const qty = quantities[addon.addonId] || 0;
+                              const selected = qty > 0;
+                              const price =
+                                isDealer && addon.dealerPrice != null
+                                  ? Number(addon.dealerPrice)
+                                  : Number(addon.customerPrice);
+                              const meta = getAddonCategoryMeta(addon.category || sec.title);
 
-                      return (
-                        <TouchableOpacity
-                          key={addon.addonId}
-                          style={[styles.addonCard, selected && styles.addonCardSelected]}
-                          onPress={() => toggleAddon(addon.addonId)}
-                          activeOpacity={0.8}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <View style={styles.addonTopRow}>
-                              <View style={[styles.catBadge, { backgroundColor: meta.chipBg, borderColor: meta.chipBorder }]}>
-                                <Text style={[styles.catBadgeText, { color: meta.color }]}>
-                                  {addon.packageStatus || addon.category || 'ADD-ON'}
-                                </Text>
-                              </View>
-                              <Text style={styles.addonPrice}>+${price.toFixed(2)}</Text>
-                            </View>
-                            <Text style={styles.addonName} numberOfLines={2}>{addon.addonName}</Text>
-                            {addon.description ? (
-                              <Text style={styles.addonDesc} numberOfLines={2}>
-                                {addon.description}
-                              </Text>
-                            ) : null}
-                          </View>
+                              return (
+                                <TouchableOpacity
+                                  key={addon.addonId}
+                                  style={[styles.addonCard, selected && styles.addonCardSelected]}
+                                  onPress={() => toggleAddon(addon.addonId)}
+                                  activeOpacity={0.8}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <View style={styles.addonTopRow}>
+                                      <View style={[styles.catBadge, { backgroundColor: meta.chipBg, borderColor: meta.chipBorder }]}>
+                                        <Text style={[styles.catBadgeText, { color: meta.color }]}>
+                                          {sec.title.toUpperCase()}
+                                        </Text>
+                                      </View>
+                                      <Text style={styles.addonPrice}>+${price.toFixed(2)}</Text>
+                                    </View>
+                                    <Text style={styles.addonName} numberOfLines={2}>{addon.addonName}</Text>
+                                    {addon.description ? (
+                                      <Text style={styles.addonDesc} numberOfLines={2}>
+                                        {addon.description}
+                                      </Text>
+                                    ) : null}
+                                  </View>
 
-                          <View style={[styles.selectPill, selected && styles.selectPillSelected]}>
-                            <Ionicons
-                              name={selected ? 'checkmark-circle' : 'add-circle-outline'}
-                              size={16}
-                              color={selected ? '#FFFFFF' : '#475569'}
-                            />
-                            <Text style={[styles.selectPillText, selected && styles.selectPillTextSelected]}>
-                              {selected ? 'Selected' : 'Select'}
-                            </Text>
+                                  <View style={[styles.selectPill, selected && styles.selectPillSelected]}>
+                                    <Ionicons
+                                      name={selected ? 'checkmark-circle' : 'add-circle-outline'}
+                                      size={16}
+                                      color={selected ? '#FFFFFF' : '#475569'}
+                                    />
+                                    <Text style={[styles.selectPillText, selected && styles.selectPillTextSelected]}>
+                                      {selected ? 'Selected' : 'Select'}
+                                    </Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
                           </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+                        </View>
+                      ))}
                   </View>
                 )}
               </ScrollView>

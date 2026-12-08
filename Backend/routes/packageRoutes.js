@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const packageController = require('../controllers/packageController');
+const { authenticateToken, authorizePermission } = require('../middleware/authMiddleware');
 
 // 1. GET /api/service-packages or /api/service-packages?categoryId=1
 router.get('/', packageController.getPackages);
@@ -18,19 +19,19 @@ router.get('/:packageId/features', packageController.getPackageFeatures);
 router.get('/:packageId/vehicle-prices', packageController.getPackageVehicleTypePrices);
 
 // 7. PUT /api/service-packages/:packageId/vehicle-prices/:vehicleTypeId
-router.put('/:packageId/vehicle-prices/:vehicleTypeId', packageController.upsertPackageVehicleTypePrice);
+router.put('/:packageId/vehicle-prices/:vehicleTypeId', authenticateToken, authorizePermission('BO_SETTINGS', 'canEdit'), packageController.upsertPackageVehicleTypePrice);
 
 // 4. POST /api/service-packages - Create new package
-router.post('/', packageController.createPackage);
+router.post('/', authenticateToken, authorizePermission('BO_SETTINGS', 'canAdd'), packageController.createPackage);
 
 // 5. PUT /api/service-packages/:id - Update package
-router.put('/:id', packageController.updatePackage);
+router.put('/:id', authenticateToken, authorizePermission('BO_SETTINGS', 'canEdit'), packageController.updatePackage);
 
 // 9. PUT/PATCH /api/service-packages/:id/popular - Toggle or set popular status
-router.put('/:id/popular', packageController.togglePackagePopular);
-router.patch('/:id/popular', packageController.togglePackagePopular);
+router.put('/:id/popular', authenticateToken, authorizePermission('BO_SETTINGS', 'canEdit'), packageController.togglePackagePopular);
+router.patch('/:id/popular', authenticateToken, authorizePermission('BO_SETTINGS', 'canEdit'), packageController.togglePackagePopular);
 
 // 6. DELETE /api/service-packages/:id - Delete or deactivate package
-router.delete('/:id', packageController.deletePackage);
+router.delete('/:id', authenticateToken, authorizePermission('BO_SETTINGS', 'canDelete'), packageController.deletePackage);
 
 module.exports = router;

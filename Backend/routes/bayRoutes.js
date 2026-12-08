@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
+const { authenticateToken, authorizePermission } = require('../middleware/authMiddleware');
 const {
   getBays,
   getBayById,
@@ -33,28 +34,28 @@ function optionalAuth(req, res, next) {
 router.get('/', optionalAuth, getBays);
 
 // 2. PUT /api/bays/layout - Update bay layout positions
-router.put('/layout', optionalAuth, updateLayout);
+router.put('/layout', authenticateToken, authorizePermission('POS_BAYS', 'canEdit'), updateLayout);
 
 // 3. GET /api/bays/:id - Fetch single bay by BayId or BayNumber
 router.get('/:id', optionalAuth, getBayById);
 
 // 4. POST /api/bays - Create new bay in dbo.BayMaster
-router.post('/', optionalAuth, createBay);
+router.post('/', authenticateToken, authorizePermission('POS_BAYS', 'canAdd'), createBay);
 
 // 5. PUT /api/bays/:id - Update bay properties
-router.put('/:id', optionalAuth, updateBay);
+router.put('/:id', authenticateToken, authorizePermission('POS_BAYS', 'canEdit'), updateBay);
 
 // 6. PUT /api/bays/:id/status - Update bay status
-router.put('/:id/status', optionalAuth, updateBayStatus);
+router.put('/:id/status', authenticateToken, authorizePermission('POS_BAYS', 'canEdit'), updateBayStatus);
 
 // 7. PUT /api/bays/:id/assign - Assign customer and vehicle in dbo.BayMaster
-router.put('/:id/assign', optionalAuth, assignBay);
+router.put('/:id/assign', authenticateToken, authorizePermission('POS_BAYS', 'canEdit'), assignBay);
 
 // 8. PUT /api/bays/:id/release - Release bay to AVAILABLE
-router.put('/:id/release', optionalAuth, releaseBay);
+router.put('/:id/release', authenticateToken, authorizePermission('POS_BAYS', 'canEdit'), releaseBay);
 
 // 9. DELETE /api/bays/:id - Deactivate bay
-router.delete('/:id', optionalAuth, deleteBay);
+router.delete('/:id', authenticateToken, authorizePermission('POS_BAYS', 'canDelete'), deleteBay);
 
 module.exports = router;
 

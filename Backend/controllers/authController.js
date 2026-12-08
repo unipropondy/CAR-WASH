@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { authenticateUser } = require('../services/authService');
+const { getPermissionsForGroup } = require('../middleware/authMiddleware');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'car-wash-secret-key-fallback';
 
@@ -74,6 +75,16 @@ async function login(req, res) {
       { expiresIn: '8h' }
     );
 
+    // Load permissions for the user's group (gracefully fallback to {} if RBAC tables not yet migrated)
+    let permissions = {};
+    try {
+      if (user.userGroupId) {
+        permissions = await getPermissionsForGroup(user.userGroupId);
+      }
+    } catch (permErr) {
+      console.warn('[Login Permission Notice]', permErr.message);
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Login successful',
@@ -85,6 +96,7 @@ async function login(req, res) {
         userGroupCode: user.userGroupCode,
         userGroupName: user.userGroupName,
       },
+      permissions,
       token,
     });
   } catch (err) {
