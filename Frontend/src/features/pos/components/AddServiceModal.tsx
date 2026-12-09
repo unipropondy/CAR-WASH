@@ -245,18 +245,21 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
       createdDate: new Date().toISOString(),
     };
 
-    if (Platform.OS === 'web') {
-      triggerBrowserReceiptPrint(receiptPayload);
-      return;
-    }
-
     try {
       const res = await printOrderReceipt(receiptPayload, { isReprint: false });
       if (!res.success) {
-        setErrorMsg(res.message || 'Thermal printer offline or unreachable.');
+        if (Platform.OS === 'web') {
+          triggerBrowserReceiptPrint(receiptPayload);
+        } else {
+          setErrorMsg(res.message || 'Thermal printer offline or unreachable.');
+        }
       }
     } catch (e: any) {
-      setErrorMsg(e?.message || 'Failed to print add-on receipt.');
+      if (Platform.OS === 'web') {
+        triggerBrowserReceiptPrint(receiptPayload);
+      } else {
+        setErrorMsg(e?.message || 'Failed to print add-on receipt.');
+      }
     }
   };
 

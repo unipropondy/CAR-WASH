@@ -4488,6 +4488,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
               </TouchableOpacity>
             </View>
 
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {/* 4 PRIMARY HIGHLIGHT CARDS: Order No, Customer Name, Vehicle, Amount */}
             <View style={styles.modalKeyCardsRow}>
               {/* 1. ORDER NO */}
@@ -4654,6 +4655,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                 </View>
               );
             })()}
+            </ScrollView>
 
             {/* Modal Actions */}
             <View style={styles.modalFooterActions}>
@@ -7727,11 +7729,11 @@ const styles = StyleSheet.create({
     maxHeight: '88%',
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
+    overflow: 'hidden',
     padding: 18,
     ...(Platform.OS === 'web'
       ? ({
           boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
-          overflowY: 'auto',
         } as any)
       : { elevation: 10 }),
   },

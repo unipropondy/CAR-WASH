@@ -146,9 +146,11 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   const payMode = (order.paymentMode || order.payMode || 'CASH').toUpperCase();
   const isDealerOrder = order.userType === 'DEALER' || Boolean(order.selectedDealer || order.dealerId || order.DealerId);
   const rawPayStatus = String(order.paymentStatus || order.PaymentStatus || '').toUpperCase();
-  const payStatus = (payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING')
-    ? 'PENDING'
-    : (rawPayStatus || 'PAID');
+  const payStatus = rawPayStatus === 'PAID'
+    ? 'PAID'
+    : (payMode === 'CASH' || payMode === 'CREDIT' || isDealerOrder || rawPayStatus === 'PENDING')
+      ? 'PENDING'
+      : (rawPayStatus || 'PAID');
   text += padLine('Payment Method:', `${payMode} [${payStatus}]`) + LF;
   text += '='.repeat(WIDTH) + LF;
 

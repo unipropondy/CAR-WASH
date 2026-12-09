@@ -425,7 +425,7 @@ async function commitPaidAddonsTransaction(pool, {
     await new sql.Request(transaction)
       .input('orderId', sql.Int, order.OrderId)
       .input('statusCode', sql.Int, order.StatusCode || 30)
-      .input('remarks', sql.NVarChar(500), `Additional services paid (${payMode}) - $${totalAddonAmount.toFixed(2)}: ${addedSummary}`)
+      .input('remarks', sql.NVarChar(500), `Additional services paid (${payMode}) - $${totalAddonAmount.toFixed(2)}: ${addedSummary}`.slice(0, 500))
       .input('by', sql.NVarChar(100), processedBy)
       .query(`
         INSERT INTO dbo.CarWashOrderStatusHistory (OrderId, OldStatusCode, NewStatusCode, Remarks, ChangedBy, ChangedDate)
@@ -673,7 +673,7 @@ async function addPendingOrderAddons(req, res) {
       await new sql.Request(transaction)
         .input('orderId', sql.Int, orderId)
         .input('statusCode', sql.Int, order.StatusCode || 30)
-        .input('remarks', sql.NVarChar(500), `Additional services added (Pay at Close Bill) - $${calc.totalAddonAmount.toFixed(2)}: ${summaryStr}`)
+        .input('remarks', sql.NVarChar(500), `Additional services added (Pay at Close Bill) - $${calc.totalAddonAmount.toFixed(2)}: ${summaryStr}`.slice(0, 500))
         .input('by', sql.NVarChar(100), actor)
         .query(`
           INSERT INTO dbo.CarWashOrderStatusHistory (OrderId, OldStatusCode, NewStatusCode, Remarks, ChangedBy, ChangedDate)
