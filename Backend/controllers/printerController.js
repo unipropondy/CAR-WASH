@@ -95,7 +95,9 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   text += padLine('SERVICE DESCRIPTION', 'AMOUNT') + LF;
   text += '-'.repeat(WIDTH) + LF;
 
-  const fullPkgName = String(order.selectedPackage?.name || order.packageName || 'Express Foam Wash').trim();
+  const fullPkgName = String(order.selectedPackage?.name || order.packageName || 'Express Foam Wash')
+    .replace(/\s*\([ÀA]\s*La\s*Carte\)/gi, '')
+    .trim();
   const gstRate = Number(company.GSTPercentage || 0);
 
   // Parse À La Carte services string e.g. "Vomit & Odour Removal ($80.00), Interior Wipe-Down ($10.00)"

@@ -375,7 +375,9 @@ export function triggerBrowserReceiptPrint(order: any, company?: Partial<Company
   const custName = (!rawCustName || rawCustName === 'Walk-in Customer') ? 'Walk-in' : rawCustName;
   const plate = order.customerDetails?.vehicleNumber || order.vehicleNumber || order.VehicleNo || order.VehicleNumber || 'WALK-IN';
   const mobile = order.customerDetails?.mobileNumber || order.mobileNumber || order.Phone || order.ContactNo || '-';
-  const pkgName = order.selectedPackage?.name || order.packageName || order.PackageName || 'Express Foam Wash';
+  const pkgName = String(order.selectedPackage?.name || order.packageName || order.PackageName || 'Express Foam Wash')
+    .replace(/\s*\([ÀA]\s*La\s*Carte\)/gi, '')
+    .trim();
   const gstRate = Number(company?.GSTPercentage ?? 0);
 
   // Parse À La Carte services string e.g. "Vomit & Odour Removal ($80.00), Interior Wipe-Down ($10.00)"

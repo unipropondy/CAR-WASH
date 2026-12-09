@@ -223,7 +223,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                   { borderColor: kioskTheme.primary },
                   isTallKiosk && styles.customerCardTall,
                   isLandscapeShort && styles.customerCardShort,
-                  isVeryNarrow && styles.customerCardVeryNarrow,
+                  isCompact && styles.customerCardVeryNarrow,
                 ]}
                 onPress={onSelectCustomer}
                 activeOpacity={0.92}
@@ -259,7 +259,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                   styles.customerImageBox,
                   isTallKiosk && styles.customerImageBoxTall,
                   isLandscapeShort && styles.customerImageBoxShort,
-                  isVeryNarrow && styles.customerImageBoxVeryNarrow,
+                  isCompact && styles.customerImageBoxVeryNarrow,
                 ]}>
                   <Image
                     source={customerImgSource}
@@ -274,11 +274,13 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                   styles.customerInfoBlock,
                   isTallKiosk && styles.customerInfoBlockTall,
                   isLandscapeShort && styles.customerInfoBlockShort,
+                  isCompact && styles.customerInfoBlockCompact,
                 ]}>
                   <Text style={[
                     styles.customerTitleText,
                     isTallKiosk && styles.customerTitleTextTall,
                     isLandscapeShort && styles.customerTitleTextShort,
+                    isCompact && styles.customerTextCentered,
                   ]}>
                     {customerTitle}
                   </Text>
@@ -287,6 +289,7 @@ export const Page1UserTypeScreen: React.FC<Page1UserTypeScreenProps> = ({
                     styles.customerDescText,
                     isTallKiosk && styles.customerDescTextTall,
                     isLandscapeShort && styles.customerDescTextShort,
+                    isCompact && styles.customerTextCentered,
                   ]}>
                     {customerDesc}
                   </Text>
@@ -621,6 +624,14 @@ const styles = StyleSheet.create({
   },
   customerInfoBlockTall: {
     marginLeft: 32,
+  },
+  customerInfoBlockCompact: {
+    marginLeft: 0,
+    alignItems: 'center',
+    width: '100%',
+  },
+  customerTextCentered: {
+    textAlign: 'center',
   },
   customerInfoBlockShort: {
     marginLeft: 14,
