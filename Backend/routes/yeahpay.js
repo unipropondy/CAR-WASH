@@ -33,6 +33,10 @@ function broadcastTerminalStatus(io, tableId, amount, isCard, result, isSplit, s
         message = `❌ ${result.msg || result.error || 'Payment declined'}`;
     }
 
+    const methodLabel = typeof isCard === 'string'
+        ? isCard
+        : (isCard ? 'YEAHPAY CARD' : 'YEAHPAY PAYNOW');
+
     console.log(`🔌 [Server] Broadcasting terminal sync for Table ${targetTableId} → Status: ${status}`);
     io.emit("terminal_payment_sync", {
         tableId: targetTableId,
@@ -40,7 +44,7 @@ function broadcastTerminalStatus(io, tableId, amount, isCard, result, isSplit, s
             tableId: targetTableId,
             status,
             message,
-            method: isCard ? 'YEAHPAY CARD' : 'YEAHPAY PAYNOW',
+            method: methodLabel,
             total: parseFloat(amount) || 0,
             isSplit: !!isSplit,
             splitRowId
@@ -112,6 +116,8 @@ async function resolveDeviceDetails(requestedDeviceSn, requestedSalt, payMode) {
                     ORDER BY CASE 
                         WHEN REPLACE(RTRIM(UPPER(PayMode)), ' ', '_') = REPLACE(UPPER(@payMode), ' ', '_') THEN 0
                         WHEN UPPER(@payMode) LIKE '%CARD%' AND RTRIM(UPPER(PayMode)) LIKE '%CARD%' THEN 1
+                        WHEN UPPER(@payMode) LIKE '%WECHAT%' AND RTRIM(UPPER(PayMode)) LIKE '%WECHAT%' THEN 1
+                        WHEN UPPER(@payMode) LIKE '%ALIPAY%' AND RTRIM(UPPER(PayMode)) LIKE '%ALIPAY%' THEN 1
                         WHEN (UPPER(@payMode) LIKE '%QR%' OR UPPER(@payMode) LIKE '%PAYNOW%') AND (RTRIM(UPPER(PayMode)) LIKE '%PAYNOW%' OR RTRIM(UPPER(PayMode)) LIKE '%QR%') THEN 1
                         ELSE 2
                     END;
@@ -286,12 +292,161 @@ router.post('/card-payment', async (req, res) => {
     }
 });
 
-// 3. Unified POS endpoint (supports both YEAHPAY_QR and YEAHPAY_CARD)
+// 3. WeChat Pay (WXZF)
+router.post('/wechat-payment', async (req, res) => {
+    try {
+        let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName, bizOrderId } = req.body;
+
+        if (orderId && (!amount || isNaN(amount))) {
+            const pool = await getPool();
+            const ord = await pool.request()
+                .input('orderId', sql.Int, parseInt(orderId, 10))
+                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
+            if (ord.recordset.length) {
+                amount = ord.recordset[0].TotalAmount;
+            }
+        }
+
+        const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_WECHAT');
+        deviceSn = resolved.deviceSn;
+        salt = resolved.salt;
+
+        if (!deviceSn) {
+            return res.status(400).json({
+                success: false,
+                code: -1,
+                msg: 'DeviceSN is required (configure in dbo.Paymode or pass in request)'
+            });
+        }
+
+        if (!amount || isNaN(amount)) {
+            return res.status(400).json({
+                success: false,
+                code: -1,
+                msg: 'Valid amount is required'
+            });
+        }
+
+        const result = await yeahpayService.processWeChatPayment({
+            amount,
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID,
+            bizOrderId
+        });
+
+        const io = req.io || req.app?.get('io');
+        broadcastTerminalStatus(io, tableId || orderId, amount, 'YEAHPAY WECHAT PAY', result, isSplit, splitRowId);
+
+        if ((result.success || result.code === 0) && orderId) {
+            await updateCarWashOrderPaid(orderId, 'YEAHPAY_WECHAT', result.bizOrderId, cashierName);
+        }
+
+        res.json(result);
+    } catch (error) {
+        console.error('❌ YeahPay WeChat Error:', error);
+        const failResult = { success: false, code: -1, msg: error.message };
+        const io = req.io || req.app?.get('io');
+        broadcastTerminalStatus(io, req.body.tableId || req.body.orderId, req.body.amount, 'YEAHPAY WECHAT PAY', failResult, req.body.isSplit, req.body.splitRowId);
+        res.status(500).json(failResult);
+    }
+});
+
+// 4. Alipay (ZFBZF)
+router.post('/alipay-payment', async (req, res) => {
+    try {
+        let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName, bizOrderId } = req.body;
+
+        if (orderId && (!amount || isNaN(amount))) {
+            const pool = await getPool();
+            const ord = await pool.request()
+                .input('orderId', sql.Int, parseInt(orderId, 10))
+                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
+            if (ord.recordset.length) {
+                amount = ord.recordset[0].TotalAmount;
+            }
+        }
+
+        const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_ALIPAY');
+        deviceSn = resolved.deviceSn;
+        salt = resolved.salt;
+
+        if (!deviceSn) {
+            return res.status(400).json({
+                success: false,
+                code: -1,
+                msg: 'DeviceSN is required (configure in dbo.Paymode or pass in request)'
+            });
+        }
+
+        if (!amount || isNaN(amount)) {
+            return res.status(400).json({
+                success: false,
+                code: -1,
+                msg: 'Valid amount is required'
+            });
+        }
+
+        const result = await yeahpayService.processAlipayPayment({
+            amount,
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID,
+            bizOrderId
+        });
+
+        const io = req.io || req.app?.get('io');
+        broadcastTerminalStatus(io, tableId || orderId, amount, 'YEAHPAY ALIPAY', result, isSplit, splitRowId);
+
+        if ((result.success || result.code === 0) && orderId) {
+            await updateCarWashOrderPaid(orderId, 'YEAHPAY_ALIPAY', result.bizOrderId, cashierName);
+        }
+
+        res.json(result);
+    } catch (error) {
+        console.error('❌ YeahPay Alipay Error:', error);
+        const failResult = { success: false, code: -1, msg: error.message };
+        const io = req.io || req.app?.get('io');
+        broadcastTerminalStatus(io, req.body.tableId || req.body.orderId, req.body.amount, 'YEAHPAY ALIPAY', failResult, req.body.isSplit, req.body.splitRowId);
+        res.status(500).json(failResult);
+    }
+});
+
+// 5. Order Inquiry (TRADE.QUERY.ORDER)
+router.post('/query', async (req, res) => {
+    try {
+        let { bizOrderId, bizRefundId, deviceSn, salt } = req.body;
+        if (!bizOrderId) {
+            return res.status(400).json({ success: false, code: -1, msg: 'bizOrderId is required for order inquiry' });
+        }
+        const resolved = await resolveDeviceDetails(deviceSn, salt, '');
+        deviceSn = resolved.deviceSn;
+        salt = resolved.salt;
+        if (!deviceSn) {
+            return res.status(400).json({ success: false, code: -1, msg: 'DeviceSN is required (configure in dbo.Paymode or pass in request)' });
+        }
+        const result = await yeahpayService.queryOrder({
+            bizOrderId,
+            bizRefundId: bizRefundId || '',
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID
+        });
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ success: false, code: -1, msg: error.message });
+    }
+});
+
+// 6. Unified POS endpoint (supports YEAHPAY_QR, YEAHPAY_CARD, YEAHPAY_WECHAT, YEAHPAY_ALIPAY)
 router.post('/process-payment', async (req, res) => {
-    const { payMode } = req.body || {};
-    const isCard = String(payMode).toUpperCase().includes('CARD');
-    if (isCard) {
+    const mode = String((req.body || {}).payMode || '').toUpperCase();
+    if (mode.includes('CARD')) {
         return router.handle(Object.assign(req, { url: '/card-payment' }), res);
+    } else if (mode.includes('WECHAT')) {
+        return router.handle(Object.assign(req, { url: '/wechat-payment' }), res);
+    } else if (mode.includes('ALIPAY')) {
+        return router.handle(Object.assign(req, { url: '/alipay-payment' }), res);
     } else {
         return router.handle(Object.assign(req, { url: '/paynow-payment' }), res);
     }

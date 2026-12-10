@@ -44,7 +44,6 @@ import { PosNavTab } from '../../pos/components/PosSidebar';
 import { DealerCreditHistoryView } from '../components/DealerCreditHistoryView';
 import { DealerCreditSettlementView } from '../components/DealerCreditSettlementView';
 import { DealerVehicleHistoryView } from '../components/DealerVehicleHistoryView';
-import { PermissionManagementView } from '../components/PermissionManagementView';
 import { OffersPromotionsView } from '../components/OffersPromotionsView';
 import { KioskSettingsView } from '../components/KioskSettingsView';
 
@@ -3062,15 +3061,6 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             User Group Master ({userGroups.length})
           </Text>
         </Pressable>
-        <Pressable
-          style={[styles.subTabPill, activeNav === 'permissions' && styles.subTabPillActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
-          onPress={() => navigateTo('permissions')}
-        >
-          <Ionicons name="lock-closed-outline" size={15} color={activeNav === 'permissions' ? C.white : C.textSec} />
-          <Text style={[styles.subTabPillText, activeNav === 'permissions' && styles.subTabPillTextActive]}>
-            Role Permissions
-          </Text>
-        </Pressable>
       </View>
 
       {/* Search Bar */}
@@ -3303,15 +3293,6 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           <Ionicons name="shield-checkmark-outline" size={15} color={activeNav === 'user-groups' ? C.white : C.textSec} />
           <Text style={[styles.subTabPillText, activeNav === 'user-groups' && styles.subTabPillTextActive]}>
             User Group Master ({userGroups.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[styles.subTabPill, activeNav === 'permissions' && styles.subTabPillActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
-          onPress={() => navigateTo('permissions')}
-        >
-          <Ionicons name="lock-closed-outline" size={15} color={activeNav === 'permissions' ? C.white : C.textSec} />
-          <Text style={[styles.subTabPillText, activeNav === 'permissions' && styles.subTabPillTextActive]}>
-            Role Permissions
           </Text>
         </Pressable>
       </View>
@@ -7551,8 +7532,6 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         return renderUsers();
       case 'user-groups':
         return renderUserGroups();
-      case 'permissions':
-        return <PermissionManagementView />;
       case 'paymodes':
         return (
           <ScrollView style={styles.scrollPane} contentContainerStyle={styles.scrollPad} keyboardShouldPersistTaps="handled">
@@ -7669,7 +7648,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             </View>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.sidebarUserName}>{loggedInUser?.userName || '123'}</Text>
+            <Text style={styles.sidebarUserName}>
+              {loggedInUser?.fullName ||
+                users.find((u) => u.userId === loggedInUser?.userId || u.userName === loggedInUser?.userName)?.fullName ||
+                loggedInUser?.userName ||
+                '123'}
+            </Text>
             <Text style={styles.sidebarUserRole}>{loggedInUser?.userGroupName || 'Administrator'}</Text>
           </View>
           {onLogout && (
@@ -7748,7 +7732,12 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             <View style={styles.adminAvatarDot}>
               <Ionicons name="person" size={12} color={C.white} />
             </View>
-            <Text style={styles.adminBadgeText}>{loggedInUser?.userName || 'Admin'}</Text>
+            <Text style={styles.adminBadgeText}>
+              {loggedInUser?.fullName ||
+                users.find((u) => u.userId === loggedInUser?.userId || u.userName === loggedInUser?.userName)?.fullName ||
+                loggedInUser?.userName ||
+                'Admin'}
+            </Text>
             <View style={styles.adminOnlineDot} />
           </View>
           {onLogout && (
@@ -8294,7 +8283,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: { color: C.white, fontSize: 16, fontWeight: '800' },
   modalScrollBody: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
     width: '100%',
   },
   modalScrollContent: {

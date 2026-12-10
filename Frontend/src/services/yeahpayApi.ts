@@ -2,11 +2,12 @@ import { apiFetch, getApiBaseUrl } from './apiConfig';
 
 export interface ProcessYeahPayRequest {
   orderId?: number;
-  payMode: 'YEAHPAY_QR' | 'YEAHPAY_CARD' | string;
+  payMode: 'YEAHPAY_QR' | 'YEAHPAY_CARD' | 'YEAHPAY_WECHAT' | 'YEAHPAY_ALIPAY' | string;
   cashierName?: string;
   amount?: number;
   deviceSn?: string;
   salt?: string;
+  bizOrderId?: string;
   timeoutMs?: number;
 }
 
@@ -32,8 +33,14 @@ export async function processYeahPayPayment(
   token?: string,
   timeoutMs: number = 180000
 ): Promise<YeahPayResponse> {
-  const isCard = String(payload.payMode).toUpperCase().includes('CARD');
-  const endpoint = isCard ? '/api/yeahpay/card-payment' : '/api/yeahpay/paynow-payment';
+  const mode = String(payload.payMode).toUpperCase();
+  const endpoint = mode.includes('CARD')
+    ? '/api/yeahpay/card-payment'
+    : mode.includes('WECHAT')
+      ? '/api/yeahpay/wechat-payment'
+      : mode.includes('ALIPAY')
+        ? '/api/yeahpay/alipay-payment'
+        : '/api/yeahpay/paynow-payment';
   const url = `${getApiBaseUrl()}${endpoint}`;
 
   const headers: Record<string, string> = {
@@ -58,6 +65,36 @@ export async function processYeahPayPayment(
   const json = await res.json();
   if (!res.ok || (!json.success && json.code !== 0)) {
     throw new Error(json.msg || json.message || `YeahPay payment failed (HTTP ${res.status})`);
+  }
+
+  return json;
+}
+
+export async function queryYeahPayOrder(
+  payload: { bizOrderId: string; bizRefundId?: string; deviceSn?: string; salt?: string },
+  token?: string
+): Promise<YeahPayResponse> {
+  const url = `${getApiBaseUrl()}/api/yeahpay/query`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await apiFetch(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    },
+    30000
+  );
+
+  const json = await res.json();
+  if (!res.ok || (!json.success && json.code !== 0)) {
+    throw new Error(json.msg || json.message || `YeahPay query failed (HTTP ${res.status})`);
   }
 
   return json;

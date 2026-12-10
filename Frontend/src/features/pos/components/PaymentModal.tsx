@@ -8,7 +8,8 @@ import {
   Modal, 
   ActivityIndicator, 
   Alert, 
-  ScrollView 
+  ScrollView,
+  Image
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RED_BAY_COLORS } from '../../../theme/colors';
@@ -16,6 +17,8 @@ import { makeShadow } from '../../../theme/shadows';
 import { PosOrder, PaymentMethodType } from '../../../types/pos.types';
 import { processYeahPayPayment } from '../../../services/yeahpayApi';
 import { updateOrderPayment } from '../../../services/carwashOrderApi';
+import { fetchAllPaymodes, PaymodeRecord } from '../../../services/paymodeApi';
+import { getApiBaseUrl } from '../../../services/apiConfig';
 
 interface PaymentModalProps {
   visible: boolean;
@@ -34,17 +37,49 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   currentLanguage = 'EN',
   cashierName = 'Cashier',
 }) => {
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('YEAHPAY_QR');
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('CASH');
+  const [paymodes, setPaymodes] = useState<PaymodeRecord[]>([]);
+  const [loadingPaymodes, setLoadingPaymodes] = useState<boolean>(false);
   const [cashTendered, setCashTendered] = useState<number>(50.0);
   const [cashInputStr, setCashInputStr] = useState<string>('50.00');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [statusPrompt, setStatusPrompt] = useState<string>('');
 
   useEffect(() => {
+    fetchAllPaymodes(false)
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setPaymodes(list);
+          setSelectedMethod((prev) => (list.some((p) => p.payMode === prev) ? prev : list[0].payMode));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (visible && order) {
       const initAmt = Number(order.totalAmount || 0);
       setCashTendered(initAmt);
       setCashInputStr(initAmt.toFixed(2));
+      if (paymodes.length === 0) {
+        setLoadingPaymodes(true);
+      }
+      fetchAllPaymodes(false)
+        .then((list) => {
+          if (Array.isArray(list) && list.length > 0) {
+            setPaymodes(list);
+            const hasCurrent = list.some((p) => p.payMode === selectedMethod);
+            if (!hasCurrent) {
+              setSelectedMethod(list[0].payMode);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn('[PaymentModal] Failed to load paymodes, using defaults:', err?.message);
+        })
+        .finally(() => {
+          setLoadingPaymodes(false);
+        });
     }
   }, [visible, order?.id, order?.totalAmount]);
 
@@ -107,7 +142,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     try {
       setIsProcessing(true);
 
-      if (selectedMethod === 'CASH') {
+      const selectedPaymodeObj = paymodes.find((p) => p.payMode === selectedMethod);
+      const upperMethod = String(selectedMethod).toUpperCase();
+      const isYeahPayMethod =
+        Boolean(selectedPaymodeObj?.yeahPayEnabled) ||
+        upperMethod.includes('YEAHPAY') ||
+        upperMethod.includes('WECHAT') ||
+        upperMethod.includes('ALIPAY') ||
+        upperMethod === 'PAYNOW';
+
+      if (upperMethod === 'CASH') {
         setStatusPrompt('Confirming Cash payment...');
         await updateOrderPayment(numericOrderId, {
           payMode: 'CASH',
@@ -115,18 +159,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           changedBy: cashierName,
           remarks: `Cash tendered $${cashTendered.toFixed(2)}, change $${changeDue.toFixed(2)}`,
         });
-      } else {
+      } else if (isYeahPayMethod) {
         // YeahPay Terminal Flow
         setStatusPrompt(
-          selectedMethod === 'YEAHPAY_QR'
-            ? '📱 Scan PayNow QR on terminal...'
-            : '💳 Tap or Insert Card on terminal...'
+          upperMethod.includes('WECHAT')
+            ? '💬 Scan WeChat Pay QR on terminal...'
+            : upperMethod.includes('ALIPAY')
+              ? '💙 Scan Alipay QR on terminal...'
+              : upperMethod.includes('CARD')
+                ? '💳 Tap or Insert Card on terminal...'
+                : '📱 Scan PayNow QR on terminal...'
         );
 
         await processYeahPayPayment({
           orderId: numericOrderId,
-          payMode: selectedMethod as 'YEAHPAY_QR' | 'YEAHPAY_CARD',
+          payMode: selectedMethod,
+          deviceSn: selectedPaymodeObj?.deviceSN,
+          salt: selectedPaymodeObj?.deviceSalt,
           cashierName,
+        });
+      } else {
+        setStatusPrompt(`Confirming ${selectedPaymodeObj?.description || selectedMethod} payment...`);
+        await updateOrderPayment(numericOrderId, {
+          payMode: selectedMethod,
+          confirmPaid: true,
+          changedBy: cashierName,
+          remarks: `Paid via ${selectedPaymodeObj?.description || selectedMethod}`,
         });
       }
 
@@ -145,17 +203,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="fade" transparent>
+    <Modal visible={visible} animationType="none" transparent>
       <View style={styles.overlay}>
         <View style={styles.container}>
-          {/* Top Brand Accent Line */}
-          <View style={styles.topAccentBar} />
-
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleGroup}>
               <View style={styles.headerIconCircle}>
-                <Ionicons name="card" size={20} color="#FFFFFF" />
+                <Ionicons name="card-outline" size={20} color={RED_BAY_COLORS.primary} />
               </View>
               <View>
                 <Text style={styles.headerTitle}>
@@ -166,7 +221,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     <Text style={styles.orderNoPillText}>#{order.orderNumber}</Text>
                   </View>
                   <View style={styles.platePill}>
-                    <Ionicons name="car-outline" size={13} color="#94A3B8" style={{ marginRight: 4 }} />
+                    <Ionicons name="car-outline" size={13} color="#64748B" style={{ marginRight: 4 }} />
                     <Text style={styles.platePillText}>{order.vehiclePlate || 'WALK-IN'}</Text>
                   </View>
                   {order.customerName ? (
@@ -199,91 +254,108 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           >
             {/* Step 1: Payment Method Tabs */}
             <Text style={styles.sectionHeading}>SELECT PAYMENT METHOD</Text>
-            <View style={styles.methodsRow}>
-              {/* YeahPay PayNow QR */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'YEAHPAY_QR' && styles.methodCardActive,
-                ]}
-                onPress={() => !isProcessing && setSelectedMethod('YEAHPAY_QR')}
-                activeOpacity={0.8}
-                disabled={isProcessing}
-              >
-                {selectedMethod === 'YEAHPAY_QR' && (
-                  <View style={styles.cardActiveCheck}>
-                    <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                  </View>
-                )}
-                <View style={[styles.methodIconCircle, selectedMethod === 'YEAHPAY_QR' && styles.methodIconCircleActive]}>
-                  <Ionicons 
-                    name="qr-code-outline" 
-                    size={22} 
-                    color={selectedMethod === 'YEAHPAY_QR' ? RED_BAY_COLORS.primary : '#475569'} 
-                  />
-                </View>
-                <Text style={[styles.methodTitle, selectedMethod === 'YEAHPAY_QR' && styles.methodTitleActive]}>
-                  YeahPay QR
-                </Text>
-                <Text style={styles.methodSub}>PayNow / SGQR</Text>
-              </TouchableOpacity>
+            {loadingPaymodes && paymodes.length === 0 ? (
+              <View style={{ paddingVertical: 24, alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator size="small" color={RED_BAY_COLORS.primary} />
+              </View>
+            ) : (
+            <View style={[styles.methodsRow, { flexWrap: 'wrap' }]}>
+              {(paymodes.length > 0
+                ? paymodes
+                : ([
+                    { payMode: 'YEAHPAY_QR', description: 'YeahPay QR' },
+                    { payMode: 'YEAHPAY_CARD', description: 'YeahPay Card' },
+                    { payMode: 'CASH', description: 'Cash' },
+                  ] as PaymodeRecord[])
+              ).map((pm) => {
+                const modeKey = pm.payMode;
+                const upper = String(modeKey).toUpperCase();
+                const isSelected = selectedMethod === modeKey;
+                const iconName: any = upper.includes('CASH')
+                  ? 'cash-outline'
+                  : upper.includes('CARD')
+                    ? 'card-outline'
+                    : upper.includes('QR') || upper.includes('PAYNOW') || upper.includes('WECHAT') || upper.includes('ALIPAY')
+                      ? 'qr-code-outline'
+                      : 'wallet-outline';
+                const subLabel = upper.includes('WECHAT')
+                  ? 'WeChat Pay'
+                  : upper.includes('ALIPAY')
+                    ? 'Alipay'
+                    : upper.includes('CARD')
+                      ? 'Contactless / Chip'
+                      : upper.includes('CASH')
+                        ? 'Exact & Notes'
+                        : upper.includes('QR') || upper.includes('PAYNOW')
+                          ? 'PayNow / SGQR'
+                          : pm.code || 'Terminal / Manual';
 
-              {/* YeahPay Card Terminal */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'YEAHPAY_CARD' && styles.methodCardActive,
-                ]}
-                onPress={() => !isProcessing && setSelectedMethod('YEAHPAY_CARD')}
-                activeOpacity={0.8}
-                disabled={isProcessing}
-              >
-                {selectedMethod === 'YEAHPAY_CARD' && (
-                  <View style={styles.cardActiveCheck}>
-                    <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                  </View>
-                )}
-                <View style={[styles.methodIconCircle, selectedMethod === 'YEAHPAY_CARD' && styles.methodIconCircleActive]}>
-                  <Ionicons 
-                    name="card-outline" 
-                    size={22} 
-                    color={selectedMethod === 'YEAHPAY_CARD' ? RED_BAY_COLORS.primary : '#475569'} 
-                  />
-                </View>
-                <Text style={[styles.methodTitle, selectedMethod === 'YEAHPAY_CARD' && styles.methodTitleActive]}>
-                  YeahPay Card
-                </Text>
-                <Text style={styles.methodSub}>Contactless / Chip</Text>
-              </TouchableOpacity>
+                const brandColor = upper.includes('WECHAT')
+                  ? '#16A34A'
+                  : upper.includes('ALIPAY')
+                    ? '#0284C7'
+                    : upper.includes('CASH')
+                      ? '#059669'
+                      : upper.includes('CARD')
+                        ? '#4F46E5'
+                        : RED_BAY_COLORS.primary;
 
-              {/* Cash */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'CASH' && styles.methodCardActive,
-                ]}
-                onPress={() => !isProcessing && setSelectedMethod('CASH')}
-                activeOpacity={0.8}
-                disabled={isProcessing}
-              >
-                {selectedMethod === 'CASH' && (
-                  <View style={styles.cardActiveCheck}>
-                    <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                  </View>
-                )}
-                <View style={[styles.methodIconCircle, selectedMethod === 'CASH' && styles.methodIconCircleActive]}>
-                  <Ionicons 
-                    name="cash-outline" 
-                    size={22} 
-                    color={selectedMethod === 'CASH' ? RED_BAY_COLORS.primary : '#475569'} 
-                  />
-                </View>
-                <Text style={[styles.methodTitle, selectedMethod === 'CASH' && styles.methodTitleActive]}>
-                  Cash
-                </Text>
-                <Text style={styles.methodSub}>Exact & Notes</Text>
-              </TouchableOpacity>
+                const rawImg = pm.paymodeImage ? String(pm.paymodeImage).trim() : '';
+                const imgUri = rawImg
+                  ? rawImg.startsWith('http') || rawImg.startsWith('data:')
+                    ? rawImg
+                    : `${getApiBaseUrl()}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`
+                  : '';
+
+                return (
+                  <TouchableOpacity
+                    key={modeKey}
+                    style={[
+                      styles.methodCard,
+                      isSelected && [styles.methodCardActive, { borderColor: brandColor }],
+                    ]}
+                    onPress={() => !isProcessing && setSelectedMethod(modeKey)}
+                    activeOpacity={0.8}
+                    disabled={isProcessing}
+                  >
+                    <View
+                      style={[
+                        styles.methodIconCircle,
+                        { backgroundColor: isSelected ? `${brandColor}18` : '#F1F5F9' },
+                      ]}
+                    >
+                      {imgUri ? (
+                        <Image
+                          source={{ uri: imgUri }}
+                          style={{ width: 24, height: 24, borderRadius: 6 }}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <Ionicons
+                          name={iconName}
+                          size={20}
+                          color={isSelected ? brandColor : '#475569'}
+                        />
+                      )}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text
+                        style={[styles.methodTitle, isSelected && { color: brandColor }]}
+                        numberOfLines={1}
+                      >
+                        {pm.description || pm.payMode}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <View style={[styles.cardActiveCheck, { backgroundColor: brandColor }]}>
+                        <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+            )}
 
             {/* In-Flight Processing Banner */}
             {isProcessing && (
@@ -294,7 +366,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             )}
 
             {/* Dynamic Center Panel based on selected method */}
-            {selectedMethod === 'YEAHPAY_QR' && (
+            {!(loadingPaymodes && paymodes.length === 0) && selectedMethod === 'YEAHPAY_QR' && (
               <View style={styles.qrDisplayBox}>
                 {/* Visual Singapore PayNow / SGQR Card */}
                 <View style={styles.qrVisualContainer}>
@@ -538,8 +610,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <View style={styles.footer}>
             <TouchableOpacity 
               style={styles.cancelBtn} 
-              onPress={onClose}
-              disabled={isProcessing}
+              onPress={() => {
+                setIsProcessing(false);
+                setStatusPrompt('');
+                onClose();
+              }}
               activeOpacity={0.7}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
@@ -583,22 +658,21 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     maxHeight: '92%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: 'hidden',
-    ...makeShadow('#000000', { width: 0, height: 12 }, 0.25, 24, 10),
-  },
-  topAccentBar: {
-    height: 4,
-    backgroundColor: RED_BAY_COLORS.primary,
-    width: '100%',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    ...makeShadow('#0F172A', { width: 0, height: 16 }, 0.16, 32, 12),
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#0F172A',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 22,
     paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   headerTitleGroup: {
     flexDirection: 'row',
@@ -606,37 +680,39 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: RED_BAY_COLORS.primary,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 0.3,
+    color: '#0F172A',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   headerMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginTop: 4,
   },
   orderNoPill: {
-    backgroundColor: 'rgba(237, 7, 18, 0.2)',
+    backgroundColor: '#FEF2F2',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(237, 7, 18, 0.4)',
+    borderColor: '#FECACA',
   },
   orderNoPillText: {
-    color: '#FCA5A5',
+    color: RED_BAY_COLORS.primary,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   platePill: {
     flexDirection: 'row',
@@ -670,11 +746,11 @@ const styles = StyleSheet.create({
     borderColor: '#334155',
   },
   scrollBody: {
-    maxHeight: 520,
+    maxHeight: 560,
   },
   bodyContent: {
-    padding: 20,
-    gap: 16,
+    padding: 18,
+    gap: 14,
   },
   sectionHeading: {
     fontSize: 11,
@@ -684,62 +760,63 @@ const styles = StyleSheet.create({
   },
   methodsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
   },
   methodCard: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    flexGrow: 1,
+    flexBasis: '48%',
+    minWidth: 160,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 2,
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderWidth: 1.5,
     borderColor: '#E2E8F0',
     position: 'relative',
-    ...makeShadow('#0F172A', { width: 0, height: 2 }, 0.04, 6, 1),
+    ...makeShadow('#0F172A', { width: 0, height: 2 }, 0.04, 8, 1),
   },
   methodCardActive: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#F8FAFC',
     borderColor: RED_BAY_COLORS.primary,
-    ...makeShadow(RED_BAY_COLORS.primary, { width: 0, height: 4 }, 0.15, 10, 2),
+    ...makeShadow('#0F172A', { width: 0, height: 4 }, 0.08, 12, 2),
   },
   cardActiveCheck: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: RED_BAY_COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 4,
   },
   methodIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#EDF2F7',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
   methodIconCircleActive: {
     backgroundColor: '#FEE2E2',
   },
   methodTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   methodTitleActive: {
     color: RED_BAY_COLORS.primary,
   },
   methodSub: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '500',
     color: '#64748B',
-    marginTop: 2,
-    textAlign: 'center',
+    marginTop: 1,
   },
   terminalProcessingBanner: {
     flexDirection: 'row',
@@ -1077,6 +1154,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#0F172A',
     paddingVertical: 0,
+    borderWidth: 0,
+    outlineStyle: 'none' as any,
   },
   cashClearChip: {
     backgroundColor: '#E2E8F0',
@@ -1098,13 +1177,13 @@ const styles = StyleSheet.create({
   },
   numpadKey: {
     flex: 1,
-    height: 40,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 8,
+    height: 36,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: '#CBD5E1',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   numpadKeyAction: {
     backgroundColor: '#E2E8F0',

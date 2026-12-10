@@ -123,6 +123,71 @@ Mgo5r6wk1g3/psKWDtPmVOw5
         return { ...res, bizOrderId: finalBizOrderId };
     }
 
+    async processWeChatPayment({ amount, deviceSn, salt, appId, bizOrderId }) {
+        console.log('💬 processWeChatPayment called');
+        console.log('   Amount:', amount);
+        console.log('   DeviceSN:', deviceSn);
+
+        const finalBizOrderId = bizOrderId || `WXZF${Date.now()}${Math.random().toString(36).substr(2, 8)}`;
+        const requestData = {
+            paymentRequest: {
+                amount: parseFloat(amount).toFixed(2).toString(),
+                bizOrderId: finalBizOrderId
+            }
+        };
+
+        const res = await this.sendRequest({
+            action: process.env.YEAHPAY_WECHAT_ACTION || 'TRADE.QRCODE.WXZF',
+            data: requestData,
+            deviceSn,
+            salt,
+            appId
+        });
+
+        return { ...res, bizOrderId: finalBizOrderId };
+    }
+
+    async processAlipayPayment({ amount, deviceSn, salt, appId, bizOrderId }) {
+        console.log('💙 processAlipayPayment called');
+        console.log('   Amount:', amount);
+        console.log('   DeviceSN:', deviceSn);
+
+        const finalBizOrderId = bizOrderId || `ZFBZF${Date.now()}${Math.random().toString(36).substr(2, 8)}`;
+        const requestData = {
+            paymentRequest: {
+                amount: parseFloat(amount).toFixed(2).toString(),
+                bizOrderId: finalBizOrderId
+            }
+        };
+
+        const res = await this.sendRequest({
+            action: process.env.YEAHPAY_ALIPAY_ACTION || 'TRADE.QRCODE.ZFBZF',
+            data: requestData,
+            deviceSn,
+            salt,
+            appId
+        });
+
+        return { ...res, bizOrderId: finalBizOrderId };
+    }
+
+    async queryOrder({ bizOrderId, bizRefundId = '', deviceSn, salt, appId }) {
+        const requestData = {
+            orderQueryRequest: {
+                bizOrderId,
+                bizRefundId: bizRefundId || ''
+            }
+        };
+
+        return await this.sendRequest({
+            action: 'TRADE.QUERY.ORDER',
+            data: requestData,
+            deviceSn,
+            salt,
+            appId
+        });
+    }
+
     async sendRequest({ action, data, deviceSn, salt = '', appId }) {
         console.log(`[YeahPay] Sending ${action} for device ${deviceSn}`);
         

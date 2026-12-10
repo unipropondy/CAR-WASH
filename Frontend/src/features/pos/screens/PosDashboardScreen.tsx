@@ -1850,9 +1850,38 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       selectedOrderForView.statusCode !== 80 &&
                       selectedOrderForView.paymentStatus !== 'CANCELLED' &&
                       (selectedOrderForView.statusCode == null || selectedOrderForView.statusCode <= 20) && (
-                      <>
+                      <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
                         <TouchableOpacity
-                          style={[styles.completeWashBtn, { backgroundColor: '#ED0712' }]}
+                          style={{
+                            flex: 1,
+                            height: 44,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                            backgroundColor: '#FFFFFF',
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            paddingHorizontal: 12,
+                          }}
+                          onPress={() => handleCancelOrder(selectedOrderForView)}
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons name="close-circle-outline" size={16} color="#64748B" style={{ marginRight: 6 }} />
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#475569' }}>Cancel Order</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={{
+                            flex: 1.4,
+                            height: 44,
+                            borderRadius: 10,
+                            backgroundColor: '#ED0712',
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            paddingHorizontal: 16,
+                          }}
                           onPress={() => {
                             const target = selectedOrderForView;
                             setViewModalVisible(false);
@@ -1860,19 +1889,10 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                           }}
                           activeOpacity={0.8}
                         >
-                          <Ionicons name="card-outline" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
-                          <Text style={styles.completeWashText}>Collect Payment</Text>
+                          <Ionicons name="card-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>Collect Payment</Text>
                         </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.cancelOrderBtn}
-                          onPress={() => handleCancelOrder(selectedOrderForView)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="close-circle-outline" size={17} color="#DC2626" style={{ marginRight: 6 }} />
-                          <Text style={styles.cancelOrderBtnText}>Cancel Order</Text>
-                        </TouchableOpacity>
-                      </>
+                      </View>
                     )}
 
                     {/* If Credit Account OR Paid & Waiting for bay assignment: Show Select Bay button */}
