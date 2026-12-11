@@ -1,5 +1,7 @@
 const { sql, getPool } = require('../config/db');
-const yeahpayService = require('../services/yeahpay.service');
+const YeahPayService = require('../services/yeahpay.service');
+const FIXED_APP_ID = process.env.APP_ID || process.env.YEAPAY_APP_ID || 'bin38m42efz4ta6f';
+const yeahpayService = new YeahPayService();
 const socketService = require('../utils/socketService');
 
 let addonTablesEnsured = false;
@@ -824,22 +826,44 @@ async function payOrderAddonsYeahPay(req, res) {
 
     const deviceSn = pmRes.recordset[0]?.DeviceSN || process.env.YEAHPAY_DEVICE_SN || '1234567890';
     const salt = pmRes.recordset[0]?.DeviceSalt || process.env.YEAHPAY_DEVICE_SALT || '';
-    const outTradeNo = `${order.OrderNo}-ADD-${Date.now().toString().slice(-6)}`;
+    const safeOrderNo = String(order.OrderNo || order.OrderId).replace(/[^a-zA-Z0-9]/g, '');
+    const outTradeNo = `CW${safeOrderNo}ADD${Date.now().toString().slice(-6)}`;
+
+    const isWeChat = normalizedMode.includes('WECHAT');
+    const isAlipay = normalizedMode.includes('ALIPAY');
 
     let gatewayRes;
     if (isCard) {
       gatewayRes = await yeahpayService.processCardPayment({
-        outTradeNo,
-        totalFee: chargeAmount,
+        amount: chargeAmount,
         deviceSn,
         salt,
+        appId: FIXED_APP_ID,
+        bizOrderId: outTradeNo,
+      });
+    } else if (isWeChat) {
+      gatewayRes = await yeahpayService.processWeChatPayment({
+        amount: chargeAmount,
+        deviceSn,
+        salt,
+        appId: FIXED_APP_ID,
+        bizOrderId: outTradeNo,
+      });
+    } else if (isAlipay) {
+      gatewayRes = await yeahpayService.processAlipayPayment({
+        amount: chargeAmount,
+        deviceSn,
+        salt,
+        appId: FIXED_APP_ID,
+        bizOrderId: outTradeNo,
       });
     } else {
       gatewayRes = await yeahpayService.processPayNowPayment({
-        outTradeNo,
-        totalFee: chargeAmount,
+        amount: chargeAmount,
         deviceSn,
         salt,
+        appId: FIXED_APP_ID,
+        bizOrderId: outTradeNo,
       });
     }
 
@@ -861,7 +885,7 @@ async function payOrderAddonsYeahPay(req, res) {
         `);
       return res.status(402).json({
         success: false,
-        message: gatewayRes?.message || gatewayRes?.returnMsg || 'Terminal payment was declined or cancelled.',
+        message: gatewayRes?.msg || gatewayRes?.message || gatewayRes?.returnMsg || 'Terminal payment was declined or cancelled.',
         gateway: gatewayRes,
       });
     }

@@ -76,16 +76,35 @@ async function processOrderPayment(req, res) {
     }
 
     // 3. Determine YeahPay method
-    const isCard = String(payMode).toUpperCase().includes('CARD');
+    const upperMode = String(payMode).toUpperCase();
+    const isCard = upperMode.includes('CARD');
+    const isWeChat = upperMode.includes('WECHAT');
+    const isAlipay = upperMode.includes('ALIPAY');
     const amount = Number(order.TotalAmount).toFixed(2);
     const bizOrderId = `CW_${order.OrderNo || order.OrderId}_${Date.now().toString().slice(-5)}`;
 
-    console.log(`[YeahPay] Dispatching ${isCard ? 'CARD' : 'PAYNOW'} to Terminal ${deviceSn} for Order #${order.OrderId} ($${amount})`);
+    console.log(`[YeahPay] Dispatching ${upperMode} to Terminal ${deviceSn} for Order #${order.OrderId} ($${amount})`);
 
     // 4. Send request via YeahPayService instance
     let result;
     if (isCard) {
       result = await yeahpayService.processCardPayment({
+        amount,
+        deviceSn,
+        salt,
+        appId: FIXED_APP_ID,
+        bizOrderId
+      });
+    } else if (isWeChat) {
+      result = await yeahpayService.processWeChatPayment({
+        amount,
+        deviceSn,
+        salt,
+        appId: FIXED_APP_ID,
+        bizOrderId
+      });
+    } else if (isAlipay) {
+      result = await yeahpayService.processAlipayPayment({
         amount,
         deviceSn,
         salt,

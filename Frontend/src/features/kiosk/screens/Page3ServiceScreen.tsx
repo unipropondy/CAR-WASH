@@ -256,6 +256,7 @@ export const DEALER_ADDONS = ALL_A_LA_CARTE_SERVICES;
 interface Page3ServiceScreenProps {
   initialCategory?: ServiceCategory;
   initialPackage?: ServicePackage;
+  initialAdditionalServices?: string;
   initialStep?: 'CATEGORIES' | 'PACKAGES';
   isDealer?: boolean;
   dealer?: DealerOption;
@@ -342,6 +343,7 @@ function getCategoryBullets(description?: string | null): string[] {
 export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   initialCategory,
   initialPackage,
+  initialAdditionalServices,
   initialStep,
   isDealer = false,
   dealer,
@@ -452,6 +454,21 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   // Committed selected add-ons (after clicking Confirm in the modal)
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [addonsList, setAddonsList] = useState<ALaCarteServiceOption[]>([]);
+
+  useEffect(() => {
+    if (!initialAdditionalServices || addonsList.length === 0 || selectedAddonIds.length > 0) return;
+    const names = initialAdditionalServices
+      .split(',')
+      .map((s) => s.replace(/\s*\(\$[\d.]+\)\s*$/, '').trim().toLowerCase())
+      .filter(Boolean);
+    const matchedIds = addonsList
+      .filter((a) => names.includes(a.name.trim().toLowerCase()))
+      .map((a) => a.id);
+    if (matchedIds.length > 0) {
+      setSelectedAddonIds(matchedIds);
+      setPendingAddonIds(matchedIds);
+    }
+  }, [initialAdditionalServices, addonsList]);
   const [packageAddonsList, setPackageAddonsList] = useState<ALaCarteServiceOption[] | null>(null);
 
   // À La Carte popup modal state & bottom-sheet animation
@@ -660,11 +677,24 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
   const [isNavigating, setIsNavigating] = useState(false);
 
   const handleSelectCategory = (cat: ServiceCategory) => {
+    const isDifferentCategory =
+      !selectedCategory ||
+      selectedCategory.serviceCategoryId !== cat.serviceCategoryId ||
+      selectedCategory.id !== cat.id;
+
     setIsNavigating(false);
     setSelectedCategory(cat);
     setSelectedServiceCategoryId(cat.serviceCategoryId);
-    setSelectedPackage(undefined);
-    setSelectedAddonIds([]);
+
+    if (isDifferentCategory) {
+      setSelectedPackage(undefined);
+      setSelectedAddonIds([]);
+      setPendingAddonIds([]);
+      setPackageAddonsList(null);
+      setActiveAddonTab('ALL');
+      setShowALaCarteModal(false);
+    }
+
     setViewStep('PACKAGES');
     loadPackagesForCategory(cat.serviceCategoryId);
   };
@@ -677,6 +707,13 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
    * 4. Open the À La Carte popup modal
    */
   const handleSelectPackage = async (pkg: ServicePackage) => {
+    const isDifferentPackage =
+      selectedPackage &&
+      (selectedPackage.packageId !== pkg.packageId || selectedPackage.id !== pkg.id);
+    if (isDifferentPackage) {
+      setSelectedAddonIds([]);
+      setPendingAddonIds([]);
+    }
     setSelectedPackage(pkg);
     setActiveAddonTab('ALL');
 
@@ -720,7 +757,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
         .filter((a) => a.packageStatus !== 'ALREADY_INCLUDED' && a.packageStatus !== 'NOT_AVAILABLE')
         .map((a) => a.id)
     );
-    const cleanedAddons = selectedAddonIds.filter((id) => selectableIdSet.has(id));
+    const cleanedAddons = isDifferentPackage ? [] : selectedAddonIds.filter((id) => selectableIdSet.has(id));
 
     setSelectedAddonIds(cleanedAddons);
     setPendingAddonIds(cleanedAddons);
@@ -1766,99 +1803,6 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
                     </>
                   )}
 
-                  {/* Sticky / Inline Summary & Continue Bar */}
-                  <View style={[
-                    styles.aLaCarteModalFooter,
-                    { borderRadius: 20, marginTop: 24, marginBottom: 20 },
-                    !footerIsStacked && styles.aLaCarteModalFooterWide,
-                  ]}>
-                    {footerIsStacked ? (
-                      <>
-                        <View style={styles.footerPriceBanner}>
-                          <View style={styles.footerPriceDetails}>
-                            <Text style={styles.footerBaseText}>
-                              Selected Services: <Text style={styles.footerBaseAmount}>{pendingAddonIds.length} item(s)</Text>
-                            </Text>
-                            {aLaCarteAddonsTotal > 0 && (
-                              <View style={{ marginTop: 2 }}>
-                                {addonBreakdownText ? (
-                                  <Text style={styles.footerBreakdownSub}>
-                                    {addonBreakdownText}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            )}
-                          </View>
-                          <View style={styles.footerTotalPill}>
-                            <Text style={styles.footerTotalPillLabel}>TOTAL</Text>
-                            <Text style={styles.footerTotalPillVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.footerStackedBtnRow}>
-                          <TouchableOpacity
-                            style={styles.footerStackedCancelBtn}
-                            onPress={() => setViewStep('CATEGORIES')}
-                          >
-                            <Text style={styles.aLaCarteSkipBtnText}>Back to Categories</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[
-                              styles.footerStackedConfirmBtn,
-                              pendingAddonIds.length === 0 && { opacity: 0.6 },
-                            ]}
-                            onPress={handleDirectALaCarteContinue}
-                          >
-                            <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
-                            <Text style={styles.aLaCarteConfirmBtnText}>
-                              {pendingAddonIds.length === 0 ? 'Select Services to Continue' : 'Continue to Payment'}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                    ) : (
-                      <>
-                        <View style={styles.aLaCartePriceCol}>
-                          <View style={styles.aLaCartePriceRow}>
-                            <Text style={styles.aLaCartePriceLabel}>
-                              Selected Services ({pendingAddonIds.length}):
-                            </Text>
-                            <Text style={styles.aLaCartePriceVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
-                          </View>
-                          {pendingAddonIds.length > 0 && addonBreakdownText ? (
-                            <Text style={styles.footerBreakdownSub}>
-                              {addonBreakdownText}
-                            </Text>
-                          ) : null}
-                          <View style={[styles.aLaCartePriceRow, styles.aLaCarteTotalRow]}>
-                            <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
-                            <Text style={styles.aLaCarteTotalVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.aLaCarteFooterBtns}>
-                          <TouchableOpacity
-                            style={styles.aLaCarteSkipBtn}
-                            onPress={() => setViewStep('CATEGORIES')}
-                          >
-                            <Text style={styles.aLaCarteSkipBtnText}>Back to Categories</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[
-                              styles.aLaCarteConfirmBtn,
-                              pendingAddonIds.length === 0 && { opacity: 0.6 },
-                            ]}
-                            onPress={handleDirectALaCarteContinue}
-                          >
-                            <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
-                            <Text style={styles.aLaCarteConfirmBtnText}>
-                              {pendingAddonIds.length === 0 ? 'Select Services to Continue' : 'Continue to Payment'}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                    )}
-                  </View>
                 </View>
               ) : (
                 <>
@@ -1992,6 +1936,101 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
 
         </View>
       </ScrollView>
+
+      {/* Fixed Bottom Summary & Continue Bar for À La Carte Services */}
+      {viewStep === 'PACKAGES' && isALaCarteCategory && (
+        <View style={[
+          styles.aLaCarteModalFooter,
+          !footerIsStacked && styles.aLaCarteModalFooterWide,
+        ]}>
+          {footerIsStacked ? (
+            <>
+              <View style={styles.footerPriceBanner}>
+                <View style={styles.footerPriceDetails}>
+                  <Text style={styles.footerBaseText}>
+                    Selected Services: <Text style={styles.footerBaseAmount}>{pendingAddonIds.length} item(s)</Text>
+                  </Text>
+                  {aLaCarteAddonsTotal > 0 && (
+                    <View style={{ marginTop: 2 }}>
+                      {addonBreakdownText ? (
+                        <Text style={styles.footerBreakdownSub}>
+                          {addonBreakdownText}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                </View>
+                <View style={styles.footerTotalPill}>
+                  <Text style={styles.footerTotalPillLabel}>TOTAL</Text>
+                  <Text style={styles.footerTotalPillVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.footerStackedBtnRow}>
+                <TouchableOpacity
+                  style={styles.footerStackedCancelBtn}
+                  onPress={() => setViewStep('CATEGORIES')}
+                >
+                  <Text style={styles.aLaCarteSkipBtnText}>Back to Categories</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.footerStackedConfirmBtn,
+                    pendingAddonIds.length === 0 && { opacity: 0.6 },
+                  ]}
+                  onPress={handleDirectALaCarteContinue}
+                >
+                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                  <Text style={styles.aLaCarteConfirmBtnText}>
+                    {pendingAddonIds.length === 0 ? 'Select Services to Continue' : 'Continue to Payment'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.aLaCartePriceCol}>
+                <View style={styles.aLaCartePriceRow}>
+                  <Text style={styles.aLaCartePriceLabel}>
+                    Selected Services ({pendingAddonIds.length}):
+                  </Text>
+                  <Text style={styles.aLaCartePriceVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
+                </View>
+                {pendingAddonIds.length > 0 && addonBreakdownText ? (
+                  <Text style={styles.footerBreakdownSub}>
+                    {addonBreakdownText}
+                  </Text>
+                ) : null}
+                <View style={[styles.aLaCartePriceRow, styles.aLaCarteTotalRow]}>
+                  <Text style={styles.aLaCarteTotalLabel}>TOTAL:</Text>
+                  <Text style={styles.aLaCarteTotalVal}>${aLaCarteAddonsTotal.toFixed(2)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.aLaCarteFooterBtns}>
+                <TouchableOpacity
+                  style={styles.aLaCarteSkipBtn}
+                  onPress={() => setViewStep('CATEGORIES')}
+                >
+                  <Text style={styles.aLaCarteSkipBtnText}>Back to Categories</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.aLaCarteConfirmBtn,
+                    pendingAddonIds.length === 0 && { opacity: 0.6 },
+                  ]}
+                  onPress={handleDirectALaCarteContinue}
+                >
+                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
+                  <Text style={styles.aLaCarteConfirmBtnText}>
+                    {pendingAddonIds.length === 0 ? 'Select Services to Continue' : 'Continue to Payment'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </View>
+      )}
     </View>
   );
 };

@@ -180,10 +180,15 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
     setCountdownSeconds(180);
     setTerminalModalVisible(true);
     setTerminalStatus('WAITING');
+    const upperMode = payModeKey.toUpperCase();
     setTerminalMessage(
       isCard
         ? 'Please present and tap or insert your card on the terminal...'
-        : 'Please scan the PayNow QR code on the payment terminal screen...'
+        : upperMode.includes('WECHAT')
+          ? 'Please scan the WeChat Pay QR code on the payment terminal screen...'
+          : upperMode.includes('ALIPAY')
+            ? 'Please scan the Alipay QR code on the payment terminal screen...'
+            : 'Please scan the PayNow QR code on the payment terminal screen...'
     );
 
     try {
@@ -553,23 +558,19 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 <View style={[styles.terminalRedPuck, { backgroundColor: kioskTheme.primary }]} />
                 <View>
                   <Text style={styles.terminalHeaderTitle}>
-                    {activePayMode.toUpperCase().includes('CARD') ? 'YeahPay Card Terminal' : 'YeahPay PayNow SGQR'}
+                    {activePayMode.toUpperCase().includes('CARD')
+                      ? 'YeahPay Card Terminal'
+                      : activePayMode.toUpperCase().includes('WECHAT')
+                        ? 'YeahPay WeChat Pay'
+                        : activePayMode.toUpperCase().includes('ALIPAY')
+                          ? 'YeahPay Alipay'
+                          : 'YeahPay PayNow SGQR'}
                   </Text>
                   <Text style={styles.terminalHeaderSubtitle}>
                     Order #{orderNo || savedOrder?.orderNo || 'RB-001'} • {isWalkIn ? 'WALK-IN' : customerDetails.vehicleNumber}
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity 
-                style={styles.terminalCloseBtn} 
-                onPress={() => {
-                  setTerminalModalVisible(false);
-                  setIsProcessing(false);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.terminalCloseText}>✕</Text>
-              </TouchableOpacity>
             </View>
 
             {/* 2. Scrollable Modal Content */}

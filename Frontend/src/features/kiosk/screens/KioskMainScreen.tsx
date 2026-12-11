@@ -457,48 +457,10 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     navigateToPage('PAGE_4_DETAILS', '/details');
   };
 
-  // ================= 6. COMMON: DETAILS FORM (SAVES INTO SQL SERVER) =================
+  // ================= 6. COMMON: DETAILS FORM (DEFER DB SAVE UNTIL PAYMENT) =================
   const handleContinueDetails = async (details: CustomerDetails) => {
     setCustomerDetails(details);
-
-    try {
-      const vTypeId = selectedVehicleTypeId || selectedVehicle?.vehicleTypeId || 1;
-      const catId = selectedServiceCategoryId || selectedCategory?.serviceCategoryId || 1;
-      const pkgId = selectedPackageId || selectedPackage?.packageId || 1;
-      const isDealerFlow = userType === 'DEALER' || Boolean(selectedDealer);
-      const dId = (isDealerFlow && selectedDealer?.id) 
-        ? parseInt(String(selectedDealer.id), 10) 
-        : undefined;
-
-      const vNum = details.vehicleNumber ? details.vehicleNumber.trim().toUpperCase() : '';
-      const cName = isDealerFlow && selectedDealer ? selectedDealer.name : (details.customerName?.trim() || 'Walk-in');
-      const mNum = isDealerFlow && selectedDealer?.phone ? selectedDealer.phone : (details.mobileNumber?.trim() || '-');
-
-      // Save initial booking in SQL Server dbo.CarWashOrder (Status 10: DETAILS_SAVED)
-      const saved = await createCarWashOrder({
-        customerName: cName,
-        vehicleNumber: vNum,
-        mobileNumber: mNum,
-        vehicleTypeId: vTypeId,
-        serviceCategoryId: catId,
-        packageId: pkgId,
-        dealerId: dId,
-        additionalServices: selectedAdditionalServices,
-        additionalAmount: selectedAdditionalAmount,
-      });
-
-      setActiveOrderId(saved.orderId);
-      setActiveOrderNo(saved.orderNo);
-      setCreatedOrderData(saved);
-      navigateToPage('PAGE_5_PAYMENT', '/checkout');
-    } catch (err: any) {
-      console.error('[handleContinueDetails Error]', err);
-      Alert.alert(
-        'Booking Error',
-        err?.message || 'Failed to save booking into database. Please try again.'
-      );
-      throw err;
-    }
+    navigateToPage('PAGE_5_PAYMENT', '/checkout');
   };
 
   // ================= 7. COMMON PAYMENT HANDLER (CASH / CARD / PAYNOW / CREDIT) =================
@@ -509,7 +471,52 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
       return;
     }
 
-    const orderNo = activeOrderNo || `RB${String(billCounter).padStart(6, '0')}`;
+    let currentOrderId = activeOrderId;
+    let currentOrderNo = activeOrderNo;
+    let currentOrderData = createdOrderData;
+
+    if (!currentOrderId) {
+      try {
+        const vTypeId = selectedVehicleTypeId || selectedVehicle?.vehicleTypeId || 1;
+        const catId = selectedServiceCategoryId || selectedCategory?.serviceCategoryId || 1;
+        const pkgId = selectedPackageId || selectedPackage?.packageId || 1;
+        const isDealerFlow = userType === 'DEALER' || Boolean(selectedDealer);
+        const dId = (isDealerFlow && selectedDealer?.id)
+          ? parseInt(String(selectedDealer.id), 10)
+          : undefined;
+        const vNum = customerDetails.vehicleNumber ? customerDetails.vehicleNumber.trim().toUpperCase() : '';
+        const cName = isDealerFlow && selectedDealer ? selectedDealer.name : (customerDetails.customerName?.trim() || 'Walk-in');
+        const mNum = isDealerFlow && selectedDealer?.phone ? selectedDealer.phone : (customerDetails.mobileNumber?.trim() || '-');
+
+        const saved = await createCarWashOrder({
+          customerName: cName,
+          vehicleNumber: vNum,
+          mobileNumber: mNum,
+          vehicleTypeId: vTypeId,
+          serviceCategoryId: catId,
+          packageId: pkgId,
+          dealerId: dId,
+          additionalServices: selectedAdditionalServices,
+          additionalAmount: selectedAdditionalAmount,
+        });
+
+        currentOrderId = saved.orderId;
+        currentOrderNo = saved.orderNo;
+        currentOrderData = saved;
+        setActiveOrderId(saved.orderId);
+        setActiveOrderNo(saved.orderNo);
+        setCreatedOrderData(saved);
+      } catch (err: any) {
+        console.error('[handleConfirmPayment createOrder Error]', err);
+        Alert.alert(
+          'Booking Error',
+          err?.message || 'Failed to save booking into database. Please try again.'
+        );
+        return;
+      }
+    }
+
+    const orderNo = currentOrderNo || `RB${String(billCounter).padStart(6, '0')}`;
     const isDealerOrder = userType === 'DEALER' || Boolean(selectedDealer);
     const pkgAmount = createdOrderData?.packagePrice != null 
       ? Number(createdOrderData.packagePrice) 
@@ -530,7 +537,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
 
     // Broadcast order alert to POS
     broadcastNewKioskOrder({
-      orderId: activeOrderId,
+      orderId: currentOrderId,
       orderNo: orderNo,
       customerName: customerDetails.customerName,
       vehiclePlate: customerDetails.vehicleNumber,
@@ -545,9 +552,9 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     });
 
     // Update payment mode in SQL Server dbo.CarWashOrder
-    if (activeOrderId) {
+    if (currentOrderId) {
       try {
-        await updateOrderPayment(activeOrderId, {
+        await updateOrderPayment(currentOrderId, {
           payMode: String(mode),
           confirmPaid: !isCash && !isCredit,
           changedBy: isDealerOrder ? `DEALER:${selectedDealer?.code || selectedDealer?.name || 'DEALER'}` : 'KIOSK',
@@ -695,8 +702,10 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
         {/* PAGE 5 (Dealer) / PAGE 3 (Customer): Service & Package Selection */}
         {(currentPage === 'PAGE_3_SERVICE_CAT' || currentPage === 'PAGE_3_PACKAGES') && (
           <Page3ServiceScreen
+            initialStep={currentPage === 'PAGE_3_PACKAGES' ? 'PACKAGES' : 'CATEGORIES'}
             initialCategory={selectedCategory}
             initialPackage={selectedPackage}
+            initialAdditionalServices={selectedAdditionalServices}
             isDealer={userType === 'DEALER'}
             dealer={selectedDealer}
             vehicleNumber={customerDetails?.vehicleNumber}
@@ -718,7 +727,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
             additionalServices={selectedAdditionalServices}
             additionalAmount={selectedAdditionalAmount}
             onContinue={handleContinueDetails}
-            onBack={() => navigateToPage('PAGE_3_SERVICE_CAT', '/services')}
+            onBack={() => navigateToPage('PAGE_3_PACKAGES', '/packages')}
             onExitToPos={handleOpenStaffLogin}
           />
         )}
