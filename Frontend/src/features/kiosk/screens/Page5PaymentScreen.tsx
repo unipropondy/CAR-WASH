@@ -690,14 +690,26 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
               {/* Actions Footer */}
               <View style={styles.terminalActionsRow}>
                 {terminalStatus === 'ERROR' ? (
-                  <TouchableOpacity 
-                    style={[styles.terminalRetryBtn, { backgroundColor: kioskTheme.primary }]}
-                    onPress={() => executeTerminalPayment(activePayMode)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                    <Text style={styles.terminalRetryText}>Retry on Terminal</Text>
-                  </TouchableOpacity>
+                  <>
+                    <TouchableOpacity 
+                      style={styles.terminalCancelBtn}
+                      onPress={() => {
+                        setTerminalModalVisible(false);
+                        setIsProcessing(false);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.terminalCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={[styles.terminalRetryBtn, { backgroundColor: kioskTheme.primary }]}
+                      onPress={() => executeTerminalPayment(activePayMode)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={styles.terminalRetryText}>Retry on Terminal</Text>
+                    </TouchableOpacity>
+                  </>
                 ) : (
                   <Text style={styles.terminalCancelHintText}>
                     To cancel, click Back on the terminal
