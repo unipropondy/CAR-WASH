@@ -104,7 +104,6 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          onNewCustomer();
           return 0;
         }
         return prev - 1;
@@ -112,7 +111,13 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [onNewCustomer]);
+  }, []);
+
+  useEffect(() => {
+    if (countdown === 0) {
+      onNewCustomer();
+    }
+  }, [countdown, onNewCustomer]);
 
   const rawMobile = (order.customerDetails?.mobileNumber || '').replace(/\D/g, '');
   const formattedMobile = rawMobile.length >= 8 

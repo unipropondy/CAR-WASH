@@ -744,7 +744,7 @@ async function closeDay(req, res) {
     pendingReq.input('dayId', sql.Int, dayId);
     const pendingRes = await pendingReq.query(`
       SELECT
-        ISNULL(SUM(CASE WHEN PaymentStatus = 'PENDING' AND StatusCode != 80 THEN 1 ELSE 0 END), 0) AS PendingPaymentCount,
+        ISNULL(SUM(CASE WHEN PaymentStatus = 'PENDING' AND StatusCode != 80 AND UPPER(ISNULL(PayMode, '')) != 'CREDIT' THEN 1 ELSE 0 END), 0) AS PendingPaymentCount,
         ISNULL(SUM(CASE WHEN StatusCode IN (10, 20, 30, 40, 50) THEN 1 ELSE 0 END), 0) AS IncompleteOrderCount
       FROM dbo.CarWashOrder WITH (NOLOCK)
       WHERE DayId = @dayId;

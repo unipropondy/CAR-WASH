@@ -38,6 +38,7 @@ interface Page5PaymentScreenProps {
   onExitToPos?: () => void;
   orderNo?: string;
   savedOrder?: CreatedOrderResponse | null;
+  additionalAmount?: number;
   onPaymentProcessingChange?: (isProcessing: boolean) => void;
 }
 
@@ -54,6 +55,7 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
   onExitToPos,
   orderNo,
   savedOrder,
+  additionalAmount = 0,
   onPaymentProcessingChange,
 }) => {
   const { 
@@ -100,7 +102,9 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
   }, [isProcessing, onPaymentProcessingChange]);
 
   // Totals - Strictly GST Exclusive pricing calculation
-  const baseAmount = savedOrder?.packagePrice != null ? Number(savedOrder.packagePrice) : selectedPackage.price;
+  const baseAmount = savedOrder?.packagePrice != null
+    ? Number(savedOrder.packagePrice)
+    : Number(((selectedPackage.price || 0) + (additionalAmount || 0)).toFixed(2));
   const gstPercent = savedOrder?.gstPercent != null ? Number(savedOrder.gstPercent) : getCachedGstRate();
   const gstAmount = savedOrder?.gstAmount != null ? Number(savedOrder.gstAmount) : Number(((baseAmount * (gstPercent / 100))).toFixed(2));
   const total = savedOrder?.totalAmount != null ? Number(savedOrder.totalAmount) : Number((baseAmount + gstAmount).toFixed(2));
@@ -152,15 +156,24 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
   }, [terminalModalVisible, terminalStatus]);
 
   const executeTerminalPayment = async (mode: string, deviceSN?: string, deviceSalt?: string) => {
-    const isCard = mode.trim().toUpperCase().includes('CARD');
-    const payModeKey: 'YEAHPAY_CARD' | 'YEAHPAY_QR' = isCard ? 'YEAHPAY_CARD' : 'YEAHPAY_QR';
-    const modeObj = paymodes.find(p => p.payMode.trim().toUpperCase() === mode.trim().toUpperCase());
+    const upperInputMode = mode.trim().toUpperCase();
+    const isCard = upperInputMode.includes('CARD');
+    const isWeChat = upperInputMode.includes('WECHAT');
+    const isAlipay = upperInputMode.includes('ALIPAY');
+    const payModeKey: 'YEAHPAY_CARD' | 'YEAHPAY_WECHAT' | 'YEAHPAY_ALIPAY' | 'YEAHPAY_QR' = isCard
+      ? 'YEAHPAY_CARD'
+      : isWeChat
+        ? 'YEAHPAY_WECHAT'
+        : isAlipay
+          ? 'YEAHPAY_ALIPAY'
+          : 'YEAHPAY_QR';
+    const modeObj = paymodes.find(p => p.payMode.trim().toUpperCase() === upperInputMode);
     const effectiveDeviceSn = deviceSN || modeObj?.deviceSN;
     const effectiveSalt = deviceSalt || modeObj?.deviceSalt;
 
     // Check if merchant has an official registered PayNow UEN in settings
     const registeredUen = getCachedCompanySettings()?.GSTNo?.trim();
-    if (!isCard && registeredUen && registeredUen.length >= 8) {
+    if (!isCard && !isWeChat && !isAlipay && registeredUen && registeredUen.length >= 8) {
       const validSgQr = buildValidSgQrString({
         uen: registeredUen,
         amount: total,
@@ -677,37 +690,18 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
               {/* Actions Footer */}
               <View style={styles.terminalActionsRow}>
                 {terminalStatus === 'ERROR' ? (
-                  <>
-                    <TouchableOpacity 
-                      style={styles.terminalCancelBtn}
-                      onPress={() => {
-                        setTerminalModalVisible(false);
-                        setIsProcessing(false);
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.terminalCancelText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      style={[styles.terminalRetryBtn, { backgroundColor: kioskTheme.primary }]}
-                      onPress={() => executeTerminalPayment(activePayMode)}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                      <Text style={styles.terminalRetryText}>Retry on Terminal</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
                   <TouchableOpacity 
-                    style={styles.terminalCancelBtn}
-                    onPress={() => {
-                      setTerminalModalVisible(false);
-                      setIsProcessing(false);
-                    }}
+                    style={[styles.terminalRetryBtn, { backgroundColor: kioskTheme.primary }]}
+                    onPress={() => executeTerminalPayment(activePayMode)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.terminalCancelText}>Cancel</Text>
+                    <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.terminalRetryText}>Retry on Terminal</Text>
                   </TouchableOpacity>
+                ) : (
+                  <Text style={styles.terminalCancelHintText}>
+                    To cancel, click Back on the terminal
+                  </Text>
                 )}
               </View>
             </View>
@@ -1348,6 +1342,14 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '800',
     color: '#475569',
+  },
+  terminalCancelHintText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#64748B',
+    textAlign: 'center',
+    paddingVertical: 10,
   },
   terminalRetryBtn: {
     flex: 1,

@@ -452,6 +452,9 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     setSelectedPackageCode(pkg.packageCode);
     setSelectedAdditionalServices(additionalServices);
     setSelectedAdditionalAmount(additionalAmount || 0);
+    setCreatedOrderData(undefined);
+    setActiveOrderId(undefined);
+    setActiveOrderNo(undefined);
 
     // Both Customer and Dealer navigate to Details screen (all fields optional for dealer)
     navigateToPage('PAGE_4_DETAILS', '/details');
@@ -535,23 +538,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     const isCredit = String(mode).toUpperCase() === 'CREDIT';
     const isCash = String(mode).toUpperCase() === 'CASH';
 
-    // Broadcast order alert to POS
-    broadcastNewKioskOrder({
-      orderId: currentOrderId,
-      orderNo: orderNo,
-      customerName: customerDetails.customerName,
-      vehiclePlate: customerDetails.vehicleNumber,
-      vehicleType: selectedVehicle.name,
-      packageName: selectedPackage.name,
-      amount: totalAmount,
-      payMode: String(mode),
-      payStatus: isCash ? 'PENDING' : (isCredit ? 'PENDING' : 'PAID'),
-      isDealer: isDealerOrder,
-      dealerName: selectedDealer?.name || (isDealerOrder ? customerDetails.customerName : undefined),
-      timestamp: new Date().toISOString(),
-    });
-
-    // Update payment mode in SQL Server dbo.CarWashOrder
+    // Update payment mode in SQL Server dbo.CarWashOrder first, then broadcast to POS
     if (currentOrderId) {
       try {
         await updateOrderPayment(currentOrderId, {
@@ -568,6 +555,22 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
         console.warn('Payment update warning:', err?.message);
       }
     }
+
+    // Broadcast order alert to POS immediately after DB update completes
+    broadcastNewKioskOrder({
+      orderId: currentOrderId,
+      orderNo: orderNo,
+      customerName: customerDetails.customerName,
+      vehiclePlate: customerDetails.vehicleNumber,
+      vehicleType: selectedVehicle.name,
+      packageName: selectedPackage.name,
+      amount: totalAmount,
+      payMode: String(mode),
+      payStatus: isCash ? 'PENDING' : (isCredit ? 'PENDING' : 'PAID'),
+      isDealer: isDealerOrder,
+      dealerName: selectedDealer?.name || (isDealerOrder ? customerDetails.customerName : undefined),
+      timestamp: new Date().toISOString(),
+    });
 
     const newOrder: KioskOrder = {
       orderId: activeOrderId,
@@ -742,6 +745,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
             isDealer={userType === 'DEALER'}
             dealer={selectedDealer}
             initialPaymentMode={paymentMode}
+            additionalAmount={selectedAdditionalAmount}
             orderNo={activeOrderNo}
             savedOrder={createdOrderData}
             onConfirmPayment={handleConfirmPayment}

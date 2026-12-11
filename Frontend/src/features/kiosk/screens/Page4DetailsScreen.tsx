@@ -543,7 +543,7 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                       : 'Complete car care'}
                   </Text>
                 </View>
-                {selectedPackage && (
+                {selectedPackage && !selectedPackage.name?.toLowerCase().includes('a la carte') && (
                   <View style={[styles.summaryPriceBox, { backgroundColor: kioskTheme.primaryLight }]}>
                     <Text style={[styles.summaryPriceText, { color: kioskTheme.primary }]}>
                       ${(isDealer && selectedPackage.dealerPrice != null ? selectedPackage.dealerPrice : selectedPackage.price).toFixed(2)}

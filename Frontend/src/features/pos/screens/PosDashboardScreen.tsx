@@ -1104,7 +1104,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             <View style={styles.helpToastContent}>
               <View style={styles.helpToastTopRow}>
                 <View style={styles.helpToastIconWrapper}>
-                  <Text style={styles.helpToastSirenIcon}>🚨</Text>
+                  <Ionicons name="notifications-outline" size={20} color="#DC2626" />
                 </View>
 
                 <View style={styles.helpToastTextCol}>
@@ -3024,25 +3024,25 @@ const styles = StyleSheet.create({
     pointerEvents: 'box-none' as any,
   },
   helpToastCard: {
-    width: 440,
+    width: 420,
     maxWidth: '92%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#E2E8F0',
     flexDirection: 'row',
     overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 14px 34px -4px rgba(220, 38, 38, 0.22), 0 6px 14px -2px rgba(0, 0, 0, 0.08)',
+          boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
           animationKeyframes: 'slideDownCenter',
-          animationDuration: '0.3s',
+          animationDuration: '0.25s',
           animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
         } as any)
       : {}),
   },
   helpToastRedStrip: {
-    width: 5,
+    width: 4,
     backgroundColor: '#DC2626',
   },
   helpToastContent: {
@@ -3051,19 +3051,20 @@ const styles = StyleSheet.create({
   },
   helpToastTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     paddingHorizontal: 14,
-    paddingBottom: 10,
-    gap: 10,
+    paddingBottom: 12,
+    gap: 12,
   },
   helpToastIconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FEE2E2',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
   helpToastSirenIcon: {
     fontSize: 18,
@@ -3077,7 +3078,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   helpToastTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -3097,25 +3098,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#334155',
-    marginTop: 3,
+    marginTop: 2,
   },
   helpToastStep: {
-    color: '#DC2626',
-    fontWeight: '800',
+    color: '#64748B',
+    fontWeight: '700',
   },
   helpToastMessage: {
-    fontSize: 11,
+    fontSize: 11.5,
+    fontWeight: '600',
     color: '#64748B',
     marginTop: 2,
   },
   helpToastCloseBtn: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#F1F5F9',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
     cursor: 'pointer' as any,
   },
   helpToastCloseIcon: {
