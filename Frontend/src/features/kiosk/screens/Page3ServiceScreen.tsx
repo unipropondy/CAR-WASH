@@ -971,7 +971,7 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
             padding: sheetCardPad,
             minHeight: sheetCardMinHeight,
           },
-          isRecommended && !isAdded && { borderColor: '#FCA5A5', backgroundColor: '#FFFBFB' },
+          isRecommended && !isAdded && { borderColor: '#FCD34D', backgroundColor: '#FFFBEB' },
           isAdded && styles.aLaCarteAddonCardSelected,
           isAlreadyIncluded && {
             borderColor: '#10B981',
@@ -985,113 +985,9 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
         disabled={isAlreadyIncluded}
         activeOpacity={isAlreadyIncluded ? 1 : 0.85}
       >
-        {/* Top row: Checkbox, Status/Category Chips, Price Tag */}
-        <View style={styles.addonTopRow}>
-          <View style={[styles.addonCheckAndCat, { flexWrap: 'wrap', flex: 1, marginRight: 6 }]}>
-            {isAlreadyIncluded ? (
-              <View style={[styles.addonCheckbox, { width: sheetCheckboxSize, height: sheetCheckboxSize, backgroundColor: '#10B981', borderColor: '#10B981' }]}>
-                <Ionicons name="checkmark-done" size={13} color="#FFFFFF" />
-              </View>
-            ) : (
-              <View style={[styles.addonCheckbox, { width: sheetCheckboxSize, height: sheetCheckboxSize }, isAdded && styles.addonCheckboxSelected]}>
-                {isAdded && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
-              </View>
-            )}
-
-            {isRecommended && (
-              <View
-                style={[
-                  styles.addonCatChip,
-                  { backgroundColor: '#EF4444', borderColor: '#EF4444', flexDirection: 'row', alignItems: 'center', gap: 3 },
-                ]}
-              >
-                <Ionicons name="star" size={10} color="#FFFFFF" />
-                <Text style={[styles.addonCatChipText, { color: '#FFFFFF' }]}>RECOMMENDED</Text>
-              </View>
-            )}
-
-            {isOptional && (
-              <View
-                style={[
-                  styles.addonCatChip,
-                  { backgroundColor: '#FEF3C7', borderColor: '#FDE68A', flexDirection: 'row', alignItems: 'center', gap: 3 },
-                ]}
-              >
-                <Ionicons name="options" size={10} color="#D97706" />
-                <Text style={[styles.addonCatChipText, { color: '#B45309' }]}>OPTIONAL</Text>
-              </View>
-            )}
-
-            {isAlreadyIncluded && (
-              <View
-                style={[
-                  styles.addonCatChip,
-                  { backgroundColor: '#D1FAE5', borderColor: '#34D399' },
-                ]}
-              >
-                <Text style={[styles.addonCatChipText, { color: '#047857' }]}>ALREADY INCLUDED</Text>
-              </View>
-            )}
-
-            {!(isRecommended && originalCategory === 'RECOMMENDED') &&
-              !(isOptional && originalCategory === 'OPTIONAL') && (
-              <View
-                style={[
-                  styles.addonCatChip,
-                  { backgroundColor: meta.chipBg, borderColor: meta.chipBorder },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.addonCatChipText,
-                    { color: meta.color },
-                  ]}
-                >
-                  {originalCategory}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {isAlreadyIncluded ? (
-            <View
-              style={[
-                styles.addonPriceTag,
-                { backgroundColor: '#D1FAE5', borderColor: '#6EE7B7' },
-              ]}
-            >
-              <Text style={[styles.addonPriceTagText, { color: '#047857', fontSize: sheetPriceSize - 2 }]}>INCLUDED</Text>
-            </View>
-          ) : (
-            <View style={[styles.addonPriceTag, isAdded && styles.addonPriceTagSelected]}>
-              <Text style={[styles.addonPriceTagText, { fontSize: sheetPriceSize }, isAdded && { color: RED_BAY_COLORS.primary }]}>
-                +${itemPrice.toFixed(2)}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Body: Icon + Title + Description */}
-        <View style={styles.addonContent}>
-          <View
-            style={[
-              styles.addonIconBox,
-              {
-                width: sheetIconBoxSize,
-                height: sheetIconBoxSize,
-                borderRadius: Math.round(sheetIconBoxSize * 0.25),
-                backgroundColor: isAlreadyIncluded ? '#D1FAE5' : meta.iconBoxBg,
-              },
-              isAdded && styles.addonIconBoxSelected,
-            ]}
-          >
-            <Ionicons
-              name={addon.icon as any}
-              size={Math.round(sheetIconBoxSize * 0.5)}
-              color={isAlreadyIncluded ? '#059669' : isAdded ? RED_BAY_COLORS.primary : meta.color}
-            />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
+        {/* Body: Title + Description on left, Price Tag on right */}
+        <View style={[styles.addonContent, { justifyContent: 'space-between', alignItems: 'center' }]}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
             <Text
               style={[
                 styles.addonName,
@@ -1103,13 +999,33 @@ export const Page3ServiceScreen: React.FC<Page3ServiceScreenProps> = ({
             >
               {addon.name}
             </Text>
-            <Text style={[styles.addonDesc, { fontSize: sheetDescSize }]} numberOfLines={2}>
-              {isAlreadyIncluded
-                ? addon.description
-                  ? `Included in package • ${addon.description}`
-                  : 'Already included in your selected package at no extra charge.'
-                : addon.description}
-            </Text>
+            {!!addon.description && (
+              <Text
+                style={[styles.addonDesc, { fontSize: sheetDescSize }]}
+                numberOfLines={2}
+              >
+                {addon.description}
+              </Text>
+            )}
+          </View>
+
+          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            {isAlreadyIncluded ? (
+              <View
+                style={[
+                  styles.addonPriceTag,
+                  { backgroundColor: '#D1FAE5', borderColor: '#6EE7B7' },
+                ]}
+              >
+                <Text style={[styles.addonPriceTagText, { color: '#047857', fontSize: sheetPriceSize - 2 }]}>INCLUDED</Text>
+              </View>
+            ) : (
+              <View style={[styles.addonPriceTag, isAdded && styles.addonPriceTagSelected]}>
+                <Text style={[styles.addonPriceTagText, { fontSize: sheetPriceSize }, isAdded && { color: RED_BAY_COLORS.primary }]}>
+                  +${itemPrice.toFixed(2)}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
       </TouchableOpacity>

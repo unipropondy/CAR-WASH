@@ -349,8 +349,13 @@ export class PrinterFormatter {
     builder.textLine(this.formatDivider('-', width));
 
     // Primary package - Base Price
+    const isAlaCarteOnly = packageName.toLowerCase().includes('additional service') && parsedAddons.length > 0;
     builder.bold(true).textLine(packageName).bold(false);
-    builder.textLine(this.formatTwoCol(`  1x Bay Service (${bayName})`, `${currency}${pkgPrice.toFixed(2)}`, width));
+    if (!isAlaCarteOnly) {
+      builder.textLine(this.formatTwoCol(`  1x Bay Service (${bayName})`, `${currency}${pkgPrice.toFixed(2)}`, width));
+    } else {
+      builder.textLine(`  1x Bay Service (${bayName})`);
+    }
 
     // À La Carte add-ons from order.additionalServices
     if (parsedAddons.length > 0) {

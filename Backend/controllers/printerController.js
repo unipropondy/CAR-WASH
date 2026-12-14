@@ -114,14 +114,23 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   const parsedAddonsTotal = parsedAddons.reduce((sum, a) => sum + (Number.isFinite(a.price) ? a.price : 0), 0);
   const additionalAmt = Number(order.additionalAmount ?? order.AdditionalAmount ?? parsedAddonsTotal) || 0;
 
+  const isAlaCarteOnly = fullPkgName.toLowerCase().includes('additional service') && parsedAddons.length > 0;
   const rawPkgPrice = order.packagePrice ?? order.PackagePrice;
-  const pkgPriceVal = rawPkgPrice != null ? Number(rawPkgPrice) : Math.max(0, Number(order.totalAmount || 0) - Number(order.gstAmount || 0) - additionalAmt);
+  const pkgPriceVal = isAlaCarteOnly
+    ? 0
+    : rawPkgPrice != null
+      ? Number(rawPkgPrice)
+      : Math.max(0, Number(order.totalAmount || 0) - Number(order.gstAmount || 0) - additionalAmt);
   const baseVal = Number((pkgPriceVal + additionalAmt).toFixed(2));
   const gstVal = Number(order.gstAmount != null ? order.gstAmount : ((baseVal * gstRate) / 100).toFixed(2));
   const finalTotal = Math.max(Number(order.totalAmount != null ? order.totalAmount : (baseVal + gstVal).toFixed(2)), Number((baseVal + gstVal).toFixed(2)));
 
   text += fullPkgName + LF;
-  text += padLine(`  Vehicle: ${vehicleName}`, formatAmt(pkgPriceVal)) + LF;
+  if (!isAlaCarteOnly) {
+    text += padLine(`  Vehicle: ${vehicleName}`, formatAmt(pkgPriceVal)) + LF;
+  } else {
+    text += `  Vehicle: ${vehicleName}` + LF;
+  }
   if (parsedAddons.length > 0) {
     text += 'A La Carte Upgrades:' + LF;
     for (const addon of parsedAddons) {

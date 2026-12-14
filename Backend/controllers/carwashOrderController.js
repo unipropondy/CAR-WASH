@@ -1138,24 +1138,19 @@ async function getOrders(req, res) {
     const request = pool.request();
     let whereConditions = [];
 
-    // Check for an active open business day from CarWashDayMaster
+    // Check for an active open business day from CarWashDayMaster (no stale cache so Day End clears immediately)
     let activeDay = null;
     if (!dayId && date !== 'all') {
-      if (activeDayCache.data !== undefined && Date.now() - activeDayCache.timestamp < 8000) {
-        activeDay = activeDayCache.data;
-      } else {
-        try {
-          const activeDayRes = await pool.request().query(`
-            SELECT TOP 1 DayId, BusinessDate, StartedDate, DayStatus 
-            FROM dbo.CarWashDayMaster WITH (NOLOCK)
-            WHERE DayStatus = 'OPEN' 
-            ORDER BY DayId DESC;
-          `);
-          activeDay = activeDayRes.recordset.length > 0 ? activeDayRes.recordset[0] : null;
-          activeDayCache = { data: activeDay, timestamp: Date.now() };
-        } catch (dayErr) {
-          console.warn('[getOrders] Day check error:', dayErr.message);
-        }
+      try {
+        const activeDayRes = await pool.request().query(`
+          SELECT TOP 1 DayId, BusinessDate, StartedDate, DayStatus 
+          FROM dbo.CarWashDayMaster WITH (NOLOCK)
+          WHERE DayStatus = 'OPEN' 
+          ORDER BY DayId DESC;
+        `);
+        activeDay = activeDayRes.recordset.length > 0 ? activeDayRes.recordset[0] : null;
+      } catch (dayErr) {
+        console.warn('[getOrders] Day check error:', dayErr.message);
       }
     }
 
@@ -1172,7 +1167,8 @@ async function getOrders(req, res) {
       request.input('activeStartedDate', sql.DateTime, activeDay.StartedDate || activeDay.BusinessDate);
       whereConditions.push(`(o.DayId = @activeDayId OR (o.DayId IS NULL AND o.CreatedDate >= @activeStartedDate))`);
     } else if (date === 'today') {
-      whereConditions.push(`COALESCE(o.BusinessDate, CAST(o.CreatedDate AS DATE)) = CAST(GETDATE() AS DATE)`);
+      // No open business day: exclude orders belonging to already-closed days
+      whereConditions.push(`o.DayId IS NULL AND COALESCE(o.BusinessDate, CAST(o.CreatedDate AS DATE)) = CAST(GETDATE() AS DATE)`);
     } else if (date && date !== 'all') {
       request.input('filterDate', sql.Date, date);
       whereConditions.push(`COALESCE(o.BusinessDate, CAST(o.CreatedDate AS DATE)) = @filterDate`);

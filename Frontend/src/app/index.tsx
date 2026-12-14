@@ -373,7 +373,7 @@ function AppContent() {
           initialPage={kioskInitial.page}
           initialUserType={kioskInitial.userType}
           currentRoute={location.pathname}
-          onNavigateScreen={(route) => navigate(route)}
+          onNavigateScreen={(route) => setTimeout(() => navigate(route), 0)}
           onExitToPos={() => {
             const currentUser = useAuthStore.getState().user;
             const dest = getRouteForUserGroup(currentUser);

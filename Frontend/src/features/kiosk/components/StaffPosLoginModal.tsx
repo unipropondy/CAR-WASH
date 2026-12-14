@@ -116,6 +116,7 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
               <Ionicons name="person-outline" size={18} color="#64748B" style={styles.inputIcon} />
               <TextInput
                 style={styles.textInput}
+                autoComplete="off"
                 placeholder="e.g. 123, 2233, ADMIN"
                 placeholderTextColor="#94A3B8"
                 value={userId}
@@ -140,6 +141,7 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
               <Ionicons name="lock-closed-outline" size={18} color="#64748B" style={styles.inputIcon} />
               <TextInput
                 style={styles.textInput}
+                autoComplete="off"
                 placeholder="Enter password"
                 placeholderTextColor="#94A3B8"
                 value={password}
@@ -310,7 +312,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#0F172A',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     height: '100%',
     paddingVertical: 0,
     paddingHorizontal: 6,
@@ -318,7 +320,7 @@ const styles = StyleSheet.create({
       ? ({
           outlineStyle: 'none',
           colorScheme: 'light',
-          WebkitBoxShadow: '0 0 0 1000px #F8FAFC inset',
+          WebkitBoxShadow: '0 0 0 1000px #FFFFFF inset',
           WebkitTextFillColor: '#0F172A',
         } as any)
       : {}),

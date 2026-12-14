@@ -634,7 +634,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     setActiveOrderNo(undefined);
     setCompletedOrder(null);
     navigateToPage('PAGE_1_USER_TYPE', '/customer-login');
-    setIsIdleActive(true);
+    setIsIdleActive(false);
   };
   handleResetSessionRef.current = handleResetSession;
 
