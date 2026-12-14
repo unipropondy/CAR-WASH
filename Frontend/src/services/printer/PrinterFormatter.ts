@@ -350,9 +350,10 @@ export class PrinterFormatter {
 
     // Primary package - Base Price
     const isAlaCarteOnly = packageName.toLowerCase().includes('additional service') && parsedAddons.length > 0;
+    const effectivePkgPrice = isAlaCarteOnly ? 0 : pkgPrice;
     builder.bold(true).textLine(packageName).bold(false);
-    if (!isAlaCarteOnly) {
-      builder.textLine(this.formatTwoCol(`  1x Bay Service (${bayName})`, `${currency}${pkgPrice.toFixed(2)}`, width));
+    if (effectivePkgPrice > 0) {
+      builder.textLine(this.formatTwoCol(`  1x Bay Service (${bayName})`, `${currency}${effectivePkgPrice.toFixed(2)}`, width));
     } else {
       builder.textLine(`  1x Bay Service (${bayName})`);
     }

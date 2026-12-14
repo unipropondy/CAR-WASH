@@ -126,7 +126,7 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   const finalTotal = Math.max(Number(order.totalAmount != null ? order.totalAmount : (baseVal + gstVal).toFixed(2)), Number((baseVal + gstVal).toFixed(2)));
 
   text += fullPkgName + LF;
-  if (!isAlaCarteOnly) {
+  if (pkgPriceVal > 0) {
     text += padLine(`  Vehicle: ${vehicleName}`, formatAmt(pkgPriceVal)) + LF;
   } else {
     text += `  Vehicle: ${vehicleName}` + LF;
