@@ -644,7 +644,7 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
                 </Text>
               </View>
             ) : (
-              <ScrollView style={styles.billsListScroll} showsVerticalScrollIndicator={true}>
+              <ScrollView style={styles.billsListScroll} showsVerticalScrollIndicator={true} nestedScrollEnabled={true}>
                 {bills.map((item) => {
                   const isChecked = selectedOrderIds.includes(item.orderId);
                   const isPartial = item.creditStatus === 'PARTIALLY_PAID';
@@ -717,6 +717,7 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
               {/* Scrollable Form Body */}
               <ScrollView
                 style={styles.paymentCardBodyScroll}
+                nestedScrollEnabled={true}
                 contentContainerStyle={styles.paymentCardBodyContent}
                 showsVerticalScrollIndicator={true}
               >
@@ -933,7 +934,7 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
               <Text style={styles.emptySub}>No settlement receipts recorded for this dealer yet.</Text>
             </View>
           ) : (
-            <ScrollView style={{ maxHeight: 520 }}>
+            <ScrollView style={{ maxHeight: 520 }} nestedScrollEnabled={true}>
               {paymentHistory.map((rec) => (
                 <View key={rec.paymentId} style={styles.receiptCard}>
                   <View style={styles.receiptTop}>

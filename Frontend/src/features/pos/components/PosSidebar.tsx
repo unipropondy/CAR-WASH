@@ -10,7 +10,7 @@ import {
   getCompanyLogoUrl,
 } from '../../../services/companySettingsApi';
 
-export type PosNavTab = 'ORDERS' | 'BAYS' | 'CUSTOMERS' | 'DEALERS' | 'HISTORY' | 'REPORTS' | 'SETTINGS';
+export type PosNavTab = 'ORDERS' | 'BAYS' | 'CUSTOMERS' | 'DEALERS' | 'HISTORY' | 'SETTLEMENT' | 'REPORTS' | 'SETTINGS';
 
 interface PosSidebarProps {
   activeTab: PosNavTab;
@@ -254,6 +254,7 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
     { id: 'CUSTOMERS', label: 'Customers', screenCode: 'POS_CUSTOMERS' },
     { id: 'DEALERS', label: 'Dealers', screenCode: 'POS_DEALERS' },
     { id: 'HISTORY', label: 'History', screenCode: 'POS_HISTORY' },
+    { id: 'SETTLEMENT', label: 'Settlement', screenCode: 'POS_REPORTS' },
     { id: 'REPORTS', label: 'Reports', screenCode: 'POS_REPORTS' },
     { id: 'SETTINGS', label: 'Settings', screenCode: 'POS_SETTINGS' },
   ];
@@ -289,6 +290,8 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
         return <Ionicons name="business-outline" size={18} color={iconColor} />;
       case 'HISTORY':
         return <Ionicons name="time-outline" size={18} color={iconColor} />;
+      case 'SETTLEMENT':
+        return <Ionicons name="calculator-outline" size={18} color={iconColor} />;
       case 'REPORTS':
         return <Ionicons name="bar-chart-outline" size={18} color={iconColor} />;
       case 'SETTINGS':

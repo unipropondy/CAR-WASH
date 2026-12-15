@@ -18,6 +18,7 @@ import { BayOverviewCards } from '../components/BayOverviewCards';
 import { PosSettingsView } from '../components/PosSettingsView';
 import { BayMasterManagementView } from '../components/BayMasterManagementView';
 import { PosReportsView } from '../components/PosReportsView';
+import { SettlementScreen } from './SettlementScreen';
 import { PosCustomerHistoryView } from '../components/PosCustomerHistoryView';
 import { PosDealerManagementView } from '../components/PosDealerManagementView';
 import { BusinessDayHistoryView } from '../components/BusinessDayHistoryView';
@@ -998,6 +999,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   return (
     <View style={styles.screenContainer}>
       {/* Top Navbar Header matching the screenshot */}
+      {activeTab !== 'SETTLEMENT' && (
       <PosTopNavbar 
         cashierName={cashierName} 
         categoryBadge={activeTab === 'REPORTS' ? '2026' : undefined}
@@ -1093,6 +1095,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
           activeHelpAlerts.length
         }
       />
+      )}
 
       {/* ================= FLOATING TOAST POP-UP: KIOSK HELP (CENTERED) ================= */}
       {latestHelpAlert && (
@@ -1308,6 +1311,12 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             bays={rawBayMaster}
             onRefresh={() => loadOrders(false)}
             onBackToOrders={() => handleSelectTab('ORDERS')}
+          />
+        ) : activeTab === 'SETTLEMENT' ? (
+          <SettlementScreen
+            cashierName={cashierName}
+            onBack={() => handleSelectTab('ORDERS')}
+            onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
           />
         ) : activeTab === 'REPORTS' ? (
           <PosReportsView

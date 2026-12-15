@@ -452,7 +452,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
     setSelectedPackageCode(pkg.packageCode);
     setSelectedAdditionalServices(additionalServices);
     setSelectedAdditionalAmount(additionalAmount || 0);
-    setCreatedOrderData(undefined);
+    setCreatedOrderData(null);
     setActiveOrderId(undefined);
     setActiveOrderNo(undefined);
 

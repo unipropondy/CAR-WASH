@@ -43,6 +43,7 @@ export const KIOSK_ROUTES = [
 export const POS_ROUTES = [
   '/dashboard',
   '/orders',
+  '/settlement',
   '/reports',
   '/bays',
   '/settings',
@@ -147,6 +148,7 @@ function AppContent() {
           '/customers': 'POS_CUSTOMERS',
           '/dealers': 'POS_DEALERS',
           '/history': 'POS_HISTORY',
+          '/settlement': 'POS_REPORTS',
           '/reports': 'POS_REPORTS',
           '/settings': 'POS_SETTINGS',
         };
@@ -184,6 +186,9 @@ function AppContent() {
       case 'ORDERS':
         navigate('/dashboard');
         break;
+      case 'SETTLEMENT':
+        navigate('/settlement');
+        break;
       case 'REPORTS':
         navigate('/reports');
         break;
@@ -209,6 +214,7 @@ function AppContent() {
 
   // Determine current POS tab from pathname
   const getPosTab = (): PosNavTab => {
+    if (location.pathname === '/settlement') return 'SETTLEMENT';
     if (location.pathname === '/reports') return 'REPORTS';
     if (location.pathname === '/bays') return 'BAYS';
     if (location.pathname === '/settings') return 'SETTINGS';
@@ -257,6 +263,7 @@ function AppContent() {
 
       // POS sub-tab navigation backwards
       if (
+        path === '/settlement' ||
         path === '/reports' ||
         path === '/bays' ||
         path === '/settings' ||

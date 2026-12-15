@@ -1155,8 +1155,8 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     paddingVertical: 0,
     borderWidth: 0,
-    outlineStyle: 'none' as any,
-  },
+    outlineStyle: 'none',
+  } as any,
   cashClearChip: {
     backgroundColor: '#E2E8F0',
     paddingHorizontal: 10,

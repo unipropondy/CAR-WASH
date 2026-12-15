@@ -7649,7 +7649,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sidebarUserName}>
-              {loggedInUser?.fullName ||
+              {(loggedInUser as any)?.fullName ||
                 users.find((u) => u.userId === loggedInUser?.userId || u.userName === loggedInUser?.userName)?.fullName ||
                 loggedInUser?.userName ||
                 '123'}
@@ -7733,7 +7733,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
               <Ionicons name="person" size={12} color={C.white} />
             </View>
             <Text style={styles.adminBadgeText}>
-              {loggedInUser?.fullName ||
+              {(loggedInUser as any)?.fullName ||
                 users.find((u) => u.userId === loggedInUser?.userId || u.userName === loggedInUser?.userName)?.fullName ||
                 loggedInUser?.userName ||
                 'Admin'}

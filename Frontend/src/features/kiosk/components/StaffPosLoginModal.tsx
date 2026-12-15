@@ -126,7 +126,6 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
                 }}
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="off"
                 textContentType="none"
                 importantForAutofill="no"
                 editable={!isLoading}
@@ -152,7 +151,6 @@ export const StaffPosLoginModal: React.FC<StaffPosLoginModalProps> = ({
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="off"
                 textContentType="none"
                 importantForAutofill="no"
                 editable={!isLoading}
