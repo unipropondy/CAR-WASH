@@ -181,6 +181,25 @@ export class UniversalPrinterService {
     );
   }
 
+  public async printRawText(rawText: string): Promise<PrintResult> {
+    await this.configManager.ensureLoaded();
+    let config = this.configManager.getConfig();
+    if (this.context === 'POS' && (config.lanIp === '192.168.1.100' || !config.lanIp)) {
+      const kioskCfg = kioskPrinterConfigManager.getConfig();
+      if (kioskCfg.lanIp && kioskCfg.lanIp !== '192.168.1.100') {
+        config = { ...config, lanIp: kioskCfg.lanIp, lanPort: kioskCfg.lanPort || 9100, paperWidth: posPrinterConfigManager.getConfig().paperWidth };
+      }
+    }
+    const driver = this.resolveDriver(config.type) as any;
+    if (typeof driver.printRaw === 'function') {
+      return await driver.printRaw(rawText, config);
+    }
+    if (typeof driver.print === 'function') {
+      return await driver.print(rawText, config);
+    }
+    throw new Error('Connected printer driver does not support raw text printing');
+  }
+
   /**
    * Print a Kitchen / Wash Bay Order Ticket (KOT) — POS only.
    */

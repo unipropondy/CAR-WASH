@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { posPrinter } from '../../../services/printer/UniversalPrinter';
 import {
   fetchSettlementHistory,
   fetchSettlementSummary,
@@ -95,6 +97,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
   // Denomination Modal
   const [denomVisible, setDenomVisible] = useState(false);
   const [denomCounts, setDenomCounts] = useState<Record<string, string>>({});
+  const [activeDenomKey, setActiveDenomKey] = useState<string>('100');
   const DENOMINATIONS = [100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
   const denomTotal = DENOMINATIONS.reduce(
     (sum, val) => sum + val * (parseInt(denomCounts[String(val)] || '0', 10) || 0),
@@ -147,6 +150,42 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
         fromDate && toDate
           ? `${formatDateDisplay(fromDate)} - ${formatDateDisplay(toDate)}`
           : formatDateDisplay(effectiveDate);
+
+      if (Platform.OS !== 'web') {
+        const ESC = '\x1B';
+        const GS = '\x1D';
+        const LF = '\n';
+        const W = 48;
+        const pad = (l: string, r: string) => {
+          const sp = Math.max(1, W - l.length - r.length);
+          return l + ' '.repeat(sp) + r;
+        };
+        const amt = (v: any) => `$${Number(v || 0).toFixed(2)}`;
+        let t = ESC + '@';
+        t += ESC + 'a' + '\x01' + ESC + 'E' + '\x01';
+        t += 'SETTLEMENT REPORT' + LF;
+        t += ESC + 'E' + '\x00' + ESC + 'a' + '\x00';
+        t += '='.repeat(W) + LF;
+        t += pad(fromDate && toDate ? 'Date Range:' : 'Business Date:', dateRangeLabel) + LF;
+        t += pad('Status:', data.dayStatus || 'OPEN') + LF;
+        if (data.startedBy) t += pad('Started By:', data.startedBy) + LF;
+        t += '-'.repeat(W) + LF;
+        t += pad('Opening Amount:', amt(data.cards.openingAmount)) + LF;
+        t += pad('Cash In:', amt(data.cards.cashIn)) + LF;
+        t += pad('Cash Out:', amt(data.cards.cashOut)) + LF;
+        t += pad('Net Sales:', amt(data.cards.netSales)) + LF;
+        t += pad('Closing Amount:', amt(data.cards.closingAmount)) + LF;
+        t += '-'.repeat(W) + LF;
+        t += 'PAYMENT MOVEMENTS' + LF;
+        for (const pm of data.paymentSummary || []) {
+          t += pad(pm.label, `+${amt(pm.cashIn)}`) + LF;
+        }
+        t += '='.repeat(W) + LF + LF + LF + GS + 'V' + '\x41' + '\x03';
+        await posPrinter.printRawText(t);
+        Alert.alert('Print Report', 'Settlement report sent to connected receipt printer.');
+        return;
+      }
+
       const res = await printSettlementReport({ ...data, dateRangeLabel } as any);
       Alert.alert('Print Report', res.message || 'Settlement report sent to thermal printer.');
     } catch (err: any) {
@@ -225,7 +264,12 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
           <Text style={styles.headerTitle}>Settlement</Text>
         </View>
 
-        <View style={styles.headerRight}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.headerRight, { flexWrap: 'nowrap', alignItems: 'center' }]}
+          style={{ flexGrow: 0, maxWidth: isMobile ? '100%' : '75%' }}
+        >
           <TouchableOpacity
             style={styles.dateNavBtn}
             onPress={() => {
@@ -286,7 +330,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
             <Ionicons name="moon-outline" size={16} color="#FFFFFF" />
             <Text style={styles.btnTextWhite}>{isClosed ? 'Day Closed' : 'Day End'}</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} nestedScrollEnabled>
@@ -523,7 +567,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
 
       {/* Cash In / Cash Out Modal */}
       <Modal visible={cashModalType !== null} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
           <View style={[styles.modalBox, { maxWidth: 440 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -563,6 +608,21 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               value={cashAmount}
               onChangeText={setCashAmount}
             />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map((k) => (
+                <TouchableOpacity
+                  key={k}
+                  style={{ width: '31.5%', paddingVertical: 8, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center' }}
+                  onPress={() =>
+                    setCashAmount((prev) =>
+                      k === '⌫' ? prev.slice(0, -1) : k === '.' && prev.includes('.') ? prev : prev + k
+                    )
+                  }
+                >
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Category</Text>
             <TextInput
               style={styles.input}
@@ -600,7 +660,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Day End Confirmation Modal */}
@@ -797,16 +858,53 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                   <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
                     <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>{val.toFixed(2)}</Text>
                     <TextInput
-                      style={{ width: 90, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 14, fontWeight: '700', color: '#0F172A', textAlign: 'left' }}
+                      style={{ width: 90, backgroundColor: activeDenomKey === key ? '#FEF2F2' : '#F8FAFC', borderWidth: 1, borderColor: activeDenomKey === key ? '#DC2626' : '#E2E8F0', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 14, fontWeight: '700', color: '#0F172A', textAlign: 'left' }}
                       keyboardType="number-pad"
                       placeholder="0"
                       value={denomCounts[key] || ''}
+                      onFocus={() => setActiveDenomKey(key)}
                       onChangeText={(txt) => setDenomCounts((prev) => ({ ...prev, [key]: txt.replace(/[^0-9]/g, '') }))}
                     />
                   </View>
                 );
               })}
             </ScrollView>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => (
+                <TouchableOpacity
+                  key={k}
+                  style={{ width: '31.5%', paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center' }}
+                  onPress={() =>
+                    setDenomCounts((prev) => {
+                      const cur = prev[activeDenomKey] || '';
+                      const next = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : cur + k;
+                      return { ...prev, [activeDenomKey]: next };
+                    })
+                  }
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => (
+                <TouchableOpacity
+                  key={k}
+                  style={{ width: '31.5%', paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center' }}
+                  onPress={() =>
+                    setDenomCounts((prev) => {
+                      const cur = prev[activeDenomKey] || '';
+                      const next = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : cur + k;
+                      return { ...prev, [activeDenomKey]: next };
+                    })
+                  }
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, marginTop: 6, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
               <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A' }}>Total Cash:</Text>
