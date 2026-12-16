@@ -543,7 +543,7 @@ async function printSettlementReport(req, res) {
     if (summary.startedBy) t += meta('Cashier / By', summary.startedBy) + LF;
     if (summary.closedDate) t += meta('Ended Time', String(summary.closedDate)) + LF;
     if (summary.closedBy) t += meta('Closed By', summary.closedBy) + LF;
-    t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })) + LF;
+    t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(/[^\x20-\x7E]/g, ' ').toUpperCase()) + LF;
 
     // Cash Denomination Table (if provided)
     const denoms = Array.isArray(summary.denominations) ? summary.denominations.filter((d) => d.qty > 0) : [];

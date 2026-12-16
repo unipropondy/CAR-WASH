@@ -96,6 +96,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
 
   // Denomination Modal
   const [denomVisible, setDenomVisible] = useState(false);
+  const [denomMode, setDenomMode] = useState<'OPENING' | 'CLOSING'>('OPENING');
   const [denomCounts, setDenomCounts] = useState<Record<string, string>>({});
   const [activeDenomKey, setActiveDenomKey] = useState<string>('100');
   const DENOMINATIONS = [100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
@@ -179,7 +180,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
         if (data.startedBy) t += meta('Cashier / By', data.startedBy) + LF;
         if (data.closedDate) t += meta('Ended Time', String(data.closedDate)) + LF;
         if (data.closedBy) t += meta('Closed By', data.closedBy) + LF;
-        t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })) + LF;
+        t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(/[^\x20-\x7E]/g, ' ').toUpperCase()) + LF;
         t += '-'.repeat(W) + LF;
         t += col4('Paymode', 'Sys$', 'Mnl$', 'Diff$') + LF;
         t += '-'.repeat(W) + LF;
@@ -448,7 +449,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               <TouchableOpacity
                 style={[styles.kpiCard, { minWidth: cardMinWidth, backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}
                 disabled={isClosed}
-                onPress={() => setDenomVisible(true)}
+                onPress={() => {
+                  setDenomMode('OPENING');
+                  setDenomVisible(true);
+                }}
                 activeOpacity={0.8}
               >
                 <Text style={styles.kpiLabel}>Opening Amount</Text>
@@ -468,17 +472,20 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 <Text style={[styles.kpiLabel, { color: '#059669' }]}>Net Sales</Text>
                 <Text style={[styles.kpiValue, { color: '#059669' }]}>{(data?.cards.netSales || 0).toFixed(2)}</Text>
               </View>
-              <View style={[styles.kpiCard, { minWidth: cardMinWidth, backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+              <TouchableOpacity
+                style={[styles.kpiCard, { minWidth: cardMinWidth, backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
+                disabled={isClosed}
+                onPress={() => {
+                  setDenomMode('CLOSING');
+                  setDenomVisible(true);
+                }}
+                activeOpacity={0.8}
+              >
                 <Text style={[styles.kpiLabel, { color: '#DC2626' }]}>Closing Amount</Text>
-                <TextInput
-                  style={[styles.kpiValueInput, { color: '#DC2626' }]}
-                  keyboardType="decimal-pad"
-                  editable={!isClosed}
-                  value={manualClosing}
-                  onChangeText={setManualClosing}
-                  onBlur={() => setActualCashInput(manualClosing)}
-                />
-              </View>
+                <Text style={[styles.kpiValue, { color: '#DC2626' }]}>
+                  {manualClosing || (data?.cards.closingAmount || 0).toFixed(2)}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* 4 & 5. Two-Column Summary + Payment Movements */}
@@ -927,18 +934,21 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               <Text style={{ fontSize: 11, fontWeight: '800', color: '#64748B' }}>NO.OF CURRENCIES</Text>
             </View>
             <View style={{ paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#F8FAFC', borderRadius: 6, marginBottom: 6 }}>
-              <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>OPENING CASH NOTES</Text>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>
+                {denomMode === 'OPENING' ? 'OPENING CASH NOTES' : 'CLOSING CASH NOTES'}
+              </Text>
             </View>
 
-            <ScrollView nestedScrollEnabled style={{ maxHeight: 300 }}>
+            <ScrollView nestedScrollEnabled style={{ maxHeight: 210 }}>
               {DENOMINATIONS.map((val) => {
                 const key = String(val);
                 return (
-                  <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                  <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
                     <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>{val.toFixed(2)}</Text>
                     <TextInput
-                      style={{ width: 90, backgroundColor: activeDenomKey === key ? '#FEF2F2' : '#F8FAFC', borderWidth: 1, borderColor: activeDenomKey === key ? '#DC2626' : '#E2E8F0', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 14, fontWeight: '700', color: '#0F172A', textAlign: 'left' }}
+                      style={{ width: 90, backgroundColor: activeDenomKey === key ? '#FEF2F2' : '#F8FAFC', borderWidth: 1, borderColor: activeDenomKey === key ? '#DC2626' : '#E2E8F0', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, fontSize: 14, fontWeight: '700', color: '#0F172A', textAlign: 'left' }}
                       keyboardType="number-pad"
+                      showSoftInputOnFocus={false}
                       placeholder="0"
                       value={denomCounts[key] || ''}
                       onFocus={() => setActiveDenomKey(key)}
@@ -948,24 +958,6 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 );
               })}
             </ScrollView>
-
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => (
-                <TouchableOpacity
-                  key={k}
-                  style={{ width: '31.5%', paddingVertical: 7, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center' }}
-                  onPress={() =>
-                    setDenomCounts((prev) => {
-                      const cur = prev[activeDenomKey] || '';
-                      const next = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : cur + k;
-                      return { ...prev, [activeDenomKey]: next };
-                    })
-                  }
-                >
-                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
 
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => (
@@ -1000,12 +992,18 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               <TouchableOpacity
                 style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center' }}
                 onPress={async () => {
-                  if (data?.dayId) {
-                    await updateSettlementAmounts({
-                      dayId: data.dayId,
-                      openingAmount: Number(denomTotal.toFixed(2)),
-                    }).catch(() => {});
-                    await loadSummary();
+                  const totalStr = denomTotal.toFixed(2);
+                  if (denomMode === 'OPENING') {
+                    if (data?.dayId) {
+                      await updateSettlementAmounts({
+                        dayId: data.dayId,
+                        openingAmount: Number(totalStr),
+                      }).catch(() => {});
+                      await loadSummary();
+                    }
+                  } else {
+                    setManualClosing(totalStr);
+                    setActualCashInput(totalStr);
                   }
                   setDenomVisible(false);
                 }}
