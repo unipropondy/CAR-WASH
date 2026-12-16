@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { posPrinter } from '../../../services/printer/UniversalPrinter';
+import { kioskPrinter, posPrinter } from '../../../services/printer/UniversalPrinter';
 import {
   fetchSettlementHistory,
   fetchSettlementSummary,
@@ -161,32 +161,111 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
           return l + ' '.repeat(sp) + r;
         };
         const amt = (v: any) => `$${Number(v || 0).toFixed(2)}`;
+        const meta = (l: string, v: string) => `${String(l).padEnd(16)}: ${String(v || '')}`;
+        const col4 = (c1: string, c2: string, c3: string, c4: string) =>
+          String(c1).slice(0, 14).padEnd(14) +
+          String(c2).slice(0, 11).padStart(11) +
+          String(c3).slice(0, 11).padStart(11) +
+          String(c4).slice(0, 12).padStart(12);
         let t = ESC + '@';
         t += ESC + 'a' + '\x01' + ESC + 'E' + '\x01';
         t += 'SETTLEMENT REPORT' + LF;
         t += ESC + 'E' + '\x00' + ESC + 'a' + '\x00';
         t += '='.repeat(W) + LF;
-        t += pad(fromDate && toDate ? 'Date Range:' : 'Business Date:', dateRangeLabel) + LF;
-        t += pad('Status:', data.dayStatus || 'OPEN') + LF;
-        if (data.startedBy) t += pad('Started By:', data.startedBy) + LF;
+        t += meta('Shift / Day No', String(data.dayId || '-')) + LF;
+        t += meta(fromDate && toDate ? 'Date Range' : 'Business Date', dateRangeLabel) + LF;
+        t += meta('Status', data.dayStatus || 'OPEN') + LF;
+        if (data.startedDate) t += meta('Started Time', String(data.startedDate)) + LF;
+        if (data.startedBy) t += meta('Cashier / By', data.startedBy) + LF;
+        if (data.closedDate) t += meta('Ended Time', String(data.closedDate)) + LF;
+        if (data.closedBy) t += meta('Closed By', data.closedBy) + LF;
+        t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })) + LF;
         t += '-'.repeat(W) + LF;
-        t += pad('Opening Amount:', amt(data.cards.openingAmount)) + LF;
-        t += pad('Cash In:', amt(data.cards.cashIn)) + LF;
-        t += pad('Cash Out:', amt(data.cards.cashOut)) + LF;
-        t += pad('Net Sales:', amt(data.cards.netSales)) + LF;
-        t += pad('Closing Amount:', amt(data.cards.closingAmount)) + LF;
+        t += col4('Paymode', 'Sys$', 'Mnl$', 'Diff$') + LF;
         t += '-'.repeat(W) + LF;
-        t += 'PAYMENT MOVEMENTS' + LF;
+        const expectedCash = Number(data.cards.closingAmount || 0);
+        const manualCash = parseFloat(manualClosing || '0') || expectedCash;
+        let sysTotal = 0;
+        let mnlTotal = 0;
         for (const pm of data.paymentSummary || []) {
-          t += pad(pm.label, `+${amt(pm.cashIn)}`) + LF;
+          const sysVal = Number(pm.cashIn || 0);
+          const isCash = String(pm.key || pm.label).toUpperCase().includes('CASH');
+          const mnlVal = isCash ? manualCash : sysVal;
+          sysTotal += sysVal;
+          mnlTotal += mnlVal;
+          t += col4(pm.label, sysVal.toFixed(2), mnlVal.toFixed(2), (mnlVal - sysVal).toFixed(2)) + LF;
+        }
+        t += '-'.repeat(W) + LF;
+        t += ESC + 'E' + '\x01';
+        t += col4('Total', sysTotal.toFixed(2), mnlTotal.toFixed(2), (mnlTotal - sysTotal).toFixed(2)) + LF;
+        t += ESC + 'E' + '\x00' + '-'.repeat(W) + LF;
+        t += pad('  Sub Total', amt(data.salesSummary?.netSales)) + LF;
+        t += pad('  GST', amt(data.salesSummary?.gst)) + LF;
+        t += pad('  Discount', amt(data.salesSummary?.totalDiscount)) + LF;
+        t += pad('  Net Total', amt(data.cards.netSales)) + LF;
+        t += '-'.repeat(W) + LF;
+        t += ESC + 'E' + '\x01' + 'Cash Flow' + LF + ESC + 'E' + '\x00';
+        const cashSales = Number((data.paymentSummary || []).find((p) => p.key === 'CASH')?.cashIn || 0);
+        t += pad('  Cash Sales', amt(cashSales)) + LF;
+        t += pad('  Float Amount', amt(data.cards.openingAmount)) + LF;
+        t += pad('  Expenses (-)', amt(data.cards.cashOut)) + LF;
+        t += pad('  Expected Cash', amt(expectedCash)) + LF;
+        t += pad('  Manual Total', amt(manualCash)) + LF;
+        t += ESC + 'E' + '\x01' + pad('Short/Excess', (manualCash - expectedCash).toFixed(2)) + LF + ESC + 'E' + '\x00';
+        t += '-'.repeat(W) + LF;
+        t += ESC + 'E' + '\x01' + 'OVERALL SALES SUMMARY' + LF + ESC + 'E' + '\x00';
+        t += pad('Total Vehicles:', String(data.salesSummary?.totalVehiclesServiced || 0)) + LF;
+        t += pad('Total Bills:', String(data.salesSummary?.totalCarWashBills || 0)) + LF;
+        t += pad('Completed / Pending:', `${data.salesSummary?.completedServices || 0} / ${data.salesSummary?.pendingServices || 0}`) + LF;
+        t += pad('Cancelled:', String(data.salesSummary?.cancelledBills || 0)) + LF;
+        t += pad('Service Sales:', amt(data.salesSummary?.carWashServiceSales)) + LF;
+        t += pad('Add-on Sales:', amt(data.salesSummary?.additionalServiceSales)) + LF;
+        t += pad('Outstanding Credit:', amt(data.salesSummary?.outstandingCredit)) + LF;
+        if ((data.serviceSummary || []).length > 0) {
+          t += '-'.repeat(W) + LF;
+          t += ESC + 'E' + '\x01' + 'SERVICE SUMMARY' + LF + ESC + 'E' + '\x00';
+          for (const s of data.serviceSummary) {
+            t += pad(`${s.name} (x${s.qty})`.slice(0, 34), amt(s.amount)) + LF;
+          }
+        }
+        if ((data.vehicleSummary || []).length > 0) {
+          t += '-'.repeat(W) + LF;
+          t += ESC + 'E' + '\x01' + 'VEHICLE SUMMARY' + LF + ESC + 'E' + '\x00';
+          for (const v of data.vehicleSummary) {
+            t += pad(`${v.name} (x${v.qty})`.slice(0, 34), amt(v.amount)) + LF;
+          }
         }
         t += '='.repeat(W) + LF + LF + LF + GS + 'V' + '\x41' + '\x03';
-        await posPrinter.printRawText(t);
-        Alert.alert('Print Report', 'Settlement report sent to connected receipt printer.');
-        return;
+        try {
+          const localRes = await posPrinter.printRawText(t);
+          if (localRes && localRes.success !== false) {
+            Alert.alert('Print Report', 'Settlement report sent to connected receipt printer.');
+            return;
+          }
+          throw new Error((localRes as any)?.error || 'POS printer failed');
+        } catch (posErr: any) {
+          try {
+            const kioskRes = await kioskPrinter.printRawText(t);
+            if (kioskRes && kioskRes.success !== false) {
+              Alert.alert('Print Report', 'Settlement report sent to connected kiosk printer.');
+              return;
+            }
+          } catch {
+            // Fall back to backend thermal printer API if local printers are not configured
+          }
+        }
       }
 
-      const res = await printSettlementReport({ ...data, dateRangeLabel } as any);
+      const denominations = DENOMINATIONS.map((val) => ({
+        value: val,
+        qty: parseInt(denomCounts[String(val)] || '0', 10) || 0,
+      })).filter((d) => d.qty > 0);
+      const res = await printSettlementReport({
+        ...data,
+        dateRangeLabel,
+        denominations,
+        manualClosing: parseFloat(manualClosing || '0') || data.cards.closingAmount,
+      } as any);
       Alert.alert('Print Report', res.message || 'Settlement report sent to thermal printer.');
     } catch (err: any) {
       Alert.alert('Print Error', err?.message || 'Failed to print settlement report');

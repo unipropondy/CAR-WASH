@@ -490,79 +490,148 @@ async function printSettlementReport(req, res) {
     const ip = String(printer.PrinterIP || '192.168.0.199').trim();
     const port = Number(printer.PrinterPort || 9100);
 
+    const companyRes = await pool.request().query(`
+      SELECT TOP 1 * FROM dbo.CompanySettings WITH (NOLOCK);
+    `).catch(async () => {
+      return await pool.request().query(`SELECT TOP 1 * FROM dbo.CompanyMaster WITH (NOLOCK);`).catch(() => ({ recordset: [] }));
+    });
+    const comp = companyRes.recordset[0] || {};
+    const companyName = String(comp.CompanyName || 'REDBAY CAR WASH').trim();
+    const companyAddr = String(comp.Address || comp.CompanyAddress || '').trim();
+    const companyGst = String(comp.GSTNo || comp.GSTRegNo || '').trim();
+    const companyPhone = String(comp.Phone || comp.Tel || comp.ContactNo || '').trim();
+
     const ESC = '\x1B';
     const GS = '\x1D';
     const LF = '\n';
     const W = 48;
     const pad = (l, r) => {
-      const left = String(l || '');
       const right = String(r || '');
+      const maxLeft = Math.max(1, W - right.length - 1);
+      const left = String(l || '').slice(0, maxLeft);
       const sp = Math.max(1, W - left.length - right.length);
       return left + ' '.repeat(sp) + right;
     };
     const amt = (v) => `$${Number(v || 0).toFixed(2)}`;
 
-    const companyRes = await pool.request().query(`
-      SELECT TOP 1 CompanyName FROM dbo.CompanyMaster WITH (NOLOCK);
-    `).catch(() => ({ recordset: [] }));
-    const companyName = String(companyRes.recordset[0]?.CompanyName || 'REDBAY CAR WASH').trim();
+    const col4 = (c1, c2, c3, c4) =>
+      String(c1).slice(0, 14).padEnd(14) +
+      String(c2).slice(0, 11).padStart(11) +
+      String(c3).slice(0, 11).padStart(11) +
+      String(c4).slice(0, 12).padStart(12);
+    const col3 = (c1, c2, c3) =>
+      String(c1).slice(0, 16).padEnd(16) +
+      String(c2).slice(0, 14).padStart(14) +
+      String(c3).slice(0, 18).padStart(18);
 
     let t = ESC + '@';
     t += ESC + 'a' + '\x01' + ESC + 'E' + '\x01';
     t += companyName + LF;
-    t += 'SETTLEMENT REPORT' + LF;
-    t += ESC + 'E' + '\x00' + ESC + 'a' + '\x00';
+    t += ESC + 'E' + '\x00';
+    if (companyAddr) t += companyAddr + LF;
+    if (companyGst || companyPhone) {
+      const contactLine = [companyPhone ? `Tel: ${companyPhone}` : '', companyGst ? `GST: ${companyGst}` : ''].filter(Boolean).join(' | ');
+      t += contactLine + LF;
+    }
+    t += ESC + 'a' + '\x00';
+    const meta = (l, v) => `${String(l).padEnd(16)}: ${String(v || '')}`;
     t += '='.repeat(W) + LF;
-    t += pad(summary.dateRangeLabel ? 'Date Range:' : 'Business Date:', summary.dateRangeLabel || summary.businessDate || '') + LF;
-    t += pad('Status:', summary.dayStatus || 'OPEN') + LF;
-    if (summary.startedDate) t += pad('Started Time:', String(summary.startedDate)) + LF;
-    if (summary.startedBy) t += pad('Started By:', summary.startedBy) + LF;
-    if (summary.closedDate) t += pad('Ended Time:', String(summary.closedDate)) + LF;
-    if (summary.closedBy) t += pad('Closed By:', summary.closedBy) + LF;
+    t += meta('Shift / Day No', String(summary.dayId || '-')) + LF;
+    t += meta(summary.dateRangeLabel ? 'Date Range' : 'Business Date', summary.dateRangeLabel || summary.businessDate || '') + LF;
+    t += meta('Status', summary.dayStatus || 'OPEN') + LF;
+    if (summary.startedDate) t += meta('Started Time', String(summary.startedDate)) + LF;
+    if (summary.startedBy) t += meta('Cashier / By', summary.startedBy) + LF;
+    if (summary.closedDate) t += meta('Ended Time', String(summary.closedDate)) + LF;
+    if (summary.closedBy) t += meta('Closed By', summary.closedBy) + LF;
+    t += meta('Printed Time', new Date().toLocaleString('en-GB', { timeZone: 'Asia/Singapore', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })) + LF;
+
+    // Cash Denomination Table (if provided)
+    const denoms = Array.isArray(summary.denominations) ? summary.denominations.filter((d) => d.qty > 0) : [];
+    if (denoms.length > 0) {
+      t += '-'.repeat(W) + LF;
+      t += col3('$', 'Qty', 'Amount') + LF;
+      t += '-'.repeat(W) + LF;
+      let denomSum = 0;
+      for (const d of denoms) {
+        const lineAmt = Number(d.value) * Number(d.qty);
+        denomSum += lineAmt;
+        t += col3(Number(d.value).toFixed(2), Number(d.qty).toFixed(2), lineAmt.toFixed(2)) + LF;
+      }
+      t += '-'.repeat(W) + LF;
+      t += ESC + 'E' + '\x01' + pad('Total Cash', amt(denomSum)) + LF + ESC + 'E' + '\x00';
+    }
+
+    // POS Collection (Paymode | Sys$ | Mnl$ | Diff$)
     t += '-'.repeat(W) + LF;
-    t += pad('Opening Amount:', amt(summary.cards?.openingAmount)) + LF;
-    t += pad('Cash In:', amt(summary.cards?.cashIn)) + LF;
-    t += pad('Cash Out:', amt(summary.cards?.cashOut)) + LF;
-    t += pad('Net Sales:', amt(summary.cards?.netSales)) + LF;
+    t += col4('Paymode', 'Sys$', 'Mnl$', 'Diff$') + LF;
+    t += '-'.repeat(W) + LF;
+    const expectedCash = Number(summary.cards?.closingAmount || 0);
+    const manualCash = summary.manualClosing != null ? Number(summary.manualClosing) : expectedCash;
+    let sysTotal = 0;
+    let mnlTotal = 0;
+    for (const pm of summary.paymentSummary || []) {
+      const sysVal = Number(pm.cashIn || 0);
+      const isCash = String(pm.key || pm.label).toUpperCase().includes('CASH');
+      const mnlVal = isCash ? manualCash : sysVal;
+      const diffVal = mnlVal - sysVal;
+      sysTotal += sysVal;
+      mnlTotal += mnlVal;
+      t += col4(pm.label, sysVal.toFixed(2), mnlVal.toFixed(2), diffVal.toFixed(2)) + LF;
+    }
+    t += '-'.repeat(W) + LF;
     t += ESC + 'E' + '\x01';
-    t += pad('Closing Amount:', amt(summary.cards?.closingAmount)) + LF;
+    t += col4('Total', sysTotal.toFixed(2), mnlTotal.toFixed(2), (mnlTotal - sysTotal).toFixed(2)) + LF;
     t += ESC + 'E' + '\x00';
     t += '-'.repeat(W) + LF;
-    t += 'SALES SUMMARY' + LF;
+    t += pad('  Sub Total', amt(summary.salesSummary?.netSales)) + LF;
+    t += pad('  GST', amt(summary.salesSummary?.gst)) + LF;
+    t += pad('  Discount', amt(summary.salesSummary?.totalDiscount)) + LF;
+    t += pad('  Net Total', amt(summary.cards?.netSales)) + LF;
+
+    // Cash Flow
+    t += '-'.repeat(W) + LF;
+    t += ESC + 'E' + '\x01' + 'Cash Flow' + LF + ESC + 'E' + '\x00';
+    const cashSales = Number((summary.paymentSummary || []).find((p) => p.key === 'CASH')?.cashIn || 0);
+    t += pad('  Cash Sales', amt(cashSales)) + LF;
+    t += pad('  Float Amount', amt(summary.cards?.openingAmount)) + LF;
+    t += pad('  Expenses (-)', amt(summary.cards?.cashOut)) + LF;
+    t += pad('  Expected Cash', amt(expectedCash)) + LF;
+    t += pad('  Manual Total', amt(manualCash)) + LF;
+    t += ESC + 'E' + '\x01';
+    t += pad('Short/Excess', (manualCash - expectedCash).toFixed(2)) + LF;
+    t += ESC + 'E' + '\x00';
+
+    // Car Wash Sales Summary
+    t += '-'.repeat(W) + LF;
+    t += ESC + 'E' + '\x01' + 'OVERALL SALES SUMMARY' + LF + ESC + 'E' + '\x00';
     t += pad('Total Vehicles:', String(summary.salesSummary?.totalVehiclesServiced || 0)) + LF;
     t += pad('Total Bills:', String(summary.salesSummary?.totalCarWashBills || 0)) + LF;
-    t += pad('Completed:', String(summary.salesSummary?.completedServices || 0)) + LF;
-    t += pad('Pending:', String(summary.salesSummary?.pendingServices || 0)) + LF;
+    t += pad('Completed / Pending:', `${summary.salesSummary?.completedServices || 0} / ${summary.salesSummary?.pendingServices || 0}`) + LF;
     t += pad('Cancelled:', String(summary.salesSummary?.cancelledBills || 0)) + LF;
     t += pad('Service Sales:', amt(summary.salesSummary?.carWashServiceSales)) + LF;
     t += pad('Add-on Sales:', amt(summary.salesSummary?.additionalServiceSales)) + LF;
-    t += pad('Discount:', amt(summary.salesSummary?.totalDiscount)) + LF;
-    t += pad('GST:', amt(summary.salesSummary?.gst)) + LF;
-    t += pad('Refunds:', amt(summary.salesSummary?.refundAmount)) + LF;
     t += pad('Outstanding Credit:', amt(summary.salesSummary?.outstandingCredit)) + LF;
-    t += '-'.repeat(W) + LF;
-    t += 'PAYMENT MOVEMENTS' + LF;
-    for (const pm of summary.paymentSummary || []) {
-      t += pad(pm.label, `+${amt(pm.cashIn)}`) + LF;
-    }
-    if ((summary.cashMovements || []).length > 0) {
+
+    // Expense Details
+    const expenses = (summary.cashMovements || []).filter((m) => m.movementType === 'CASH_OUT');
+    if (expenses.length > 0) {
       t += '-'.repeat(W) + LF;
-      t += 'CASH IN / OUT MOVEMENTS' + LF;
-      for (const m of summary.cashMovements) {
-        const sign = m.movementType === 'CASH_IN' ? '+' : '-';
-        t += pad(`${m.category || m.movementType}`.slice(0, 32), `${sign}${amt(m.amount)}`) + LF;
+      t += 'Expense Details' + LF;
+      t += col3('Ref / ID', 'Description', 'Amount') + LF;
+      for (const e of expenses) {
+        t += col3(e.referenceNo || String(e.movementId), e.category || e.reason || 'Expense', Number(e.amount).toFixed(2)) + LF;
       }
     }
     if ((summary.serviceSummary || []).length > 0) {
       t += '-'.repeat(W) + LF;
-      t += 'SERVICE SUMMARY' + LF;
+      t += ESC + 'E' + '\x01' + 'SERVICE SUMMARY' + LF + ESC + 'E' + '\x00';
       for (const s of summary.serviceSummary) {
         t += pad(`${s.name} (x${s.qty})`.slice(0, 34), amt(s.amount)) + LF;
       }
     }
     if ((summary.vehicleSummary || []).length > 0) {
       t += '-'.repeat(W) + LF;
-      t += 'VEHICLE SUMMARY' + LF;
+      t += ESC + 'E' + '\x01' + 'VEHICLE SUMMARY' + LF + ESC + 'E' + '\x00';
       for (const v of summary.vehicleSummary) {
         t += pad(`${v.name} (x${v.qty})`.slice(0, 34), amt(v.amount)) + LF;
       }

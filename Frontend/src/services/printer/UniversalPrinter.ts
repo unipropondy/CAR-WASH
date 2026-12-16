@@ -191,11 +191,12 @@ export class UniversalPrinterService {
       }
     }
     const driver = this.resolveDriver(config.type) as any;
+    const payload = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(rawText) : rawText;
     if (typeof driver.printRaw === 'function') {
-      return await driver.printRaw(rawText, config);
+      return await driver.printRaw(payload, undefined, config);
     }
     if (typeof driver.print === 'function') {
-      return await driver.print(rawText, config);
+      return await driver.print(payload, config);
     }
     throw new Error('Connected printer driver does not support raw text printing');
   }
