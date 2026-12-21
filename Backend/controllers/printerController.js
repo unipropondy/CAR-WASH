@@ -123,7 +123,17 @@ function buildEscPosReceipt(order, printerName, company = {}) {
       : Math.max(0, Number(order.totalAmount || 0) - Number(order.gstAmount || 0) - additionalAmt);
   const baseVal = Number((pkgPriceVal + additionalAmt).toFixed(2));
   const gstVal = Number(order.gstAmount != null ? order.gstAmount : ((baseVal * gstRate) / 100).toFixed(2));
-  const finalTotal = Math.max(Number(order.totalAmount != null ? order.totalAmount : (baseVal + gstVal).toFixed(2)), Number((baseVal + gstVal).toFixed(2)));
+  const rawTotal = order.totalAmount != null ? order.totalAmount : order.TotalAmount;
+  const origVal = Math.max(
+    Number(order.originalAmount ?? order.OriginalAmount ?? 0),
+    Number((baseVal + gstVal).toFixed(2))
+  );
+  const rawDiscVal = Number(order.discountAmount ?? order.DiscountAmount ?? 0);
+  const finalTotal = rawTotal != null
+    ? Math.max(0, Number(rawTotal))
+    : Math.max(0, Number((origVal - rawDiscVal).toFixed(2)));
+  const discVal = Math.max(rawDiscVal, Number((origVal - finalTotal).toFixed(2)), 0);
+  const appliedPromo = order.appliedPromoCode ?? order.AppliedPromoCode ?? null;
 
   text += fullPkgName + LF;
   if (pkgPriceVal > 0) {
@@ -140,10 +150,13 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   }
   text += '-'.repeat(WIDTH) + LF;
 
-  // 6. Financial Breakdown - Base Amount, GST Amount, and Final Payable Amount
+  // 6. Financial Breakdown - Base Amount, GST Amount, Discount, and Final Payable Amount
   text += padLine('Base Amount:', formatAmt(baseVal)) + LF;
   if (gstRate > 0 || gstVal > 0) {
     text += padLine(`GST (${gstRate}%):`, formatAmt(gstVal)) + LF;
+  }
+  if (discVal > 0.001 || appliedPromo) {
+    text += padLine('Discount:', `-${formatAmt(discVal).trim()}`) + LF;
   }
   text += '-'.repeat(WIDTH) + LF;
 

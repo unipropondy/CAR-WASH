@@ -1476,7 +1476,8 @@ const getStyles = (isLight: boolean) => StyleSheet.create({
     minHeight: 520,
   },
   paymentCard: {
-    flex: 1,
+    alignSelf: 'flex-start',
+    width: '100%',
     backgroundColor: isLight ? '#FFFFFF' : '#161616',
     borderRadius: isLight ? 14 : 12,
     borderWidth: 1,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, 
   Text, 
@@ -17,6 +17,7 @@ import { KioskBackground } from '../components/KioskBackground';
 import { KioskOnScreenKeyboard } from '../components/KioskOnScreenKeyboard';
 import { CustomerDetails, DealerOption, VehicleOption, ServicePackage } from '../types/kiosk.types';
 import { getCachedGstRate } from '../../../services/companySettingsApi';
+import { validatePromoCodeApi, PromoValidationResult } from '../../../services/promoCodeApi';
 import { getVehicleImageSource } from './Page2VehicleScreen';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 import { useKioskTheme } from '../../../theme/kioskThemes';
@@ -75,7 +76,31 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
 
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeField, setActiveField] = useState<'name' | 'mobile' | 'plate' | null>(isDealer ? 'plate' : null);
+  const [activeField, setActiveField] = useState<'name' | 'mobile' | 'plate' | 'promo' | null>(isDealer ? 'plate' : null);
+
+  // Promo Code state (Optional)
+  const [promoInput, setPromoInput] = useState(initialDetails?.promoCode || '');
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(
+    initialDetails?.promoCode && initialDetails?.promoDiscountAmount != null
+      ? {
+          valid: true,
+          promoCode: initialDetails.promoCode,
+          promoCodeId: initialDetails.promoCodeId,
+          discountType: initialDetails.promoDiscountType,
+          discountValue: initialDetails.promoDiscountValue,
+          discountAmount: initialDetails.promoDiscountAmount,
+          originalAmount: initialDetails.originalAmount,
+          message: `Promo code ${initialDetails.promoCode} applied!`,
+        }
+      : null
+  );
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoSuccess, setPromoSuccess] = useState<string | null>(
+    initialDetails?.promoCode && initialDetails?.promoDiscountAmount != null
+      ? `Promo code ${initialDetails.promoCode} applied! (-$${Number(initialDetails.promoDiscountAmount).toFixed(2)})`
+      : null
+  );
 
   // Field validation
   const hasName = customerName.trim().length > 0;
@@ -132,6 +157,16 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           vehicleNumber: finalPlate,
           customerName: finalName,
           mobileNumber: finalMobile,
+          ...(appliedPromo?.valid && appliedPromo.promoCode
+            ? {
+                promoCode: appliedPromo.promoCode,
+                promoCodeId: appliedPromo.promoCodeId,
+                promoDiscountType: appliedPromo.discountType,
+                promoDiscountValue: appliedPromo.discountValue,
+                promoDiscountAmount: appliedPromo.discountAmount,
+                originalAmount: originalGrandTotal,
+              }
+            : {}),
         });
       } else {
         const finalPlate = vehicleNumber.trim().toUpperCase();
@@ -142,6 +177,16 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
           vehicleNumber: finalPlate,
           customerName: finalName,
           mobileNumber: finalMobile,
+          ...(appliedPromo?.valid && appliedPromo.promoCode
+            ? {
+                promoCode: appliedPromo.promoCode,
+                promoCodeId: appliedPromo.promoCodeId,
+                promoDiscountType: appliedPromo.discountType,
+                promoDiscountValue: appliedPromo.discountValue,
+                promoDiscountAmount: appliedPromo.discountAmount,
+                originalAmount: originalGrandTotal,
+              }
+            : {}),
         });
       }
     } catch (err: any) {
@@ -154,8 +199,75 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
   const basePrice = selectedPackage 
     ? (isDealer && selectedPackage.dealerPrice != null ? selectedPackage.dealerPrice : selectedPackage.price)
     : 0;
-  const grandTotal = basePrice + (additionalAmount || 0);
+  const subTotal = Number((basePrice + (additionalAmount || 0)).toFixed(2));
+  const gstAmt = Number((subTotal * (gstRate / 100)).toFixed(2));
+  const originalGrandTotal = Number((subTotal + gstAmt).toFixed(2));
+  const discountAmount = appliedPromo?.valid ? Number(appliedPromo.discountAmount || 0) : 0;
+  const grandTotal = Math.max(0, Number((originalGrandTotal - discountAmount).toFixed(2)));
   const priceFormatted = `$${grandTotal.toFixed(2)}`;
+
+  // Revalidate applied promo code automatically if order amount changes
+  useEffect(() => {
+    if (!appliedPromo?.promoCode) return;
+    let cancelled = false;
+    validatePromoCodeApi({ promoCode: appliedPromo.promoCode, orderAmount: originalGrandTotal })
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.valid) {
+          setAppliedPromo(null);
+          setPromoSuccess(null);
+          setPromoError(res.message || 'Promo code is no longer valid for the updated order amount.');
+        } else {
+          setAppliedPromo(res);
+          setPromoError(null);
+          setPromoSuccess(res.message);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [originalGrandTotal]);
+
+  const handleApplyPromo = async () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setPromoError('Please enter a promo code.');
+      setPromoSuccess(null);
+      return;
+    }
+    setPromoLoading(true);
+    setPromoError(null);
+    setPromoSuccess(null);
+    try {
+      const res = await validatePromoCodeApi({
+        promoCode: code,
+        orderAmount: originalGrandTotal,
+      });
+      if (!res.valid) {
+        setAppliedPromo(null);
+        setPromoError(res.message || 'Invalid promo code.');
+      } else {
+        setAppliedPromo(res);
+        setPromoInput(res.promoCode || code);
+        setPromoError(null);
+        setPromoSuccess(res.message);
+        if (activeField === 'promo') setActiveField(null);
+      }
+    } catch (err: any) {
+      setAppliedPromo(null);
+      setPromoError(err?.message || 'Unable to validate promo code right now.');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoError(null);
+    setPromoSuccess(null);
+  };
 
   const vehicleImgSource = getVehicleImageSource(selectedVehicle);
 
@@ -480,6 +592,124 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 </View>
               )}
             </View>
+
+            {/* Divider */}
+            <View style={styles.fieldSectionDivider} />
+
+            {/* OPTIONAL: Promo Code Section */}
+            <View style={styles.fieldGroup}>
+              <View style={styles.labelRow}>
+                <View style={styles.labelWithIcon}>
+                  <Text style={styles.fieldLabel}>Have a Promo Code?</Text>
+                  <Text style={styles.fieldOptionalHint}>(Optional)</Text>
+                </View>
+                <View style={[styles.badgePill, appliedPromo?.valid ? styles.badgePillSuccess : styles.badgePillOptional]}>
+                  <Ionicons
+                    name={appliedPromo?.valid ? 'checkmark-circle' : 'pricetag-outline'}
+                    size={11}
+                    color={appliedPromo?.valid ? '#16A34A' : '#64748B'}
+                  />
+                  <Text style={[styles.badgeText, appliedPromo?.valid ? styles.badgeTextSuccess : styles.badgeTextOptional]}>
+                    {appliedPromo?.valid ? `${appliedPromo.promoCode} Applied` : 'Optional'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  onPress={() => !appliedPromo?.valid && setActiveField('promo')}
+                  style={[
+                    styles.modernInputBox,
+                    { flex: 1 },
+                    isTallKiosk && styles.modernInputBoxTall,
+                    appliedPromo?.valid && styles.modernInputBoxFilled,
+                    activeField === 'promo' && [styles.modernInputBoxActive, { borderColor: kioskTheme.primary }],
+                    Boolean(promoError) && styles.modernInputBoxError,
+                  ]}
+                >
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={isTallKiosk ? 22 : 19}
+                    color={appliedPromo?.valid ? '#16A34A' : (promoError ? '#EF4444' : '#64748B')}
+                    style={styles.fieldInputIcon}
+                  />
+                  <TextInput
+                    style={[styles.modernTextInput, isTallKiosk && styles.modernTextInputTall, { textTransform: 'uppercase' }]}
+                    value={promoInput}
+                    onChangeText={(t) => {
+                      setPromoInput(t.toUpperCase());
+                      if (promoError) setPromoError(null);
+                    }}
+                    onFocus={() => setActiveField('promo')}
+                    pointerEvents={appliedPromo?.valid ? 'none' : 'auto'}
+                    editable={!appliedPromo?.valid && !promoLoading}
+                    showSoftInputOnFocus={false}
+                    placeholder="ENTER PROMO CODE"
+                    placeholderTextColor="#94A3B8"
+                    autoCapitalize="characters"
+                    maxLength={30}
+                  />
+                </TouchableOpacity>
+
+                {appliedPromo?.valid ? (
+                  <TouchableOpacity
+                    onPress={handleRemovePromo}
+                    activeOpacity={0.85}
+                    style={{
+                      height: isTallKiosk ? 60 : 52,
+                      paddingHorizontal: 18,
+                      borderRadius: 14,
+                      backgroundColor: '#FEE2E2',
+                      borderWidth: 1.5,
+                      borderColor: '#FCA5A5',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      flexDirection: 'row',
+                      gap: 6,
+                    }}
+                  >
+                    <Ionicons name="close-circle" size={18} color="#B91C1C" />
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#B91C1C' }}>Remove</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    onPress={handleApplyPromo}
+                    disabled={promoLoading}
+                    activeOpacity={0.85}
+                    style={{
+                      height: isTallKiosk ? 60 : 52,
+                      paddingHorizontal: 22,
+                      borderRadius: 14,
+                      backgroundColor: kioskTheme.primary,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      minWidth: 100,
+                    }}
+                  >
+                    {promoLoading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={{ fontSize: 14.5, fontWeight: '800', color: '#FFFFFF' }}>Apply</Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {promoSuccess ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, backgroundColor: '#F0FDF4', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                  <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
+                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#15803D' }}>{promoSuccess}</Text>
+                </View>
+              ) : null}
+
+              {promoError ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, backgroundColor: '#FEF2F2', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#FECACA' }}>
+                  <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#B91C1C' }}>{promoError}</Text>
+                </View>
+              ) : null}
+            </View>
           </View>
 
           {/* ================= RIGHT COLUMN: ORDER SUMMARY + ACTION BUTTON ================= */}
@@ -581,6 +811,28 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 </>
               ) : null}
 
+              {appliedPromo?.valid && discountAmount > 0 ? (
+                <>
+                  <View style={styles.summaryDivider} />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
+                      Original Amount
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#64748B', textDecorationLine: 'line-through' }}>
+                      ${originalGrandTotal.toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#15803D' }}>
+                      Promo ({appliedPromo.promoCode})
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#15803D' }}>
+                      -${discountAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+
               <View style={styles.summaryDivider} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 2 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#475569', letterSpacing: 0.5 }}>
@@ -638,29 +890,38 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
             ? 'Customer Name'
             : activeField === 'mobile'
               ? 'Mobile Number (Numbers Only)'
-              : 'Vehicle Registration Number'
+              : activeField === 'promo'
+                ? 'Promo Code'
+                : 'Vehicle Registration Number'
         }
         value={
           activeField === 'name'
             ? customerName
             : activeField === 'mobile'
               ? mobileNumber
-              : vehicleNumber
+              : activeField === 'promo'
+                ? promoInput
+                : vehicleNumber
         }
         placeholder={
           activeField === 'name'
             ? 'Type customer name (optional)...'
             : activeField === 'mobile'
               ? 'Enter 8–10 digit mobile number...'
-              : 'Enter vehicle plate...'
+              : activeField === 'promo'
+                ? 'Enter promo code...'
+                : 'Enter vehicle plate...'
         }
-        forceUppercase={activeField === 'plate'}
-        maxLength={activeField === 'mobile' || activeField === 'plate' ? 12 : 50}
+        forceUppercase={activeField === 'plate' || activeField === 'promo'}
+        maxLength={activeField === 'mobile' || activeField === 'plate' ? 12 : activeField === 'promo' ? 30 : 50}
         onChangeText={(nextVal) => {
           if (activeField === 'name') {
             setCustomerName(nextVal);
           } else if (activeField === 'mobile') {
             handleMobileChange(nextVal);
+          } else if (activeField === 'promo') {
+            setPromoInput(nextVal.toUpperCase());
+            if (promoError) setPromoError(null);
           } else if (activeField === 'plate') {
             handleVehiclePlateChange(nextVal);
           }

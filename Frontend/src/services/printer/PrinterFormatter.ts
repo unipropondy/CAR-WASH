@@ -260,7 +260,18 @@ export class PrinterFormatter {
     const pkgPrice = rawPkgPrice != null ? Number(rawPkgPrice) : Math.max(0, Number(order?.totalAmount ?? order?.TotalAmount ?? 0) - Number(order?.gstAmount ?? order?.GSTAmount ?? 0) - additionalAmt);
     const base = Number((pkgPrice + additionalAmt).toFixed(2));
     const gst = Number(order?.gstAmount ?? order?.GSTAmount ?? ((base * gstRate) / 100));
-    const total = Math.max(Number(order?.totalAmount ?? order?.TotalAmount ?? (base + gst)), Number((base + gst).toFixed(2)));
+    const rawDisc = Number(order?.discountAmount ?? order?.DiscountAmount ?? 0);
+    const appliedPromo = order?.appliedPromoCode ?? order?.AppliedPromoCode ?? null;
+    const origAmt = Math.max(
+      Number(order?.originalAmount ?? order?.OriginalAmount ?? 0),
+      Number((base + gst).toFixed(2))
+    );
+    const rawTotal = order?.totalAmount ?? order?.TotalAmount;
+    const total = rawTotal != null
+      ? Math.max(0, Number(rawTotal))
+      : Math.max(0, Number((origAmt - rawDisc).toFixed(2)));
+    const discountAmt = Math.max(rawDisc, Number((origAmt - total).toFixed(2)), 0);
+    const actualPaid = order?.paidAmount != null ? Number(order.paidAmount) : (order?.PaidAmount != null ? Number(order.PaidAmount) : total);
     const payMode = String(order?.paymentMode || order?.payMode || order?.PayMode || 'CASH').toUpperCase();
     const isDealerOrder = order?.userType === 'DEALER' || Boolean(order?.selectedDealer || order?.dealerId || order?.DealerId);
     const rawPayStatus = String(order?.paymentStatus || order?.PaymentStatus || '').toUpperCase();
@@ -381,14 +392,21 @@ export class PrinterFormatter {
     if (gstRate > 0 || gst > 0) {
       builder.textLine(this.formatTwoCol(`GST (${gstRate}%):`, `${currency}${gst.toFixed(2)}`, width));
     }
+    if (discountAmt > 0) {
+      builder.textLine(this.formatTwoCol('Original Amount:', `${currency}${origAmt.toFixed(2)}`, width));
+      builder.textLine(this.formatTwoCol('Discount:', `-${currency}${discountAmt.toFixed(2)}`, width));
+    }
 
     builder.textLine(this.formatDivider('-', width));
 
     // TOTAL AMOUNT IN BOLD ONLY (Standard size, clean alignment)
     builder
       .bold(true)
-      .textLine(this.formatTwoCol('TOTAL PAID:', `${currency}${total.toFixed(2)}`, width))
+      .textLine(this.formatTwoCol('FINAL PAYABLE:', `${currency}${total.toFixed(2)}`, width))
       .bold(false);
+    if (!isPendingStatus) {
+      builder.textLine(this.formatTwoCol('TOTAL PAID:', `${currency}${actualPaid.toFixed(2)}`, width));
+    }
 
     builder.textLine(this.formatDivider('-', width));
 

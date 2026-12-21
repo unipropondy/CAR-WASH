@@ -17,6 +17,7 @@ import { makeShadow } from '../../../theme/shadows';
 import { PosOrder, PaymentMethodType } from '../../../types/pos.types';
 import { processYeahPayPayment } from '../../../services/yeahpayApi';
 import { updateOrderPayment } from '../../../services/carwashOrderApi';
+import { applyPromoToOrderApi, removePromoFromOrderApi } from '../../../services/promoCodeApi';
 import { fetchAllPaymodes, PaymodeRecord } from '../../../services/paymodeApi';
 import { getApiBaseUrl } from '../../../services/apiConfig';
 
@@ -45,6 +46,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [statusPrompt, setStatusPrompt] = useState<string>('');
 
+  // Promo Code / Discount State
+  const [promoInput, setPromoInput] = useState<string>('');
+  const [promoLoading, setPromoLoading] = useState<boolean>(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoSuccess, setPromoSuccess] = useState<string | null>(null);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [appliedDiscountType, setAppliedDiscountType] = useState<string | null>(null);
+  const [appliedDiscountValue, setAppliedDiscountValue] = useState<number | null>(null);
+  const [originalOrderAmount, setOriginalOrderAmount] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [payableTotal, setPayableTotal] = useState<number>(0);
+
   useEffect(() => {
     fetchAllPaymodes(false)
       .then((list) => {
@@ -58,9 +71,24 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   useEffect(() => {
     if (visible && order) {
-      const initAmt = Number(order.totalAmount || 0);
-      setCashTendered(initAmt);
-      setCashInputStr(initAmt.toFixed(2));
+      const origAmt = Number(order.originalAmount != null ? order.originalAmount : order.totalAmount || 0);
+      const discAmt = Number(order.discountAmount || 0);
+      const netAmt = Math.max(0, Number(order.totalAmount != null ? order.totalAmount : origAmt - discAmt));
+      setOriginalOrderAmount(origAmt);
+      setDiscountAmount(discAmt);
+      setPayableTotal(netAmt);
+      setAppliedPromoCode(order.appliedPromoCode || null);
+      setAppliedDiscountType(order.discountType || null);
+      setAppliedDiscountValue(order.discountValue != null ? Number(order.discountValue) : null);
+      setPromoInput(order.appliedPromoCode || '');
+      setPromoError(null);
+      setPromoSuccess(
+        order.appliedPromoCode && discAmt > 0
+          ? `Coupon ${order.appliedPromoCode} applied (-$${discAmt.toFixed(2)})`
+          : null
+      );
+      setCashTendered(netAmt);
+      setCashInputStr(netAmt.toFixed(2));
       if (paymodes.length === 0) {
         setLoadingPaymodes(true);
       }
@@ -81,15 +109,76 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           setLoadingPaymodes(false);
         });
     }
-  }, [visible, order?.id, order?.totalAmount]);
+  }, [visible, order?.id, order?.totalAmount, order?.appliedPromoCode, order?.discountAmount]);
 
   if (!order) return null;
 
-  const total = order.totalAmount;
-  const isCashInsufficient = selectedMethod === 'CASH' && cashTendered < total - 0.001;
+  const total = payableTotal;
+  const isCashInsufficient = selectedMethod === 'CASH' && total > 0 && cashTendered < total - 0.001;
   const shortBy = Math.max(0, total - cashTendered);
   const changeDue = Math.max(0, cashTendered - total);
   const numericOrderId = order.orderId || parseInt(order.id, 10);
+
+  const handleApplyPromo = async () => {
+    if (isProcessing || promoLoading) return;
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setPromoError('Please enter a promo code.');
+      setPromoSuccess(null);
+      return;
+    }
+    setPromoLoading(true);
+    setPromoError(null);
+    setPromoSuccess(null);
+    try {
+      const res = await applyPromoToOrderApi(numericOrderId, code);
+      if (!res.valid) {
+        setPromoError(res.message || 'Invalid promo code.');
+      } else {
+        const nextOrig = Number(res.originalAmount ?? originalOrderAmount);
+        const nextDisc = Number(res.discountAmount ?? 0);
+        const nextNet = Math.max(0, Number(res.finalAmount ?? res.totalAmount ?? nextOrig - nextDisc));
+        setOriginalOrderAmount(nextOrig);
+        setDiscountAmount(nextDisc);
+        setPayableTotal(nextNet);
+        setAppliedPromoCode(res.promoCode || code);
+        setAppliedDiscountType(res.discountType || null);
+        setAppliedDiscountValue(res.discountValue != null ? Number(res.discountValue) : null);
+        setPromoInput(res.promoCode || code);
+        setPromoSuccess(res.message || `Coupon ${code} applied (-$${nextDisc.toFixed(2)})`);
+        setCashTendered(nextNet);
+        setCashInputStr(nextNet.toFixed(2));
+      }
+    } catch (err: any) {
+      setPromoError(err?.message || 'Failed to apply promo code.');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleRemovePromo = async () => {
+    if (isProcessing || promoLoading) return;
+    setPromoLoading(true);
+    setPromoError(null);
+    setPromoSuccess(null);
+    try {
+      const res = await removePromoFromOrderApi(numericOrderId);
+      const restored = Number(res?.originalAmount ?? res?.totalAmount ?? originalOrderAmount);
+      setOriginalOrderAmount(restored);
+      setDiscountAmount(0);
+      setPayableTotal(restored);
+      setAppliedPromoCode(null);
+      setAppliedDiscountType(null);
+      setAppliedDiscountValue(null);
+      setPromoInput('');
+      setCashTendered(restored);
+      setCashInputStr(restored.toFixed(2));
+    } catch (err: any) {
+      setPromoError(err?.message || 'Failed to remove promo code.');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
 
   const handleCashStrUpdate = (raw: string) => {
     // Allow digits and at most one decimal point with up to 2 decimal places
@@ -151,24 +240,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         upperMethod.includes('ALIPAY') ||
         upperMethod === 'PAYNOW';
 
-      if (upperMethod === 'CASH') {
+      if (total <= 0) {
+        setStatusPrompt('Confirming $0.00 discounted order...');
+        await updateOrderPayment(numericOrderId, {
+          payMode: selectedMethod,
+          confirmPaid: true,
+          changedBy: cashierName,
+          remarks: `100% discounted order${appliedPromoCode ? ` (Promo: ${appliedPromoCode})` : ''} - Payable: $0.00`,
+        });
+      } else if (upperMethod === 'CASH') {
         setStatusPrompt('Confirming Cash payment...');
         await updateOrderPayment(numericOrderId, {
           payMode: 'CASH',
           confirmPaid: true,
           changedBy: cashierName,
-          remarks: `Cash tendered $${cashTendered.toFixed(2)}, change $${changeDue.toFixed(2)}`,
+          remarks: `Cash tendered $${cashTendered.toFixed(2)}, change $${changeDue.toFixed(2)}${appliedPromoCode ? ` | Promo: ${appliedPromoCode} (-$${discountAmount.toFixed(2)})` : ''}`,
         });
       } else if (isYeahPayMethod) {
-        // YeahPay Terminal Flow
+        // YeahPay Terminal Flow - Backend revalidates & sends exact discounted payable amount
         setStatusPrompt(
           upperMethod.includes('WECHAT')
-            ? '💬 Scan WeChat Pay QR on terminal...'
+            ? `💬 Scan WeChat Pay QR ($${total.toFixed(2)}) on terminal...`
             : upperMethod.includes('ALIPAY')
-              ? '💙 Scan Alipay QR on terminal...'
+              ? `💙 Scan Alipay QR ($${total.toFixed(2)}) on terminal...`
               : upperMethod.includes('CARD')
-                ? '💳 Tap or Insert Card on terminal...'
-                : '📱 Scan PayNow QR on terminal...'
+                ? `💳 Tap or Insert Card ($${total.toFixed(2)}) on terminal...`
+                : `📱 Scan PayNow QR ($${total.toFixed(2)}) on terminal...`
         );
 
         await processYeahPayPayment({
@@ -182,9 +279,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         setStatusPrompt(`Confirming ${selectedPaymodeObj?.description || selectedMethod} payment...`);
         await updateOrderPayment(numericOrderId, {
           payMode: selectedMethod,
-          confirmPaid: true,
+          confirmPaid: upperMethod !== 'CREDIT',
           changedBy: cashierName,
-          remarks: `Paid via ${selectedPaymodeObj?.description || selectedMethod}`,
+          remarks: `Paid via ${selectedPaymodeObj?.description || selectedMethod}${appliedPromoCode ? ` | Promo: ${appliedPromoCode} (-$${discountAmount.toFixed(2)})` : ''}`,
         });
       }
 
@@ -579,6 +676,69 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </View>
             )}
 
+            {/* Promo Code / Discount Section */}
+            <View style={promoStyles.card}>
+              <View style={promoStyles.headerRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="pricetag-outline" size={15} color="#DC2626" />
+                  <Text style={promoStyles.title}>PROMO CODE / DISCOUNT</Text>
+                </View>
+                {appliedPromoCode ? (
+                  <View style={promoStyles.appliedPill}>
+                    <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                    <Text style={promoStyles.appliedPillText}>{appliedPromoCode}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={promoStyles.inputRow}>
+                <TextInput
+                  style={[promoStyles.input, appliedPromoCode ? promoStyles.inputLocked : null]}
+                  placeholder="Enter promo code (e.g. WASH10)"
+                  placeholderTextColor="#94A3B8"
+                  autoCapitalize="characters"
+                  editable={!appliedPromoCode && !isProcessing && !promoLoading}
+                  value={promoInput}
+                  onChangeText={(t) => {
+                    setPromoInput(t.toUpperCase());
+                    if (promoError) setPromoError(null);
+                  }}
+                />
+                {appliedPromoCode ? (
+                  <TouchableOpacity
+                    style={promoStyles.removeBtn}
+                    onPress={handleRemovePromo}
+                    disabled={isProcessing || promoLoading}
+                  >
+                    {promoLoading ? (
+                      <ActivityIndicator size="small" color="#B91C1C" />
+                    ) : (
+                      <Text style={promoStyles.removeBtnText}>Remove</Text>
+                    )}
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={promoStyles.applyBtn}
+                    onPress={handleApplyPromo}
+                    disabled={isProcessing || promoLoading}
+                  >
+                    {promoLoading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={promoStyles.applyBtnText}>Apply</Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {promoSuccess ? (
+                <Text style={promoStyles.successText}>✓ {promoSuccess}</Text>
+              ) : null}
+              {promoError ? (
+                <Text style={promoStyles.errorText}>! {promoError}</Text>
+              ) : null}
+            </View>
+
             {/* Price Breakdown Receipt Card */}
             <View style={styles.breakdownBox}>
               <View style={styles.breakdownHeaderRow}>
@@ -588,7 +748,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <View style={styles.breakdownDivider} />
               <View style={styles.breakdownRow}>
                 <Text style={styles.breakdownLabel}>Service Base Amount</Text>
-                <Text style={styles.breakdownVal}>$ {(order.subtotal || order.totalAmount).toFixed(2)}</Text>
+                <Text style={styles.breakdownVal}>$ {(order.subtotal || originalOrderAmount || order.totalAmount).toFixed(2)}</Text>
               </View>
               {(order.gstRate > 0 || order.gstAmount > 0) && (
                 <View style={styles.breakdownRow}>
@@ -596,10 +756,32 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <Text style={styles.breakdownVal}>$ {order.gstAmount.toFixed(2)}</Text>
                 </View>
               )}
+              {discountAmount > 0 && (
+                <>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Original Order Amount</Text>
+                    <Text style={[styles.breakdownVal, { textDecorationLine: 'line-through', color: '#64748B' }]}>
+                      $ {originalOrderAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={[styles.breakdownLabel, { color: '#15803D', fontWeight: '700' }]}>
+                      Discount {appliedPromoCode ? `(${appliedPromoCode}` : ''}
+                      {appliedPromoCode && appliedDiscountType === 'PERCENTAGE' && appliedDiscountValue != null ? ` • ${appliedDiscountValue}%` : ''}
+                      {appliedPromoCode ? ')' : ''}
+                    </Text>
+                    <Text style={[styles.breakdownVal, { color: '#15803D', fontWeight: '800' }]}>
+                      -$ {discountAmount.toFixed(2)}
+                    </Text>
+                  </View>
+                </>
+              )}
               <View style={styles.grandTotalRow}>
                 <View>
                   <Text style={styles.grandTotalLabel}>TOTAL AMOUNT DUE</Text>
-                  <Text style={styles.grandTotalSub}>Inclusive of all service charges</Text>
+                  <Text style={styles.grandTotalSub}>
+                    {discountAmount > 0 ? 'Final payable after discount' : 'Inclusive of all service charges'}
+                  </Text>
                 </View>
                 <Text style={styles.grandTotalVal}>$ {total.toFixed(2)}</Text>
               </View>
@@ -644,6 +826,68 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     </Modal>
   );
 };
+
+const promoStyles = StyleSheet.create({
+  card: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontSize: 11, fontWeight: '800', color: '#334155', letterSpacing: 0.6 },
+  appliedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  appliedPillText: { fontSize: 11, fontWeight: '800', color: '#15803D' },
+  inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  input: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  inputLocked: { backgroundColor: '#F0FDF4', borderColor: '#86EFAC', color: '#15803D' },
+  applyBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#DC2626',
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 74,
+  },
+  applyBtnText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
+  removeBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 78,
+  },
+  removeBtnText: { fontSize: 13, fontWeight: '800', color: '#B91C1C' },
+  successText: { fontSize: 12, fontWeight: '700', color: '#15803D' },
+  errorText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
+});
 
 const styles = StyleSheet.create({
   overlay: {

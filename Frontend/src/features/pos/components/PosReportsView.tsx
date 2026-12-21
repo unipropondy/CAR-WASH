@@ -31,26 +31,27 @@ import { BayMasterRecord, fetchAddonCollectionsReport, AddonCollectionsReportDat
 import { IconMenu, IconClock } from '../../../components/common/AppIcons';
 import { printOrderReceipt } from '../../../services/printerApi';
 import { ScreenNameBadge } from '../../../components/common/ScreenNameBadge';
-import { 
-  formatSgDate, 
-  formatSgTime, 
-  formatSgDateTime, 
-  getSgDateISO, 
-  getDbTime, 
-  parseToSgDate, 
-  getDbTimestampMs 
+import {
+  formatSgDate,
+  formatSgTime,
+  formatSgDateTime,
+  getSgDateISO,
+  getDbTime,
+  parseToSgDate,
+  getDbTimestampMs
 } from '../../../services/timeService';
-import { 
-  fetchFullSalesDashboard, 
-  FullDashboardPayload, 
+import {
+  fetchFullSalesDashboard,
+  FullDashboardPayload,
   ReportPeriodTab,
   ServiceDistributionItem,
   PaymentChannelMixItem,
   WashTrendItem,
   RecentWashItem,
-  RecentTransactionItem 
+  RecentTransactionItem
 } from '../../../services/salesReportApi';
 import { useDayManagementStore } from '../../dayManagement/store/dayManagementStore';
+import { useAuthStore } from '../../auth/store/authStore';
 
 interface PosReportsViewProps {
   orders?: PosOrder[];
@@ -63,6 +64,9 @@ interface PosReportsViewProps {
   onCloseFilter?: () => void;
   isDownloadModalOpen?: boolean;
   onCloseDownloadModal?: () => void;
+  isUserPickerOpen?: boolean;
+  onCloseUserPicker?: () => void;
+  onUserViewMetaChange?: (meta: { label: string; isAll: boolean; canSwitch: boolean }) => void;
 }
 
 // Monthly chart data matching reference design
@@ -356,9 +360,51 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   onCloseFilter,
   isDownloadModalOpen = false,
   onCloseDownloadModal,
+  isUserPickerOpen,
+  onCloseUserPicker,
+  onUserViewMetaChange,
 }) => {
   const [selectedPeriodTab, setSelectedPeriodTab] = useState<ReportPeriodTab>('DAILY');
   const [yearlyTrendView, setYearlyTrendView] = useState<'MONTHS' | 'DAYS'>('MONTHS');
+
+  // Login-based user view permissions (same rules as SettlementScreen)
+  const authUser = useAuthStore((state) => state.user);
+  const roleCode = (authUser?.userGroupCode || '').trim().toUpperCase();
+  const roleName = (authUser?.userGroupName || '').trim().toUpperCase();
+  const canViewAllUsers =
+    !authUser ||
+    roleCode.includes('ADMIN') ||
+    roleCode.includes('OWNER') ||
+    roleCode.includes('MANAGER') ||
+    roleCode.includes('SUPER') ||
+    roleCode.includes('BACKOFFICE') ||
+    roleName.includes('ADMIN') ||
+    roleName.includes('OWNER') ||
+    roleName.includes('MANAGER') ||
+    roleName.includes('SUPER') ||
+    roleName.includes('BACKOFFICE');
+  const loggedInUserName = (authUser?.userName || authUser?.userCode || cashierName || '').trim();
+  const [selectedUser, setSelectedUser] = useState<string>(() =>
+    canViewAllUsers ? 'ALL' : loggedInUserName || 'ALL'
+  );
+  const [internalUserPickerOpen, setInternalUserPickerOpen] = useState(false);
+  const showUserPicker = isUserPickerOpen !== undefined ? isUserPickerOpen : internalUserPickerOpen;
+  const setShowUserPicker = useCallback(
+    (open: boolean) => {
+      if (isUserPickerOpen !== undefined) {
+        if (!open && onCloseUserPicker) onCloseUserPicker();
+      } else {
+        setInternalUserPickerOpen(open);
+      }
+    },
+    [isUserPickerOpen, onCloseUserPicker]
+  );
+
+  useEffect(() => {
+    if (!canViewAllUsers && loggedInUserName && selectedUser !== loggedInUserName) {
+      setSelectedUser(loggedInUserName);
+    }
+  }, [canViewAllUsers, loggedInUserName, selectedUser]);
 
   // Day Management store connection for active Business Date
   const storeIsOpen = useDayManagementStore((state) => state.isOpen);
@@ -393,9 +439,9 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   }, [activeBusinessDateStr]);
 
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
-    const raw = useDayManagementStore.getState().businessDate || 
-                useDayManagementStore.getState().activeDay?.businessDate || 
-                useDayManagementStore.getState().lastClosedDay?.businessDate;
+    const raw = useDayManagementStore.getState().businessDate ||
+      useDayManagementStore.getState().activeDay?.businessDate ||
+      useDayManagementStore.getState().lastClosedDay?.businessDate;
     if (raw && typeof raw === 'string') {
       const parts = raw.split('T')[0].split('-').map(Number);
       if (parts.length === 3) {
@@ -590,7 +636,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
         const start = customStart || effectiveStartISO;
         const end = customEnd || effectiveEndISO;
         const [data, addonData] = await Promise.all([
-          fetchFullSalesDashboard(tab, start, end),
+          fetchFullSalesDashboard(tab, start, end, selectedUser),
           fetchAddonCollectionsReport(start, end).catch(() => null),
         ]);
         setDashboardData(data);
@@ -608,8 +654,28 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
         setIsRefreshing(false);
       }
     },
-    [effectiveStartISO, effectiveEndISO]
+    [effectiveStartISO, effectiveEndISO, selectedUser]
   );
+
+  const selectedCashierObj = (dashboardData?.cashiers || []).find(
+    (c) => c.userName.toUpperCase() === selectedUser.toUpperCase()
+  );
+  const selectedUserLabel =
+    selectedUser === 'ALL'
+      ? 'All Users'
+      : selectedCashierObj
+        ? `${selectedCashierObj.fullName || selectedCashierObj.userName} (@${selectedCashierObj.userName})`
+        : selectedUser;
+
+  useEffect(() => {
+    if (onUserViewMetaChange) {
+      onUserViewMetaChange({
+        label: selectedUserLabel,
+        isAll: selectedUser === 'ALL',
+        canSwitch: canViewAllUsers,
+      });
+    }
+  }, [onUserViewMetaChange, selectedUserLabel, selectedUser, canViewAllUsers]);
 
   useEffect(() => {
     loadDashboard(selectedPeriodTab, false, effectiveStartISO, effectiveEndISO);
@@ -642,10 +708,10 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const totalWashesCount = (summary.totalWashes && summary.totalWashes > 0)
     ? summary.totalWashes
     : ((summary.totalCompletedWashes + (summary.totalClosedWashes || 0)) > 0)
-    ? (summary.totalCompletedWashes + (summary.totalClosedWashes || 0))
-    : trendTotalWashes > 0
-    ? trendTotalWashes
-    : 0;
+      ? (summary.totalCompletedWashes + (summary.totalClosedWashes || 0))
+      : trendTotalWashes > 0
+        ? trendTotalWashes
+        : 0;
 
   const completedWashesCount = (summary.totalCompletedWashes && summary.totalCompletedWashes > 0)
     ? summary.totalCompletedWashes
@@ -1596,9 +1662,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
               </div>
             </div>
 
-            ${
-              channels.length > 0
-                ? `
+            ${channels.length > 0
+          ? `
               <div class="section-heading">Payment Channel Breakdown</div>
               <table>
                 <thead>
@@ -1614,8 +1679,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                 </tbody>
               </table>
             `
-                : ''
-            }
+          : ''
+        }
 
             <div class="section-heading">Completed Wash Orders (${washes.length})</div>
             <table>
@@ -1690,8 +1755,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   }, [handleDownloadExcel, handleDownloadPdf]);
 
   // Bay stats calculations
-  const totalBaysCount = bayUtilList.length > 0 
-    ? bayUtilList.length 
+  const totalBaysCount = bayUtilList.length > 0
+    ? bayUtilList.length
     : (bays.length > 0 ? bays.length : 5);
 
   const inUseBaysCount = bayUtilList.length > 0
@@ -1729,8 +1794,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const addonCount = useMemo(() => serviceDistributionList.filter((s) => s.isAddon).length, [serviceDistributionList]);
 
   const activeServiceItem = activeServiceIdx !== null ? filteredServiceDistributionList[activeServiceIdx] : null;
-  const topServiceItem = filteredServiceDistributionList.length > 0 
-    ? [...filteredServiceDistributionList].sort((a, b) => (b.totalWashes || 0) - (a.totalWashes || 0))[0] 
+  const topServiceItem = filteredServiceDistributionList.length > 0
+    ? [...filteredServiceDistributionList].sort((a, b) => (b.totalWashes || 0) - (a.totalWashes || 0))[0]
     : null;
   const totalDistWashes = filteredServiceDistributionList.reduce((acc, s) => acc + (s.totalWashes || 0), 0) || 1;
 
@@ -1795,7 +1860,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const maxTrendWashes = Math.max(10, ...washTrendList.map(w => w.completedWashes || 0));
   const maxTrendRevenue = Math.max(100, ...washTrendList.map(w => w.dailyRevenue || 0));
   const nonZeroTrendItems = washTrendList.filter(w => (w.completedWashes || 0) > 0);
-  const peakTrendItem = nonZeroTrendItems.length > 0 
+  const peakTrendItem = nonZeroTrendItems.length > 0
     ? [...nonZeroTrendItems].sort((a, b) => (b.completedWashes || 0) - (a.completedWashes || 0))[0]
     : (washTrendList.length > 0 ? washTrendList[0] : null);
   const totalTrendWashes = washTrendList.reduce((acc, w) => acc + (w.completedWashes || 0), 0);
@@ -1830,9 +1895,15 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
       setIsReprinting(true);
       const parsedAddons = parseAddonsString(order.additionalServices);
       const parsedAddonsTotal = parsedAddons.reduce((sum, a) => sum + (Number.isFinite(a.price) ? a.price : 0), 0);
-      const packagePriceVal = order.packagePrice != null 
-        ? order.packagePrice 
+      const packagePriceVal = order.packagePrice != null
+        ? order.packagePrice
         : Math.max(0, order.totalAmount - (order.gstAmount || 0) - parsedAddonsTotal);
+
+      const rawOrig = Number((order as any).originalAmount ?? 0);
+      const calcOrig = Number((packagePriceVal + parsedAddonsTotal + (order.gstAmount || 0)).toFixed(2));
+      const origAmtVal = Math.max(rawOrig, calcOrig, Number(order.totalAmount || 0));
+      const rawDisc = Number((order as any).discountAmount ?? 0);
+      const discountAmtVal = Math.max(rawDisc, Number((origAmtVal - Number(order.totalAmount || 0)).toFixed(2)), 0);
 
       const res = await printOrderReceipt({
         orderId: order.orderId,
@@ -1854,6 +1925,12 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
         },
         bayName: order.bayName,
         totalAmount: order.totalAmount,
+        originalAmount: origAmtVal,
+        discountAmount: discountAmtVal,
+        appliedPromoCode: (order as any).appliedPromoCode || null,
+        discountType: (order as any).discountType || null,
+        discountValue: (order as any).discountValue != null ? Number((order as any).discountValue) : null,
+        paidAmount: order.totalAmount,
         packagePrice: packagePriceVal,
         additionalAmount: parsedAddonsTotal,
         additionalServices: order.additionalServices,
@@ -1984,8 +2061,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
   const nativeSvgHeight = isMobile
     ? Math.max(140, Math.min(220, Math.round(((width - 72) * 270) / 560)))
     : isTablet
-    ? 220
-    : 270;
+      ? 220
+      : 270;
 
   return (
     <View style={[styles.container, { width: '100%', alignSelf: 'stretch' }]}>
@@ -2236,6 +2313,107 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
       </View>
 
       {/* ============================================================== */}
+      {/* 3B. EXTENDED SALES & OUTSTANDING SUMMARY CARDS (MOBILE/TAB/WEB) */}
+      {/* ============================================================== */}
+      <View style={{ marginTop: 12, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingBottom: 12,
+            marginBottom: 14,
+            borderBottomWidth: 1,
+            borderBottomColor: '#F1F5F9',
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                backgroundColor: '#FEF2F2',
+                borderWidth: 1,
+                borderColor: '#FEE2E2',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="stats-chart" size={16} color="#DC2626" />
+            </View>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', letterSpacing: -0.2 }}>
+              Sales & Payment Summary
+            </Text>
+          </View>
+          <View
+            style={{
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 999,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+            }}
+          >
+            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.5 }}>
+              SUMMARY
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          {[
+            { label: 'Total Sales', value: (summary as any).grossSales ?? (summary as any).totalSales ?? summary.totalRevenue ?? 0, sub: 'Gross completed & active', icon: 'receipt', color: '#DC2626', tint: '#FEF2F2', badgeBg: '#DC2626' },
+            { label: 'Discount Sales', value: (summary as any).totalDiscount ?? 0, sub: `${(summary as any).discountedOrdersCount ?? 0} discounted order(s)`, icon: 'pricetag', color: '#7C3AED', tint: '#F5F3FF', badgeBg: '#7C3AED' },
+            { label: 'Net Sales', value: (summary as any).netSales ?? summary.totalNetRevenue ?? 0, sub: 'After discount & excl. GST', icon: 'trending-up', color: '#059669', tint: '#ECFDF5', badgeBg: '#059669' },
+            { label: 'Paid Sales', value: (summary as any).paidSales ?? 0, sub: 'Collected (Cash / Card / Settled)', icon: 'checkmark-done', color: '#0D9488', tint: '#F0FDFA', badgeBg: '#0D9488' },
+            { label: 'Dealer Credit Outstanding', value: (summary as any).dealerCreditOutstanding ?? 0, sub: 'Unpaid dealer credit bills', icon: 'business', color: '#D97706', tint: '#FFFBEB', badgeBg: '#D97706' },
+            { label: 'Total Outstanding Amount', value: (summary as any).totalOutstandingAmount ?? 0, sub: 'Total unpaid balance', icon: 'wallet', color: '#BE123C', tint: '#FFF1F2', badgeBg: '#BE123C' },
+          ].map((item) => (
+            <View
+              key={item.label}
+              style={{
+                flexGrow: 1,
+                flexBasis: isMobile ? '100%' : '31%',
+                minWidth: isMobile ? '100%' : 240,
+                backgroundColor: '#FFFFFF',
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: '#E2E8F0',
+                overflow: 'hidden',
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.04,
+                shadowRadius: 6,
+                elevation: 1,
+              }}
+            >
+              <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <View
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: item.badgeBg,
+                  }}
+                >
+                  <Ionicons name={item.icon as any} size={20} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748B', marginBottom: 2 }}>{item.label}</Text>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+                    ${Number(item.value || 0).toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ============================================================== */}
       {/* 4. ROW 2: BAY UTILIZATION | WASH TREND | SERVICE DISTRIBUTION */}
       {/* ============================================================== */}
       <View style={[styles.threeCardsRow, isMobile && { flexDirection: 'column', flexWrap: 'nowrap', width: '100%', alignSelf: 'stretch' }]}>
@@ -2391,8 +2569,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                       isNearRight
                         ? { right: 8, left: undefined }
                         : isNearLeft
-                        ? { left: 8 }
-                        : {
+                          ? { left: 8 }
+                          : {
                             left: `${((activeTrendIdx + 0.5) / totalItems) * 100}%`,
                             transform: [{ translateX: -70 }],
                           },
@@ -2415,8 +2593,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                         isNearRight
                           ? { right: activeTrendIdx === totalItems - 1 ? 16 : 46, left: undefined }
                           : isNearLeft
-                          ? { left: activeTrendIdx === 0 ? 16 : 46 }
-                          : { left: '50%', marginLeft: -5 },
+                            ? { left: activeTrendIdx === 0 ? 16 : 46 }
+                            : { left: '50%', marginLeft: -5 },
                       ]}
                     />
                   </View>
@@ -2563,10 +2741,12 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
               {(() => {
                 let accumulatedPct = 0;
                 const C = 2 * Math.PI * 54;
-                const gap = filteredServiceDistributionList.length > 1 ? 4 : 0;
-                return filteredServiceDistributionList.slice(0, 5).map((item, idx) => {
+                const topSlices = filteredServiceDistributionList.slice(0, 5);
+                const topSum = topSlices.reduce((s, it) => s + (it.totalWashes || 0), 0) || 1;
+                const gap = topSlices.length > 1 ? 4 : 0;
+                return topSlices.map((item, idx) => {
                   const theme = SERVICE_THEMES[idx % SERVICE_THEMES.length];
-                  const pct = totalDistWashes > 0 ? ((item.totalWashes || 0) / totalDistWashes) * 100 : 0;
+                  const pct = ((item.totalWashes || 0) / topSum) * 100;
                   const sliceLen = Math.max(0, (pct / 100) * C - gap);
                   const dashArray = `${sliceLen.toFixed(1)}, ${(C - sliceLen).toFixed(1)}`;
                   const dashOffset = (-(accumulatedPct / 100) * C);
@@ -2631,27 +2811,6 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
             </View>
           </View>
 
-          {/* Proportional Multi-Segment Progress Bar */}
-          <View style={styles.proportionalBarContainer}>
-            {filteredServiceDistributionList.map((item, idx) => {
-              const theme = SERVICE_THEMES[idx % SERVICE_THEMES.length];
-              const pct = totalDistWashes > 0 ? ((item.totalWashes || 0) / totalDistWashes) * 100 : 0;
-              if (pct <= 0) return null;
-              return (
-                <View
-                  key={item.packageId || idx}
-                  style={[
-                    styles.proportionalBarSegment,
-                    {
-                      flex: Math.max(1, Math.round(pct)),
-                      backgroundColor: theme.stroke,
-                    },
-                  ]}
-                />
-              );
-            })}
-          </View>
-
           {/* Breakdown List of Cards (Top 3 per page) */}
           <View style={styles.serviceBreakdownList}>
             {pagedServiceDistribution.length > 0 ? (
@@ -2666,9 +2825,9 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                     onPress={() => setActiveServiceIdx(activeServiceIdx === globalIdx ? null : globalIdx)}
                     {...(Platform.OS === 'web'
                       ? ({
-                          onMouseEnter: () => setActiveServiceIdx(globalIdx),
-                          onMouseLeave: () => setActiveServiceIdx(null),
-                        } as any)
+                        onMouseEnter: () => setActiveServiceIdx(globalIdx),
+                        onMouseLeave: () => setActiveServiceIdx(null),
+                      } as any)
                       : {})}
                     style={[
                       styles.serviceBreakdownCard,
@@ -2787,8 +2946,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
             isMobile
               ? { width: '100%', minWidth: 0, flex: 0, alignSelf: 'stretch', justifyContent: 'flex-start' }
               : isTablet
-              ? { width: '100%', minWidth: 0, flex: 0, alignSelf: 'stretch', marginBottom: 16 }
-              : { flex: 1.35, minWidth: 440 },
+                ? { width: '100%', minWidth: 0, flex: 0, alignSelf: 'stretch', marginBottom: 16 }
+                : { flex: 1.35, minWidth: 440 },
           ]}
         >
           <View style={styles.cardHeaderRow}>
@@ -3956,19 +4115,19 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                     {selectedPeriodTab === 'DAILY'
                       ? 'Daily Washes'
                       : selectedPeriodTab === 'WEEKLY'
-                      ? 'Weekly Washes'
-                      : selectedPeriodTab === 'MONTHLY'
-                      ? 'Monthly Washes'
-                      : 'Yearly Washes'}
+                        ? 'Weekly Washes'
+                        : selectedPeriodTab === 'MONTHLY'
+                          ? 'Monthly Washes'
+                          : 'Yearly Washes'}
                   </Text>
                   <Text style={styles.cardSubtitleText}>
                     {selectedPeriodTab === 'DAILY'
                       ? 'Today’s order tracking and fulfillment'
                       : selectedPeriodTab === 'WEEKLY'
-                      ? 'This week’s order tracking and fulfillment'
-                      : selectedPeriodTab === 'MONTHLY'
-                      ? 'This month’s order tracking and fulfillment'
-                      : 'This year’s order tracking and fulfillment'}
+                        ? 'This week’s order tracking and fulfillment'
+                        : selectedPeriodTab === 'MONTHLY'
+                          ? 'This month’s order tracking and fulfillment'
+                          : 'This year’s order tracking and fulfillment'}
                   </Text>
                 </View>
               </View>
@@ -3981,291 +4140,291 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
             </View>
 
             <View style={styles.tableContainer}>
-              <ScrollView 
-                horizontal 
+              <ScrollView
+                horizontal
                 nestedScrollEnabled={true}
-                showsHorizontalScrollIndicator={false} 
+                showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ minWidth: '100%' }}
               >
                 <View style={{ width: '100%', minWidth: 520 }}>
-                {/* Table Header: Exactly 5 Columns (ORDER NO, NAME, VEHICLE, AMOUNT, ACTION) */}
-                <View style={styles.tableHeaderRow}>
-                  <Text style={[styles.thText, styles.tableColOrderNo]}>ORDER NO</Text>
-                  <Text style={[styles.thText, styles.tableColName]}>NAME</Text>
-                  <Text style={[styles.thText, styles.tableColVehicle]}>VEHICLE</Text>
-                  <Text style={[styles.thText, styles.tableColAmount]}>AMOUNT</Text>
-                  <Text style={[styles.thText, styles.tableColAction, { textAlign: 'center' }]}>ACTION</Text>
-                </View>
-
-                {/* Table Rows */}
-                {totalWashes > 0 ? (
-                  pagedWashes.map((row, i) => {
-                    const avatarGradients = [
-                      { bg: '#EEF2FF', text: '#4F46E5', border: '#C7D2FE' },
-                      { bg: '#F0FDFA', text: '#0D9488', border: '#99F6E4' },
-                      { bg: '#FFF7ED', text: '#EA580C', border: '#FFEDD5' },
-                      { bg: '#EFF6FF', text: '#2563EB', border: '#BFDBFE' },
-                      { bg: '#FAF5FF', text: '#7C3AED', border: '#E9D5FF' },
-                    ];
-                    const avatarStyle = avatarGradients[i % avatarGradients.length];
-                    const isEven = i % 2 === 0;
-                    const isWalkIn = !row.vehicleNumber || row.vehicleNumber.trim().toUpperCase() === 'WALK-IN';
-
-                    return (
-                      <View 
-                        key={row.orderId || i} 
-                        style={[
-                          styles.tableDataRow, 
-                          { backgroundColor: isEven ? '#FFFFFF' : '#FBFDFF' }
-                        ]}
-                      >
-                        {/* 1. ORDER NO */}
-                        <View style={styles.tableColOrderNo}>
-                          <View style={styles.orderIdBadge}>
-                            <View style={styles.orderIdAccentBar} />
-                            <Text style={styles.orderIdNumberText}>#{formatOrderNo(row.orderNo)}</Text>
-                          </View>
-                        </View>
-
-                        {/* 2. NAME */}
-                        <View style={[styles.customerCell, styles.tableColName]}>
-                          <View style={[styles.customerAvatarBox, { backgroundColor: avatarStyle.bg, borderColor: avatarStyle.border }]}>
-                            <Text style={[styles.customerAvatarText, { color: avatarStyle.text }]}>
-                              {cleanCustomerDisplayName(row.customerName).slice(0, 2).toUpperCase()}
-                            </Text>
-                          </View>
-                          <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                            <Text style={styles.customerNameText} numberOfLines={1} ellipsizeMode="tail">
-                              {cleanCustomerDisplayName(row.customerName)}
-                            </Text>
-                            <Text style={styles.customerSubText} numberOfLines={1} ellipsizeMode="tail">
-                              {row.packageName || 'Standard Wash'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* 3. VEHICLE */}
-                        <View style={[styles.vehicleCell, styles.tableColVehicle]}>
-                          {isWalkIn ? (
-                            <View style={styles.walkinPlatePill}>
-                              <Ionicons name="walk-outline" size={12} color="#64748B" style={{ marginRight: 3 }} />
-                              <Text style={styles.walkinPlateText} numberOfLines={1} ellipsizeMode="tail">WALK-IN</Text>
-                            </View>
-                          ) : (
-                            <View style={styles.embossedPlatePill}>
-                              <View style={styles.plateDot} />
-                              <Text style={styles.embossedPlateText} numberOfLines={1} ellipsizeMode="tail">{row.vehicleNumber}</Text>
-                              <View style={styles.plateDot} />
-                            </View>
-                          )}
-                        </View>
-
-                        {/* 4. AMOUNT */}
-                        <View style={styles.tableColAmount}>
-                          <Text style={styles.amountBoldText}>${row.totalAmount.toFixed(2)}</Text>
-                          {row.statusCode === 80 || (row as any).paymentStatus === 'CANCELLED' ? (
-                            <View style={[styles.amountPaidPill, { backgroundColor: '#FEF2F2' }]}>
-                              <View style={[styles.paidDotMini, { backgroundColor: '#DC2626' }]} />
-                              <Text style={[styles.paidTextMini, { color: '#DC2626' }]}>CANCELLED</Text>
-                            </View>
-                          ) : (
-                            <View style={styles.amountPaidPill}>
-                              <View style={styles.paidDotMini} />
-                              <Text style={styles.paidTextMini}>PAID</Text>
-                            </View>
-                          )}
-                        </View>
-
-                        {/* 5. ACTION (View Button Opening Full Order Details Modal) */}
-                        <View style={styles.tableColAction}>
-                          <TouchableOpacity 
-                            style={styles.modernViewBtn} 
-                            activeOpacity={0.75}
-                            onPress={() => handleOpenOrderDetails(row)}
-                          >
-                            <Ionicons name="eye-outline" size={13} color="#2563EB" />
-                            <Text style={styles.modernViewBtnText}>View</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    );
-                  })
-                ) : (
-                  <View style={{ padding: 32, alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name="car-outline" size={32} color="#CBD5E1" />
-                    <Text style={{ color: '#94A3B8', fontSize: 13, fontWeight: '700', marginTop: 8 }}>
-                      No washes recorded for this period
-                    </Text>
+                  {/* Table Header: Exactly 5 Columns (ORDER NO, NAME, VEHICLE, AMOUNT, ACTION) */}
+                  <View style={styles.tableHeaderRow}>
+                    <Text style={[styles.thText, styles.tableColOrderNo]}>ORDER NO</Text>
+                    <Text style={[styles.thText, styles.tableColName]}>NAME</Text>
+                    <Text style={[styles.thText, styles.tableColVehicle]}>VEHICLE</Text>
+                    <Text style={[styles.thText, styles.tableColAmount]}>AMOUNT</Text>
+                    <Text style={[styles.thText, styles.tableColAction, { textAlign: 'center' }]}>ACTION</Text>
                   </View>
-                )}
-              </View>
-            </ScrollView>
+
+                  {/* Table Rows */}
+                  {totalWashes > 0 ? (
+                    pagedWashes.map((row, i) => {
+                      const avatarGradients = [
+                        { bg: '#EEF2FF', text: '#4F46E5', border: '#C7D2FE' },
+                        { bg: '#F0FDFA', text: '#0D9488', border: '#99F6E4' },
+                        { bg: '#FFF7ED', text: '#EA580C', border: '#FFEDD5' },
+                        { bg: '#EFF6FF', text: '#2563EB', border: '#BFDBFE' },
+                        { bg: '#FAF5FF', text: '#7C3AED', border: '#E9D5FF' },
+                      ];
+                      const avatarStyle = avatarGradients[i % avatarGradients.length];
+                      const isEven = i % 2 === 0;
+                      const isWalkIn = !row.vehicleNumber || row.vehicleNumber.trim().toUpperCase() === 'WALK-IN';
+
+                      return (
+                        <View
+                          key={row.orderId || i}
+                          style={[
+                            styles.tableDataRow,
+                            { backgroundColor: isEven ? '#FFFFFF' : '#FBFDFF' }
+                          ]}
+                        >
+                          {/* 1. ORDER NO */}
+                          <View style={styles.tableColOrderNo}>
+                            <View style={styles.orderIdBadge}>
+                              <View style={styles.orderIdAccentBar} />
+                              <Text style={styles.orderIdNumberText}>#{formatOrderNo(row.orderNo)}</Text>
+                            </View>
+                          </View>
+
+                          {/* 2. NAME */}
+                          <View style={[styles.customerCell, styles.tableColName]}>
+                            <View style={[styles.customerAvatarBox, { backgroundColor: avatarStyle.bg, borderColor: avatarStyle.border }]}>
+                              <Text style={[styles.customerAvatarText, { color: avatarStyle.text }]}>
+                                {cleanCustomerDisplayName(row.customerName).slice(0, 2).toUpperCase()}
+                              </Text>
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                              <Text style={styles.customerNameText} numberOfLines={1} ellipsizeMode="tail">
+                                {cleanCustomerDisplayName(row.customerName)}
+                              </Text>
+                              <Text style={styles.customerSubText} numberOfLines={1} ellipsizeMode="tail">
+                                {row.packageName || 'Standard Wash'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* 3. VEHICLE */}
+                          <View style={[styles.vehicleCell, styles.tableColVehicle]}>
+                            {isWalkIn ? (
+                              <View style={styles.walkinPlatePill}>
+                                <Ionicons name="walk-outline" size={12} color="#64748B" style={{ marginRight: 3 }} />
+                                <Text style={styles.walkinPlateText} numberOfLines={1} ellipsizeMode="tail">WALK-IN</Text>
+                              </View>
+                            ) : (
+                              <View style={styles.embossedPlatePill}>
+                                <View style={styles.plateDot} />
+                                <Text style={styles.embossedPlateText} numberOfLines={1} ellipsizeMode="tail">{row.vehicleNumber}</Text>
+                                <View style={styles.plateDot} />
+                              </View>
+                            )}
+                          </View>
+
+                          {/* 4. AMOUNT */}
+                          <View style={styles.tableColAmount}>
+                            <Text style={styles.amountBoldText}>${row.totalAmount.toFixed(2)}</Text>
+                            {row.statusCode === 80 || (row as any).paymentStatus === 'CANCELLED' ? (
+                              <View style={[styles.amountPaidPill, { backgroundColor: '#FEF2F2' }]}>
+                                <View style={[styles.paidDotMini, { backgroundColor: '#DC2626' }]} />
+                                <Text style={[styles.paidTextMini, { color: '#DC2626' }]}>CANCELLED</Text>
+                              </View>
+                            ) : (
+                              <View style={styles.amountPaidPill}>
+                                <View style={styles.paidDotMini} />
+                                <Text style={styles.paidTextMini}>PAID</Text>
+                              </View>
+                            )}
+                          </View>
+
+                          {/* 5. ACTION (View Button Opening Full Order Details Modal) */}
+                          <View style={styles.tableColAction}>
+                            <TouchableOpacity
+                              style={styles.modernViewBtn}
+                              activeOpacity={0.75}
+                              onPress={() => handleOpenOrderDetails(row)}
+                            >
+                              <Ionicons name="eye-outline" size={13} color="#2563EB" />
+                              <Text style={styles.modernViewBtnText}>View</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })
+                  ) : (
+                    <View style={{ padding: 32, alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="car-outline" size={32} color="#CBD5E1" />
+                      <Text style={{ color: '#94A3B8', fontSize: 13, fontWeight: '700', marginTop: 8 }}>
+                        No washes recorded for this period
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </ScrollView>
+            </View>
           </View>
+          {renderWashesPagination()}
         </View>
-        {renderWashesPagination()}
-      </View>
         <View style={[styles.recentTransactionsCard, isMobile ? { width: '100%', minWidth: 0, flex: 0, alignSelf: 'stretch', padding: 14 } : isTablet ? { width: '100%', minWidth: 0, flex: 0, alignSelf: 'stretch' } : {}]}>
           <View style={{ flex: 1, minHeight: 0 }}>
             <View style={styles.cardHeaderRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={[styles.sectionHeaderIconBox, { backgroundColor: '#F0FDF4' }]}>
-                <Ionicons name="flash-outline" size={18} color="#16A34A" />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={[styles.sectionHeaderIconBox, { backgroundColor: '#F0FDF4' }]}>
+                  <Ionicons name="flash-outline" size={18} color="#16A34A" />
+                </View>
+                <View>
+                  <Text style={styles.cardTitle}>
+                    {selectedPeriodTab === 'DAILY'
+                      ? 'Daily Transactions'
+                      : selectedPeriodTab === 'WEEKLY'
+                        ? 'Weekly Transactions'
+                        : selectedPeriodTab === 'MONTHLY'
+                          ? 'Monthly Transactions'
+                          : 'Yearly Transactions'}
+                  </Text>
+                  <Text style={styles.cardSubtitleText}>
+                    {selectedPeriodTab === 'DAILY'
+                      ? 'Today’s settlement activity feed'
+                      : selectedPeriodTab === 'WEEKLY'
+                        ? 'This week’s settlement activity feed'
+                        : selectedPeriodTab === 'MONTHLY'
+                          ? 'This month’s settlement activity feed'
+                          : 'This year’s settlement activity feed'}
+                  </Text>
+                </View>
               </View>
-              <View>
-                <Text style={styles.cardTitle}>
-                  {selectedPeriodTab === 'DAILY'
-                    ? 'Daily Transactions'
-                    : selectedPeriodTab === 'WEEKLY'
-                    ? 'Weekly Transactions'
-                    : selectedPeriodTab === 'MONTHLY'
-                    ? 'Monthly Transactions'
-                    : 'Yearly Transactions'}
-                </Text>
-                <Text style={styles.cardSubtitleText}>
-                  {selectedPeriodTab === 'DAILY'
-                    ? 'Today’s settlement activity feed'
-                    : selectedPeriodTab === 'WEEKLY'
-                    ? 'This week’s settlement activity feed'
-                    : selectedPeriodTab === 'MONTHLY'
-                    ? 'This month’s settlement activity feed'
-                    : 'This year’s settlement activity feed'}
-                </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={styles.countBadgePill}>
+                  <View style={[styles.countBadgeDot, { backgroundColor: '#16A34A' }]} />
+                  <Text style={styles.countBadgeText}>
+                    {filteredRecentTransactions.length} Settled
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.modernRefreshBtn}
+                  onPress={() => loadDashboard(selectedPeriodTab, true)}
+                  activeOpacity={0.8}
+                >
+                  {isRefreshing ? (
+                    <ActivityIndicator size="small" color="#ED0712" />
+                  ) : (
+                    <>
+                      <Ionicons name="sync-outline" size={13} color="#ED0712" />
+                      <Text style={styles.modernRefreshBtnText}>REFRESH</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
               </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={styles.countBadgePill}>
-                <View style={[styles.countBadgeDot, { backgroundColor: '#16A34A' }]} />
-                <Text style={styles.countBadgeText}>
-                  {filteredRecentTransactions.length} Settled
-                </Text>
-              </View>
-              <TouchableOpacity 
-                style={styles.modernRefreshBtn} 
-                onPress={() => loadDashboard(selectedPeriodTab, true)}
-                activeOpacity={0.8}
-              >
-                {isRefreshing ? (
-                  <ActivityIndicator size="small" color="#ED0712" />
-                ) : (
-                  <>
-                    <Ionicons name="sync-outline" size={13} color="#ED0712" />
-                    <Text style={styles.modernRefreshBtnText}>REFRESH</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
 
-          <View style={styles.txFeedContainer}>
-            {totalTx > 0 ? (
-              pagedTransactions.map((tx, i) => {
-                const modeUpper = (tx.payMode || '').toUpperCase();
-                let badge = {
-                  bg: '#EFF6FF',
-                  border: '#DBEAFE',
-                  color: '#2563EB',
-                  icon: 'card-outline',
-                  label: tx.payMode || 'CARD',
-                };
-
-                if (modeUpper.includes('PAYNOW')) {
-                  badge = {
-                    bg: '#FDF2F8',
-                    border: '#FCE7F3',
-                    color: '#DB2777',
-                    icon: 'qr-code-outline',
-                    label: 'PAYNOW',
-                  };
-                } else if (modeUpper.includes('MEMBER')) {
-                  badge = {
-                    bg: '#FEF3C7',
-                    border: '#FDE68A',
-                    color: '#D97706',
-                    icon: 'ribbon-outline',
-                    label: 'MEMBER',
-                  };
-                } else if (modeUpper.includes('CASH')) {
-                  badge = {
-                    bg: '#F5F3FF',
-                    border: '#DDD6FE',
-                    color: '#7C3AED',
-                    icon: 'cash-outline',
-                    label: 'CASH',
-                  };
-                } else if (modeUpper.includes('CREDIT')) {
-                  badge = {
+            <View style={styles.txFeedContainer}>
+              {totalTx > 0 ? (
+                pagedTransactions.map((tx, i) => {
+                  const modeUpper = (tx.payMode || '').toUpperCase();
+                  let badge = {
                     bg: '#EFF6FF',
-                    border: '#BFDBFE',
+                    border: '#DBEAFE',
                     color: '#2563EB',
                     icon: 'card-outline',
-                    label: 'CREDIT',
+                    label: tx.payMode || 'CARD',
                   };
-                }
 
-                const time = formatTxSgTime(tx.paidDate || tx.createdDate);
+                  if (modeUpper.includes('PAYNOW')) {
+                    badge = {
+                      bg: '#FDF2F8',
+                      border: '#FCE7F3',
+                      color: '#DB2777',
+                      icon: 'qr-code-outline',
+                      label: 'PAYNOW',
+                    };
+                  } else if (modeUpper.includes('MEMBER')) {
+                    badge = {
+                      bg: '#FEF3C7',
+                      border: '#FDE68A',
+                      color: '#D97706',
+                      icon: 'ribbon-outline',
+                      label: 'MEMBER',
+                    };
+                  } else if (modeUpper.includes('CASH')) {
+                    badge = {
+                      bg: '#F5F3FF',
+                      border: '#DDD6FE',
+                      color: '#7C3AED',
+                      icon: 'cash-outline',
+                      label: 'CASH',
+                    };
+                  } else if (modeUpper.includes('CREDIT')) {
+                    badge = {
+                      bg: '#EFF6FF',
+                      border: '#BFDBFE',
+                      color: '#2563EB',
+                      icon: 'card-outline',
+                      label: 'CREDIT',
+                    };
+                  }
 
-                return (
-                  <View key={tx.orderId || i} style={styles.txCardRow}>
-                    {/* Left: Channel Branded Avatar */}
-                    <View style={[styles.txAvatarBox, { backgroundColor: badge.bg, borderColor: badge.border }]}>
-                      <Ionicons name={badge.icon as any} size={16} color={badge.color} />
-                    </View>
+                  const time = formatTxSgTime(tx.paidDate || tx.createdDate);
 
-                    {/* Middle: Customer + Order Info */}
-                    <View style={styles.txInfoCol}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={styles.txCustomerName} numberOfLines={1}>
-                          {cleanCustomerDisplayName(tx.customerName)}
-                        </Text>
-                        <Text style={styles.txOrderTag}>#{formatOrderNo(tx.orderNo)}</Text>
+                  return (
+                    <View key={tx.orderId || i} style={styles.txCardRow}>
+                      {/* Left: Channel Branded Avatar */}
+                      <View style={[styles.txAvatarBox, { backgroundColor: badge.bg, borderColor: badge.border }]}>
+                        <Ionicons name={badge.icon as any} size={16} color={badge.color} />
                       </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                        <View style={[styles.txModePill, { backgroundColor: badge.bg, borderColor: badge.border }]}>
-                          <Text style={[styles.txModeText, { color: badge.color }]}>{badge.label}</Text>
+
+                      {/* Middle: Customer + Order Info */}
+                      <View style={styles.txInfoCol}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.txCustomerName} numberOfLines={1}>
+                            {cleanCustomerDisplayName(tx.customerName)}
+                          </Text>
+                          <Text style={styles.txOrderTag}>#{formatOrderNo(tx.orderNo)}</Text>
                         </View>
-                        {(tx as any).statusCode === 80 || tx.paymentStatus === 'CANCELLED' ? (
-                          <View style={styles.txPaidStatusRow}>
-                            <View style={[styles.paidDotMini, { backgroundColor: '#DC2626' }]} />
-                            <Text style={[styles.txPaidText, { color: '#DC2626' }]}>Cancelled</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                          <View style={[styles.txModePill, { backgroundColor: badge.bg, borderColor: badge.border }]}>
+                            <Text style={[styles.txModeText, { color: badge.color }]}>{badge.label}</Text>
                           </View>
-                        ) : (
-                          <View style={styles.txPaidStatusRow}>
-                            <View style={styles.paidDotMini} />
-                            <Text style={styles.txPaidText}>Paid</Text>
-                          </View>
-                        )}
-                        {tx.additionalServices && (
-                          <View style={styles.tableAddonBadge}>
-                            <Ionicons name="sparkles" size={9} color="#DC2626" />
-                            <Text style={styles.tableAddonBadgeText} numberOfLines={1}>
-                              {parseAddonsString(tx.additionalServices).length} Add-on{parseAddonsString(tx.additionalServices).length > 1 ? 's' : ''}
-                            </Text>
-                          </View>
-                        )}
+                          {(tx as any).statusCode === 80 || tx.paymentStatus === 'CANCELLED' ? (
+                            <View style={styles.txPaidStatusRow}>
+                              <View style={[styles.paidDotMini, { backgroundColor: '#DC2626' }]} />
+                              <Text style={[styles.txPaidText, { color: '#DC2626' }]}>Cancelled</Text>
+                            </View>
+                          ) : (
+                            <View style={styles.txPaidStatusRow}>
+                              <View style={styles.paidDotMini} />
+                              <Text style={styles.txPaidText}>Paid</Text>
+                            </View>
+                          )}
+                          {tx.additionalServices && (
+                            <View style={styles.tableAddonBadge}>
+                              <Ionicons name="sparkles" size={9} color="#DC2626" />
+                              <Text style={styles.tableAddonBadgeText} numberOfLines={1}>
+                                {parseAddonsString(tx.additionalServices).length} Add-on{parseAddonsString(tx.additionalServices).length > 1 ? 's' : ''}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+
+                      {/* Right: Amount + Time */}
+                      <View style={styles.txAmountCol}>
+                        <Text style={styles.txAmountVal}>+${tx.totalAmount.toFixed(2)}</Text>
+                        <Text style={styles.txTimeVal}>{time}</Text>
                       </View>
                     </View>
-
-                    {/* Right: Amount + Time */}
-                    <View style={styles.txAmountCol}>
-                      <Text style={styles.txAmountVal}>+${tx.totalAmount.toFixed(2)}</Text>
-                      <Text style={styles.txTimeVal}>{time}</Text>
-                    </View>
-                  </View>
-                );
-              })
-            ) : (
-              <View style={{ padding: 32, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="receipt-outline" size={32} color="#CBD5E1" />
-                <Text style={{ color: '#94A3B8', fontSize: 13, fontWeight: '700', marginTop: 8 }}>
-                  No recent transactions recorded
-                </Text>
-              </View>
-            )}
+                  );
+                })
+              ) : (
+                <View style={{ padding: 32, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="receipt-outline" size={32} color="#CBD5E1" />
+                  <Text style={{ color: '#94A3B8', fontSize: 13, fontWeight: '700', marginTop: 8 }}>
+                    No recent transactions recorded
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
+          {renderTxPagination()}
         </View>
-        {renderTxPagination()}
-      </View>
       </View>
 
       {/* ============================================================== */}
@@ -4489,172 +4648,213 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-            {/* 4 PRIMARY HIGHLIGHT CARDS: Order No, Customer Name, Vehicle, Amount */}
-            <View style={styles.modalKeyCardsRow}>
-              {/* 1. ORDER NO */}
-              <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
-                <Text style={styles.modalKeyLabel}>ORDER NO</Text>
-                <Text style={styles.modalKeyValueBold}>
-                  #{formatOrderNo(selectedWashOrder?.orderNo)}
-                </Text>
-                <Text style={styles.modalKeySub} numberOfLines={1}>
-                  {selectedWashOrder?.orderNo || 'Order ID: ' + selectedWashOrder?.orderId}
-                </Text>
-              </View>
-
-              {/* 2. CUSTOMER NAME */}
-              <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
-                <Text style={styles.modalKeyLabel}>CUSTOMER NAME</Text>
-                <Text style={styles.modalKeyValueBold} numberOfLines={1}>
-                  {cleanCustomerDisplayName(selectedWashOrder?.customerName)}
-                </Text>
-                <Text style={styles.modalKeySub}>Retail Walk-in</Text>
-              </View>
-
-              {/* 3. VEHICLE */}
-              <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
-                <Text style={styles.modalKeyLabel}>VEHICLE</Text>
-                <View style={styles.platePillModal}>
-                  <Text style={styles.plateTextModal}>
-                    {selectedWashOrder?.vehicleNumber || 'WALK-IN'}
+              {/* 4 PRIMARY HIGHLIGHT CARDS: Order No, Customer Name, Vehicle, Amount */}
+              <View style={styles.modalKeyCardsRow}>
+                {/* 1. ORDER NO */}
+                <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
+                  <Text style={styles.modalKeyLabel}>ORDER NO</Text>
+                  <Text style={styles.modalKeyValueBold}>
+                    #{formatOrderNo(selectedWashOrder?.orderNo)}
+                  </Text>
+                  <Text style={styles.modalKeySub} numberOfLines={1}>
+                    {selectedWashOrder?.orderNo || 'Order ID: ' + selectedWashOrder?.orderId}
                   </Text>
                 </View>
-                <Text style={styles.modalKeySub} numberOfLines={1}>
-                  {selectedWashOrder?.vehicleTypeName || 'Standard Vehicle'}
-                </Text>
+
+                {/* 2. CUSTOMER NAME */}
+                <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
+                  <Text style={styles.modalKeyLabel}>CUSTOMER NAME</Text>
+                  <Text style={styles.modalKeyValueBold} numberOfLines={1}>
+                    {cleanCustomerDisplayName(selectedWashOrder?.customerName)}
+                  </Text>
+                  <Text style={styles.modalKeySub}>Retail Walk-in</Text>
+                </View>
+
+                {/* 3. VEHICLE */}
+                <View style={[styles.modalKeyCard, { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }]}>
+                  <Text style={styles.modalKeyLabel}>VEHICLE</Text>
+                  <View style={styles.platePillModal}>
+                    <Text style={styles.plateTextModal}>
+                      {selectedWashOrder?.vehicleNumber || 'WALK-IN'}
+                    </Text>
+                  </View>
+                  <Text style={styles.modalKeySub} numberOfLines={1}>
+                    {selectedWashOrder?.vehicleTypeName || 'Standard Vehicle'}
+                  </Text>
+                </View>
+
+                {/* 4. TOTAL AMOUNT */}
+                <View style={[styles.modalKeyCard, { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}>
+                  <Text style={[styles.modalKeyLabel, { color: '#DC2626' }]}>TOTAL AMOUNT</Text>
+                  <Text style={[styles.modalKeyValueBold, { color: '#DC2626', fontSize: 18 }]}>
+                    $ {(selectedWashOrder?.totalAmount || 0).toFixed(2)}
+                  </Text>
+                  <Text style={[styles.modalKeySub, { color: '#991B1B' }]}>
+                    {selectedWashOrder?.gstPercent ? `+ ${selectedWashOrder.gstPercent}% GST` : 'GST Exclusive'}
+                  </Text>
+                </View>
               </View>
 
-              {/* 4. TOTAL AMOUNT */}
-              <View style={[styles.modalKeyCard, { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}>
-                <Text style={[styles.modalKeyLabel, { color: '#DC2626' }]}>TOTAL AMOUNT</Text>
-                <Text style={[styles.modalKeyValueBold, { color: '#DC2626', fontSize: 18 }]}>
-                  $ {(selectedWashOrder?.totalAmount || 0).toFixed(2)}
-                </Text>
-                <Text style={[styles.modalKeySub, { color: '#991B1B' }]}>
-                  {selectedWashOrder?.gstPercent ? `+ ${selectedWashOrder.gstPercent}% GST` : 'GST Exclusive'}
-                </Text>
-              </View>
-            </View>
+              {/* Comprehensive Detail Breakdown */}
+              {(() => {
+                const modalAddons = parseAddonsString(selectedWashOrder?.additionalServices);
+                const modalAddonsTotal = modalAddons.reduce((sum, a) => sum + (Number.isFinite(a.price) ? a.price : 0), 0);
+                const rawPkgPrice = selectedWashOrder?.packagePrice;
+                const modalPkgPrice = rawPkgPrice != null
+                  ? Number(rawPkgPrice)
+                  : Math.max(0, (selectedWashOrder?.totalAmount || 0) - (selectedWashOrder?.gstAmount || 0) - modalAddonsTotal);
+                const modalBaseAmount = Number((modalPkgPrice + modalAddonsTotal).toFixed(2));
+                const modalGstAmount = selectedWashOrder?.gstAmount != null ? selectedWashOrder.gstAmount : 0;
 
-            {/* Comprehensive Detail Breakdown */}
-            {(() => {
-              const modalAddons = parseAddonsString(selectedWashOrder?.additionalServices);
-              const modalAddonsTotal = modalAddons.reduce((sum, a) => sum + (Number.isFinite(a.price) ? a.price : 0), 0);
-              const rawPkgPrice = selectedWashOrder?.packagePrice;
-              const modalPkgPrice = rawPkgPrice != null 
-                ? Number(rawPkgPrice) 
-                : Math.max(0, (selectedWashOrder?.totalAmount || 0) - (selectedWashOrder?.gstAmount || 0) - modalAddonsTotal);
-              const modalBaseAmount = Number((modalPkgPrice + modalAddonsTotal).toFixed(2));
-              const modalGstAmount = selectedWashOrder?.gstAmount != null ? selectedWashOrder.gstAmount : 0;
+                return (
+                  <View style={styles.modalDetailsCard}>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Service Package</Text>
+                      <Text style={styles.modalDetailValBold}>{selectedWashOrder?.packageName || '-'}</Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Service Category</Text>
+                      <Text style={styles.modalDetailVal}>{selectedWashOrder?.serviceCategoryName || 'CAR WASH'}</Text>
+                    </View>
 
-              return (
-                <View style={styles.modalDetailsCard}>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Service Package</Text>
-                    <Text style={styles.modalDetailValBold}>{selectedWashOrder?.packageName || '-'}</Text>
-                  </View>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Service Category</Text>
-                    <Text style={styles.modalDetailVal}>{selectedWashOrder?.serviceCategoryName || 'CAR WASH'}</Text>
-                  </View>
-
-                  {/* A La Carte & Add-on Packages */}
-                  {modalAddons.length > 0 && (
-                    <View style={[styles.modalDetailRow, { flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 10, backgroundColor: '#FFF5F5', marginHorizontal: -14, paddingHorizontal: 14 }]}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={[styles.modalDetailLabel, { color: '#DC2626', fontWeight: '800' }]}>
-                            A La Carte / Add-on Packages
-                          </Text>
-                          <View style={styles.addonCountPill}>
-                            <Text style={styles.addonCountPillText}>{modalAddons.length} Added</Text>
+                    {/* A La Carte & Add-on Packages */}
+                    {modalAddons.length > 0 && (
+                      <View style={[styles.modalDetailRow, { flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 10, backgroundColor: '#FFF5F5', marginHorizontal: -14, paddingHorizontal: 14 }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={[styles.modalDetailLabel, { color: '#DC2626', fontWeight: '800' }]}>
+                              A La Carte / Add-on Packages
+                            </Text>
+                            <View style={styles.addonCountPill}>
+                              <Text style={styles.addonCountPillText}>{modalAddons.length} Added</Text>
+                            </View>
                           </View>
+                          <Text style={[styles.modalDetailValBold, { color: '#DC2626' }]}>+ ${modalAddonsTotal.toFixed(2)}</Text>
                         </View>
-                        <Text style={[styles.modalDetailValBold, { color: '#DC2626' }]}>+ ${modalAddonsTotal.toFixed(2)}</Text>
+                        <View style={styles.modalAddonListWrap}>
+                          {modalAddons.map((addon, aIdx) => (
+                            <View key={aIdx} style={styles.modalAddonItemPill}>
+                              <Ionicons name="sparkles" size={12} color="#DC2626" style={{ marginRight: 5 }} />
+                              <Text style={styles.modalAddonItemName}>{addon.name}</Text>
+                              <Text style={styles.modalAddonItemPrice}>${addon.price.toFixed(2)}</Text>
+                            </View>
+                          ))}
+                        </View>
                       </View>
-                      <View style={styles.modalAddonListWrap}>
-                        {modalAddons.map((addon, aIdx) => (
-                          <View key={aIdx} style={styles.modalAddonItemPill}>
-                            <Ionicons name="sparkles" size={12} color="#DC2626" style={{ marginRight: 5 }} />
-                            <Text style={styles.modalAddonItemName}>{addon.name}</Text>
-                            <Text style={styles.modalAddonItemPrice}>${addon.price.toFixed(2)}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  )}
+                    )}
 
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Bay Allocation</Text>
-                    <View style={styles.bayBadge}>
-                      <Text style={styles.bayWaterDrop}>💧</Text>
-                      <Text style={styles.bayBadgeText}>{selectedWashOrder?.bayName || 'Unassigned'}</Text>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Bay Allocation</Text>
+                      <View style={styles.bayBadge}>
+                        <Text style={styles.bayWaterDrop}>💧</Text>
+                        <Text style={styles.bayBadgeText}>{selectedWashOrder?.bayName || 'Unassigned'}</Text>
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Status</Text>
-                    <View style={styles.paidBadge}>
-                      <Text style={styles.paidCheckmark}>✓</Text>
-                      <Text style={styles.paidBadgeText}>{selectedWashOrder?.statusName || 'Completed'}</Text>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Status</Text>
+                      <View style={styles.paidBadge}>
+                        <Text style={styles.paidCheckmark}>✓</Text>
+                        <Text style={styles.paidBadgeText}>{selectedWashOrder?.statusName || 'Completed'}</Text>
+                      </View>
                     </View>
-                  </View>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Payment Mode</Text>
-                    <View style={[styles.paidBadge, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-                      <Ionicons name="card-outline" size={13} color="#0F172A" style={{ marginRight: 4 }} />
-                      <Text style={[styles.paidBadgeText, { color: '#0F172A' }]}>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Payment Mode</Text>
+                      <View style={[styles.paidBadge, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
+                        <Ionicons name="card-outline" size={13} color="#0F172A" style={{ marginRight: 4 }} />
+                        <Text style={[styles.paidBadgeText, { color: '#0F172A' }]}>
+                          {(() => {
+                            const matchingTx = recentTransactionsList.find(
+                              (t) => t.orderId === selectedWashOrder?.orderId || t.orderNo === selectedWashOrder?.orderNo
+                            );
+                            return matchingTx?.payModeDescription || matchingTx?.payMode || 'CASH';
+                          })()}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Duration</Text>
+                      <Text style={styles.modalDetailVal}>
+                        {selectedWashOrder?.durationMinutes != null ? `${selectedWashOrder.durationMinutes} minutes` : 'In progress'}
+                      </Text>
+                    </View>
+
+                    {modalAddons.length > 0 && (
+                      <>
+                        <View style={styles.modalDetailRow}>
+                          <Text style={styles.modalDetailLabel}>Package Base Price</Text>
+                          <Text style={styles.modalDetailVal}>$ {modalPkgPrice.toFixed(2)}</Text>
+                        </View>
+                        <View style={styles.modalDetailRow}>
+                          <Text style={styles.modalDetailLabel}>Add-on Upgrades Total</Text>
+                          <Text style={[styles.modalDetailVal, { color: '#DC2626', fontWeight: '700' }]}>
+                            + $ {modalAddonsTotal.toFixed(2)}
+                          </Text>
+                        </View>
+                      </>
+                    )}
+
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>Base Amount (Subtotal)</Text>
+                      <Text style={styles.modalDetailValBold}>
+                        $ {modalBaseAmount.toFixed(2)}
+                      </Text>
+                    </View>
+                    <View style={styles.modalDetailRow}>
+                      <Text style={styles.modalDetailLabel}>GST ({selectedWashOrder?.gstPercent != null ? selectedWashOrder.gstPercent : 0}%)</Text>
+                      <Text style={styles.modalDetailVal}>
+                        $ {modalGstAmount.toFixed(2)}
+                      </Text>
+                    </View>
+                    {(() => {
+                      const finalAmt = Number(selectedWashOrder?.totalAmount ?? 0);
+                      const rawOrig = Number((selectedWashOrder as any)?.originalAmount ?? 0);
+                      const calcOrig = Number((modalBaseAmount + modalGstAmount).toFixed(2));
+                      const origAmt = Math.max(rawOrig, calcOrig, finalAmt);
+                      const rawDisc = Number((selectedWashOrder as any)?.discountAmount ?? 0);
+                      const computedDisc = Math.max(rawDisc, Number((origAmt - finalAmt).toFixed(2)), 0);
+                      const promoCode = (selectedWashOrder as any)?.appliedPromoCode;
+                      const discType = (selectedWashOrder as any)?.discountType;
+                      const discVal = (selectedWashOrder as any)?.discountValue;
+                      if (computedDisc <= 0.001 && !promoCode) return null;
+                      return (
+                        <View style={styles.modalDetailRow}>
+                          <Text style={[styles.modalDetailLabel, { color: '#7C3AED', fontWeight: '700' }]}>
+                            Discount
+                            {promoCode ? ` (${promoCode}` : ''}
+                            {promoCode && discType === 'PERCENTAGE' && discVal != null ? ` • ${discVal}%` : ''}
+                            {promoCode ? ')' : ''}
+                          </Text>
+                          <Text style={[styles.modalDetailValBold, { color: '#7C3AED' }]}>
+                            - $ {computedDisc.toFixed(2)}
+                          </Text>
+                        </View>
+                      );
+                    })()}
+                    <View style={[styles.modalDetailRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.modalDetailLabel}>Order Timestamp</Text>
+                      <Text style={styles.modalDetailVal}>
                         {(() => {
-                          const matchingTx = recentTransactionsList.find(
-                            (t) => t.orderId === selectedWashOrder?.orderId || t.orderNo === selectedWashOrder?.orderNo
-                          );
-                          return matchingTx?.payModeDescription || matchingTx?.payMode || 'CASH';
+                          const raw = selectedWashOrder?.createdDate;
+                          if (!raw) return '-';
+                          // Treat SQL datetime as system local time (strip trailing Z so JS doesn't shift +8h to next day)
+                          const s = String(raw).trim().replace('Z', '').replace(' ', 'T');
+                          const d = new Date(s);
+                          if (isNaN(d.getTime())) return String(raw);
+                          const dd = String(d.getDate()).padStart(2, '0');
+                          const mm = String(d.getMonth() + 1).padStart(2, '0');
+                          const yyyy = d.getFullYear();
+                          let hrs = d.getHours();
+                          const mins = String(d.getMinutes()).padStart(2, '0');
+                          const secs = String(d.getSeconds()).padStart(2, '0');
+                          const ampm = hrs >= 12 ? 'pm' : 'am';
+                          hrs = hrs % 12 || 12;
+                          return `${dd}/${mm}/${yyyy}, ${String(hrs).padStart(2, '0')}:${mins}:${secs} ${ampm}`;
                         })()}
                       </Text>
                     </View>
                   </View>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Duration</Text>
-                    <Text style={styles.modalDetailVal}>
-                      {selectedWashOrder?.durationMinutes != null ? `${selectedWashOrder.durationMinutes} minutes` : 'In progress'}
-                    </Text>
-                  </View>
-
-                  {modalAddons.length > 0 && (
-                    <>
-                      <View style={styles.modalDetailRow}>
-                        <Text style={styles.modalDetailLabel}>Package Base Price</Text>
-                        <Text style={styles.modalDetailVal}>$ {modalPkgPrice.toFixed(2)}</Text>
-                      </View>
-                      <View style={styles.modalDetailRow}>
-                        <Text style={styles.modalDetailLabel}>Add-on Upgrades Total</Text>
-                        <Text style={[styles.modalDetailVal, { color: '#DC2626', fontWeight: '700' }]}>
-                          + $ {modalAddonsTotal.toFixed(2)}
-                        </Text>
-                      </View>
-                    </>
-                  )}
-
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>Base Amount (Subtotal)</Text>
-                    <Text style={styles.modalDetailValBold}>
-                      $ {modalBaseAmount.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.modalDetailRow}>
-                    <Text style={styles.modalDetailLabel}>GST ({selectedWashOrder?.gstPercent != null ? selectedWashOrder.gstPercent : 0}%)</Text>
-                    <Text style={styles.modalDetailVal}>
-                      $ {modalGstAmount.toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={[styles.modalDetailRow, { borderBottomWidth: 0 }]}>
-                    <Text style={styles.modalDetailLabel}>Order Timestamp</Text>
-                    <Text style={styles.modalDetailVal}>
-                      {selectedWashOrder?.createdDate ? formatSgDateTime(selectedWashOrder.createdDate) : '-'}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })()}
+                );
+              })()}
             </ScrollView>
 
             {/* Modal Actions */}
@@ -4774,8 +4974,8 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
               </TouchableOpacity>
             </View>
 
-            <ScrollView 
-              showsVerticalScrollIndicator={true} 
+            <ScrollView
+              showsVerticalScrollIndicator={true}
               style={styles.filterScrollView}
               nestedScrollEnabled={true}
               keyboardShouldPersistTaps="handled"
@@ -5129,11 +5329,276 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
           </View>
         </View>
       </Modal>
+
+      {/* Select User Sales Report Modal (matching Settlement modal) */}
+      <Modal visible={showUserPicker} transparent animationType="fade">
+        <TouchableOpacity
+          style={styles.userModalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowUserPicker(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            style={[styles.userModalBox, { maxHeight: '80%' }]}
+          >
+            <View style={styles.userModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                <View style={styles.userModalIconWrap}>
+                  <Ionicons name="people" size={18} color="#EA580C" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.userModalTitle}>Select User Sales Report</Text>
+                  <Text style={styles.userModalSubtitle}>Choose a user or view the whole outlet</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowUserPicker(false)}
+                style={styles.userModalCloseBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              style={styles.userModalScroll}
+              contentContainerStyle={styles.userModalList}
+            >
+              {canViewAllUsers && (() => {
+                const isAllSelected = selectedUser === 'ALL';
+                const totalAllSales = (dashboardData?.cashiers || []).reduce((sum, c) => sum + Number(c.sales || 0), 0);
+                return (
+                  <TouchableOpacity
+                    style={[styles.userOptionRow, isAllSelected && styles.userOptionRowSelected]}
+                    onPress={() => {
+                      setSelectedUser('ALL');
+                      setShowUserPicker(false);
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.userOptionLeft}>
+                      <View style={[styles.userAvatar, isAllSelected ? styles.userAvatarSelected : { backgroundColor: '#EFF6FF' }]}>
+                        <Ionicons
+                          name="globe-outline"
+                          size={20}
+                          color={isAllSelected ? '#EA580C' : '#2563EB'}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.userOptionName, isAllSelected && { color: '#C2410C' }]} numberOfLines={1}>
+                          All Users (Whole Outlet)
+                        </Text>
+                        <Text style={styles.userOptionSub}>Combined outlet sales analytics</Text>
+                      </View>
+                    </View>
+                    <View style={styles.userOptionRight}>
+                      <Text style={[styles.userOptionAmount, totalAllSales > 0 && { color: '#059669' }]}>
+                        ${totalAllSales.toFixed(2)}
+                      </Text>
+                      {isAllSelected ? (
+                        <Ionicons name="checkmark-circle" size={19} color="#EA580C" />
+                      ) : (
+                        <View style={styles.userOptionRadio} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })()}
+
+              {(dashboardData?.cashiers || []).length > 0 && canViewAllUsers && (
+                <Text style={styles.userListSectionLabel}>USERS</Text>
+              )}
+
+              {(dashboardData?.cashiers || []).length === 0 ? (
+                <Text style={{ fontSize: 13, color: '#94A3B8', textAlign: 'center', paddingVertical: 16 }}>
+                  No active users found.
+                </Text>
+              ) : (
+                (dashboardData?.cashiers || []).map((c) => {
+                  const isSelected = selectedUser.toUpperCase() === c.userName.toUpperCase();
+                  const displayName = c.fullName || c.userName;
+                  const salesVal = Number(c.sales || 0);
+                  const billCount = Number(c.bills || 0);
+                  const initials = displayName
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0]?.toUpperCase() || '')
+                    .join('') || 'U';
+                  return (
+                    <TouchableOpacity
+                      key={String(c.userId ?? c.userName)}
+                      style={[styles.userOptionRow, isSelected && styles.userOptionRowSelected]}
+                      onPress={() => {
+                        setSelectedUser(c.userName);
+                        setShowUserPicker(false);
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <View style={styles.userOptionLeft}>
+                        <View style={[styles.userAvatar, isSelected && styles.userAvatarSelected]}>
+                          <Text style={[styles.reportUserAvatarText, isSelected && { color: '#EA580C' }]}>
+                            {initials}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={[styles.userOptionName, isSelected && { color: '#C2410C' }]} numberOfLines={1}>
+                              {displayName}
+                            </Text>
+                            <Text style={styles.userHandleText}>@{c.userName}</Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                            <View style={styles.userRoleBadge}>
+                              <Text style={styles.userRoleBadgeText}>{c.role || 'USER'}</Text>
+                            </View>
+                            {billCount > 0 && (
+                              <Text style={styles.userBillsText}>
+                                {billCount} {billCount === 1 ? 'bill' : 'bills'}
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      </View>
+                      <View style={styles.userOptionRight}>
+                        <Text style={[styles.userOptionAmount, salesVal > 0 ? { color: '#059669' } : { color: '#94A3B8' }]}>
+                          ${salesVal.toFixed(2)}
+                        </Text>
+                        {isSelected ? (
+                          <Ionicons name="checkmark-circle" size={19} color="#EA580C" />
+                        ) : (
+                          <View style={styles.userOptionRadio} />
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  reportUserViewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    maxWidth: 260,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  reportUserViewBtnText: { fontSize: 13, fontWeight: '700', color: '#0F172A', flexShrink: 1 },
+  userModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  userModalBox: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.22,
+    shadowRadius: 28,
+    elevation: 10,
+  },
+  userModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  userModalIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userModalTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  userModalSubtitle: { fontSize: 12, fontWeight: '500', color: '#64748B', marginTop: 1 },
+  userModalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userModalScroll: { backgroundColor: '#F8FAFC' },
+  userModalList: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 },
+  userListSectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.7,
+    marginTop: 6,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  userOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    marginBottom: 8,
+  },
+  userOptionRowSelected: {
+    borderColor: '#EA580C',
+    backgroundColor: '#FFF7ED',
+  },
+  userOptionLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, paddingRight: 10 },
+  userAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarSelected: { backgroundColor: '#FFEDD5', borderWidth: 1, borderColor: '#FDBA74' },
+  reportUserAvatarText: { fontSize: 13, fontWeight: '800', color: '#475569' },
+  userOptionName: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  userHandleText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  userOptionSub: { fontSize: 12, fontWeight: '500', color: '#64748B', marginTop: 2 },
+  userRoleBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: '#F1F5F9' },
+  userRoleBadgeText: { fontSize: 10, fontWeight: '800', color: '#475569', letterSpacing: 0.3 },
+  userBillsText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  userOptionRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  userOptionAmount: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  userOptionRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: '#CBD5E1' },
   scrollWrapper: {
     width: '100%',
   },
@@ -5345,10 +5810,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
-          transition: 'all 0.15s ease',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+        transition: 'all 0.15s ease',
+      } as any)
       : { elevation: 1 }),
   },
   singleDateCard: {
@@ -5363,9 +5828,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+      } as any)
       : { elevation: 1 }),
   },
   singleDateCenter: {
@@ -5392,9 +5857,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+      } as any)
       : { elevation: 1 }),
   },
   dateCardInner: {
@@ -7733,8 +8198,8 @@ const styles = StyleSheet.create({
     padding: 18,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
-        } as any)
+        boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+      } as any)
       : { elevation: 10 }),
   },
   modalHeader: {
@@ -8026,8 +8491,8 @@ const styles = StyleSheet.create({
     padding: 18,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 16px 40px rgba(15, 23, 42, 0.18)',
-        } as any)
+        boxShadow: '0 16px 40px rgba(15, 23, 42, 0.18)',
+      } as any)
       : { elevation: 8 }),
     zIndex: 10,
   },
@@ -8125,9 +8590,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 4px 14px rgba(230, 0, 18, 0.35)',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 4px 14px rgba(230, 0, 18, 0.35)',
+      } as any)
       : { elevation: 2 }),
   },
   filterApplyText: {
@@ -8159,8 +8624,8 @@ const styles = StyleSheet.create({
     padding: 24,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(0,0,0,0.06)',
-        } as any)
+        boxShadow: '0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(0,0,0,0.06)',
+      } as any)
       : { elevation: 12 }),
   },
   downloadModalHeader: {
@@ -8233,8 +8698,8 @@ const styles = StyleSheet.create({
     borderColor: '#E60012',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 4px 12px rgba(230, 0, 18, 0.24)',
-        } as any)
+        boxShadow: '0 4px 12px rgba(230, 0, 18, 0.24)',
+      } as any)
       : { elevation: 3 }),
   },
   downloadPeriodCardText: {
@@ -8366,9 +8831,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 4px 14px rgba(230, 0, 18, 0.25)',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 4px 14px rgba(230, 0, 18, 0.25)',
+      } as any)
       : { elevation: 3 }),
   },
   downloadPdfBtnText: {
@@ -8385,9 +8850,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          cursor: 'pointer',
-          boxShadow: '0 4px 14px rgba(22, 163, 74, 0.22)',
-        } as any)
+        cursor: 'pointer',
+        boxShadow: '0 4px 14px rgba(22, 163, 74, 0.22)',
+      } as any)
       : { elevation: 3 }),
   },
   downloadExcelBtnText: {

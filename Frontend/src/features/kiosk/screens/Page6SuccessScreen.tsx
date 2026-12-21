@@ -300,14 +300,19 @@ export const Page6SuccessScreen: React.FC<Page6SuccessScreenProps> = ({
                   const effectiveGstRate = order.gstPercent ?? getCachedGstRate();
                   const totalVal = Number((order.totalAmount || 0).toFixed(2));
                   const gstVal = Number((order.gstAmount || 0).toFixed(2));
-                  const baseVal = Number((totalVal - gstVal).toFixed(2));
+                  const discVal = Number((order.discountAmount || 0).toFixed(2));
+                  const promoCode = order.appliedPromoCode || order.customerDetails?.promoCode || null;
+                  const origVal = Number((order.originalAmount ?? (totalVal + discVal)).toFixed(2));
+                  const baseVal = Number((origVal - gstVal).toFixed(2));
                   return (
                     <View>
                       <Text style={[styles.totalBannerLabel, { color: kioskTheme.primaryDark }]}>
                         {isCredit ? "TOTAL BILLED TO ACCOUNT" : (isPaid ? "TOTAL AMOUNT PAID" : "TOTAL AMOUNT DUE (PAY AT COUNTER)")}
                       </Text>
                       <Text style={[styles.totalBannerGst, { color: kioskTheme.primaryDark }]}>
-                        Base: ${baseVal.toFixed(2)}{effectiveGstRate > 0 || gstVal > 0 ? ` • GST (${effectiveGstRate}%): $${gstVal.toFixed(2)}` : ''}
+                        Base: ${baseVal.toFixed(2)}
+                        {effectiveGstRate > 0 || gstVal > 0 ? ` • GST (${effectiveGstRate}%): $${gstVal.toFixed(2)}` : ''}
+                        {discVal > 0 ? ` • ${promoCode ? `${promoCode} ` : ''}Discount: -$${discVal.toFixed(2)}` : ''}
                       </Text>
                     </View>
                   );

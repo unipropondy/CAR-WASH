@@ -151,8 +151,11 @@ async function getSalesSummary(req, res) {
         totalActiveWashes: Number(row.TotalActiveWashes || 0),
         totalCancelledWashes: Number(row.TotalCancelledWashes || 0),
         totalBookings: Number(row.TotalBookings || 0),
+        totalGrossSales: Number(row.TotalGrossSales || row.TotalRevenue || 0),
+        totalDiscount: Number(row.TotalDiscount || 0),
         totalRevenue: Number(row.TotalRevenue || 0),
         totalNetRevenue: Number(row.TotalNetRevenue || 0),
+        totalCollected: Number(row.TotalCollected || row.TotalRevenue || 0),
         totalGSTAmount: Number(row.TotalGSTAmount || 0),
         totalUniqueCustomers: Number(row.TotalUniqueCustomers || 0),
         totalUniqueVehicles: Number(row.TotalUniqueVehicles || 0),
@@ -453,6 +456,11 @@ async function getRecentWashes(req, res) {
                 o.GSTPercent,
                 o.GSTAmount,
                 o.TotalAmount,
+                COALESCE(o.OriginalAmount, o.TotalAmount) AS OriginalAmount,
+                ISNULL(o.DiscountAmount, 0) AS DiscountAmount,
+                o.AppliedPromoCode,
+                o.DiscountType,
+                o.DiscountValue,
                 o.AdditionalServices,
                 o.StatusCode,
                 CASE o.StatusCode
@@ -598,9 +606,15 @@ async function getRecentTransactions(req, res) {
       additionalServices: r.AdditionalServices || null,
       payMode: (r.PayMode || '').trim(),
       payModeDescription: (r.PayModeDescription || r.PayMode || '').trim(),
+      originalAmount: Number(r.OriginalAmount != null ? r.OriginalAmount : r.TotalAmount || 0),
+      appliedPromoCode: r.AppliedPromoCode || null,
+      discountType: r.DiscountType || null,
+      discountValue: r.DiscountValue != null ? Number(r.DiscountValue) : null,
+      discountAmount: Number(r.DiscountAmount || 0),
       netAmount: Number(r.NetAmount || 0),
       gstAmount: Number(r.GSTAmount || 0),
       totalAmount: Number(r.TotalAmount || 0),
+      paidAmount: Number(r.PaidAmount != null ? r.PaidAmount : r.TotalAmount || 0),
       paymentStatus: r.PaymentStatus,
       paymentReference: r.PaymentReference,
       orderSource: r.OrderSource || 'KIOSK',
@@ -622,6 +636,128 @@ async function getRecentTransactions(req, res) {
 }
 
 /**
+ * Reusable SQL snippets to attribute each CarWashOrder to the staff user who handled it
+ * via dbo.CarWashOrderStatusHistory.ChangedBy (since CarWashOrder has no CreatedBy column).
+ */
+const ORDER_USER_APPLY_SQL = `
+  OUTER APPLY (
+    SELECT TOP 1 LTRIM(RTRIM(h.ChangedBy)) AS ChangedBy
+    FROM dbo.CarWashOrderStatusHistory h WITH (NOLOCK)
+    WHERE h.OrderId = o.OrderId
+      AND NULLIF(LTRIM(RTRIM(h.ChangedBy)), '') IS NOT NULL
+    ORDER BY
+      CASE
+        WHEN UPPER(LTRIM(RTRIM(h.ChangedBy))) IN ('KIOSK', 'SYSTEM', 'AUTO') THEN 2
+        WHEN UPPER(LTRIM(RTRIM(h.ChangedBy))) LIKE 'DEALER:%' THEN 1
+        ELSE 0
+      END ASC,
+      h.HistoryId DESC
+  ) hUser
+`;
+const ORDER_USER_EXPR = `COALESCE(NULLIF(hUser.ChangedBy, ''), NULLIF(LTRIM(RTRIM(o.OrderSource)), ''), 'POS')`;
+
+async function fetchSalesReportCashiers(pool, start, end) {
+  const salesByUserRes = await pool.request()
+    .input('StartDate', sql.Date, start)
+    .input('EndDate', sql.Date, end)
+    .query(`
+      SELECT
+        ${ORDER_USER_EXPR} AS UserKey,
+        SUM(CASE
+          WHEN ISNULL(o.StatusCode, 0) NOT IN (80, 90)
+           AND UPPER(ISNULL(o.PaymentStatus, '')) NOT IN ('CANCELLED', 'REFUNDED')
+          THEN ISNULL(o.TotalAmount, 0)
+          ELSE 0
+        END) AS TotalSales,
+        COUNT(CASE
+          WHEN ISNULL(o.StatusCode, 0) NOT IN (80, 90)
+           AND UPPER(ISNULL(o.PaymentStatus, '')) NOT IN ('CANCELLED', 'REFUNDED')
+          THEN 1
+        END) AS BillCount
+      FROM dbo.CarWashOrder o WITH (NOLOCK)
+      ${ORDER_USER_APPLY_SQL}
+      LEFT JOIN dbo.CarWashDayMaster dm WITH (NOLOCK) ON o.DayId = dm.DayId
+      WHERE COALESCE(o.BusinessDate, dm.BusinessDate, CAST(o.CreatedDate AS DATE)) BETWEEN @StartDate AND @EndDate
+      GROUP BY ${ORDER_USER_EXPR};
+    `).catch((err) => {
+      console.warn('[fetchSalesReportCashiers sales Warning]', err.message);
+      return { recordset: [] };
+    });
+
+  const userSalesMap = new Map();
+  for (const row of salesByUserRes.recordset || []) {
+    const key = String(row.UserKey || '').trim().toUpperCase();
+    if (!key) continue;
+    userSalesMap.set(key, {
+      rawKey: String(row.UserKey || '').trim(),
+      sales: Number(row.TotalSales || 0),
+      bills: Number(row.BillCount || 0),
+    });
+  }
+
+  const usersRes = await pool.request().query(`
+    SELECT
+      u.UserId,
+      u.UserCode,
+      u.UserName,
+      u.FullName,
+      g.UserGroupCode,
+      g.UserGroupName
+    FROM dbo.UserMaster u WITH (NOLOCK)
+    LEFT JOIN dbo.UserGroupMaster g WITH (NOLOCK) ON u.UserGroupid = g.UserGroupId
+    WHERE ISNULL(u.IsDisabled, 0) = 0
+    ORDER BY u.UserName ASC;
+  `).catch(() => ({ recordset: [] }));
+
+  const matchedKeys = new Set();
+  const cashiers = (usersRes.recordset || []).map((u) => {
+    const userName = String(u.UserName || '').trim();
+    const fullName = String(u.FullName || userName).trim();
+    const userCode = String(u.UserCode || '').trim();
+    const role = String(u.UserGroupName || u.UserGroupCode || 'USER').trim();
+    const roleCode = String(u.UserGroupCode || '').trim();
+    const match =
+      (userName && userSalesMap.get(userName.toUpperCase())) ||
+      (userCode && userSalesMap.get(userCode.toUpperCase())) ||
+      (fullName && userSalesMap.get(fullName.toUpperCase())) ||
+      null;
+    if (match) matchedKeys.add(match.rawKey.toUpperCase());
+    return {
+      userId: u.UserId,
+      userName,
+      fullName,
+      userCode,
+      role,
+      roleCode,
+      sales: Number((match?.sales || 0).toFixed(2)),
+      bills: match?.bills || 0,
+    };
+  });
+
+  for (const [upperKey, entry] of userSalesMap.entries()) {
+    if (!matchedKeys.has(upperKey) && entry.sales > 0) {
+      cashiers.push({
+        userId: entry.rawKey,
+        userName: entry.rawKey,
+        fullName: entry.rawKey,
+        userCode: '',
+        role: 'STAFF',
+        roleCode: 'STAFF',
+        sales: Number(entry.sales.toFixed(2)),
+        bills: entry.bills,
+      });
+    }
+  }
+
+  cashiers.sort((a, b) => {
+    if (b.sales !== a.sales) return b.sales - a.sales;
+    return a.fullName.localeCompare(b.fullName);
+  });
+
+  return cashiers;
+}
+
+/**
  * 8. GET /api/carwash/reports/dashboard
  * Aggregates all dashboard sections into a single comprehensive payload
  */
@@ -629,6 +765,294 @@ async function getFullDashboard(req, res) {
   try {
     const pool = await getPool();
     const { start, end, activeBusinessDate } = await resolveDateRange(req.query, pool);
+    const rawUserId = req.query.userId ? String(req.query.userId).trim() : '';
+    const filterByUser = Boolean(rawUserId && rawUserId.toUpperCase() !== 'ALL');
+
+    // Always return active users with sales/bill counts for the selector modal
+    const cashiers = await fetchSalesReportCashiers(pool, start, end);
+
+    // Per-user filtered dashboard computation (used when a specific user is selected)
+    if (filterByUser) {
+      const ordersRes = await pool.request()
+        .input('StartDate', sql.Date, start)
+        .input('EndDate', sql.Date, end)
+        .input('UserId', sql.NVarChar(100), rawUserId)
+        .query(`
+          SELECT
+            o.*,
+            ${ORDER_USER_EXPR} AS OrderUser,
+            COALESCE(o.BusinessDate, dm.BusinessDate, CAST(o.CreatedDate AS DATE)) AS EffectiveDate,
+            vt.VehicleTypeName,
+            p.PackageName,
+            c.CategoryName AS ServiceCategoryName,
+            b.BayName,
+            ISNULL(pm.Description, RTRIM(o.PayMode)) AS PayModeDescription
+          FROM dbo.CarWashOrder o WITH (NOLOCK)
+          ${ORDER_USER_APPLY_SQL}
+          LEFT JOIN dbo.CarWashDayMaster dm WITH (NOLOCK) ON o.DayId = dm.DayId
+          LEFT JOIN dbo.VehicleTypeMaster vt WITH (NOLOCK) ON o.VehicleTypeId = vt.VehicleTypeId
+          LEFT JOIN dbo.ServicePackageMaster p WITH (NOLOCK) ON o.PackageId = p.PackageId
+          LEFT JOIN dbo.ServiceCategoryMaster c WITH (NOLOCK) ON o.ServiceCategoryId = c.ServiceCategoryId
+          LEFT JOIN dbo.BayMaster b WITH (NOLOCK) ON o.BayId = b.BayNumber
+          LEFT JOIN dbo.Paymode pm WITH (NOLOCK) ON RTRIM(o.PayMode) = RTRIM(pm.PayMode)
+          WHERE COALESCE(o.BusinessDate, dm.BusinessDate, CAST(o.CreatedDate AS DATE)) BETWEEN @StartDate AND @EndDate
+            AND UPPER(LTRIM(RTRIM(${ORDER_USER_EXPR}))) = UPPER(LTRIM(RTRIM(@UserId)))
+          ORDER BY o.OrderId DESC;
+        `);
+
+      const userOrders = ordersRes.recordset || [];
+      let totalCompletedWashes = 0;
+      let totalClosedWashes = 0;
+      let totalActiveWashes = 0;
+      let totalCancelledWashes = 0;
+      let totalRevenue = 0;
+      let totalGSTAmount = 0;
+      let paidSales = 0;
+      let dealerCreditOutstanding = 0;
+      let pendingPayments = 0;
+      let durationSum = 0;
+      let durationCnt = 0;
+      const custSet = new Set();
+      const vehSet = new Set();
+      const pkgMap = new Map();
+      const addonMap = new Map();
+      const bayMap = new Map();
+      const payMap = new Map();
+      const trendMap = new Map();
+
+      for (const o of userOrders) {
+        const sc = Number(o.StatusCode || 0);
+        const ps = String(o.PaymentStatus || '').trim().toUpperCase();
+        const isCancelled = sc === 80 || sc === 90 || ps === 'CANCELLED';
+        const tot = Number(o.TotalAmount || 0);
+        const gst = Number(o.GSTAmount || 0);
+        const net = Number((tot - gst).toFixed(2));
+        const dStr = o.EffectiveDate instanceof Date ? o.EffectiveDate.toISOString().split('T')[0] : String(o.EffectiveDate || start).split('T')[0];
+
+        const tEntry = trendMap.get(dStr) || { orderDate: dStr, dayName: dStr, completedWashes: 0, cancelledOrders: 0, totalOrders: 0, dailyRevenue: 0, dailyGST: 0 };
+        tEntry.totalOrders += 1;
+
+        if (isCancelled) {
+          totalCancelledWashes += 1;
+          tEntry.cancelledOrders += 1;
+          trendMap.set(dStr, tEntry);
+          continue;
+        }
+
+        if (sc === 70) totalClosedWashes += 1;
+        if (sc >= 60) totalCompletedWashes += 1;
+        if (sc >= 30 && sc < 60) totalActiveWashes += 1;
+
+        totalRevenue += tot;
+        totalGSTAmount += gst;
+        tEntry.completedWashes += 1;
+        tEntry.dailyRevenue += tot;
+        tEntry.dailyGST += gst;
+        trendMap.set(dStr, tEntry);
+
+        if (ps === 'PAID') {
+          paidSales += tot;
+        } else {
+          const paid = Number(o.PaidAmount || 0);
+          paidSales += paid;
+          const unpaid = Math.max(0, tot - paid);
+          if (String(o.PayMode || '').toUpperCase().includes('CREDIT') || o.DealerId != null) {
+            dealerCreditOutstanding += unpaid;
+          } else {
+            pendingPayments += unpaid;
+          }
+        }
+
+        const cName = cleanCustomerName(o.CustomerName);
+        custSet.add(cName.toUpperCase());
+        if (o.VehicleNumber) vehSet.add(String(o.VehicleNumber).trim().toUpperCase());
+
+        if (o.StartedDate && o.CompletedDate) {
+          const mins = (new Date(o.CompletedDate).getTime() - new Date(o.StartedDate).getTime()) / 60000;
+          if (mins >= 0 && mins < 1440) {
+            durationSum += mins;
+            durationCnt += 1;
+          }
+        }
+
+        // Package breakdown
+        const pkgName = o.PackageName || 'A La Carte Services';
+        const pkgKey = `${o.PackageId || 0}-${pkgName}`;
+        const pEntry = pkgMap.get(pkgKey) || {
+          serviceCategoryId: o.ServiceCategoryId || 1,
+          serviceCategoryName: o.ServiceCategoryName || 'Car Wash',
+          packageId: o.PackageId || 0,
+          packageName: pkgName,
+          totalWashes: 0,
+          netSales: 0,
+          gstSales: 0,
+          grossRevenue: 0,
+          isAddon: false,
+        };
+        pEntry.totalWashes += 1;
+        pEntry.netSales += net;
+        pEntry.gstSales += gst;
+        pEntry.grossRevenue += tot;
+        pkgMap.set(pkgKey, pEntry);
+
+        // Add-on breakdown
+        if (o.AdditionalServices) {
+          const parts = String(o.AdditionalServices).split(/,\s*/).filter(Boolean);
+          for (const part of parts) {
+            const m = part.match(/^(.*?)\s*\(\$([0-9.]+)\)$/);
+            const aName = m ? m[1].trim() : part.trim();
+            const aPrice = m ? parseFloat(m[2]) : 0;
+            const aEntry = addonMap.get(aName) || { count: 0, revenue: 0 };
+            aEntry.count += 1;
+            aEntry.revenue += aPrice;
+            addonMap.set(aName, aEntry);
+          }
+        }
+
+        // Bay utilization
+        if (o.BayId) {
+          const bEntry = bayMap.get(o.BayId) || {
+            bayNumber: Number(o.BayId),
+            bayName: o.BayName || `Bay ${o.BayId}`,
+            bayType: 'STANDARD',
+            currentStatus: 'AVAILABLE',
+            totalWashesHandled: 0,
+            totalRevenueGenerated: 0,
+            totalActiveMinutes: 0,
+            avgServiceMinutesPerCar: 0,
+            utilizationPercentage: 0,
+          };
+          bEntry.totalWashesHandled += 1;
+          bEntry.totalRevenueGenerated += tot;
+          bayMap.set(o.BayId, bEntry);
+        }
+
+        // Payment mix
+        const pmKey = String(o.PayMode || 'CASH').trim().toUpperCase();
+        const pmEntry = payMap.get(pmKey) || {
+          paymentChannel: pmKey,
+          paymentChannelName: String(o.PayModeDescription || pmKey).trim(),
+          transactionCount: 0,
+          netSales: 0,
+          gstAmount: 0,
+          totalAmount: 0,
+          volumePercentage: 0,
+          revenuePercentage: 0,
+        };
+        pmEntry.transactionCount += 1;
+        pmEntry.netSales += net;
+        pmEntry.gstAmount += gst;
+        pmEntry.totalAmount += tot;
+        payMap.set(pmKey, pmEntry);
+      }
+
+      const activeOrders = userOrders.filter((o) => ![80, 90].includes(Number(o.StatusCode || 0)) && String(o.PaymentStatus || '').trim().toUpperCase() !== 'CANCELLED');
+      const totalActiveCount = activeOrders.length;
+      const totalNetRevenue = Number((totalRevenue - totalGSTAmount).toFixed(2));
+
+      const serviceDistribution = Array.from(pkgMap.values()).map((p) => ({
+        ...p,
+        netSales: Number(p.netSales.toFixed(2)),
+        gstSales: Number(p.gstSales.toFixed(2)),
+        grossRevenue: Number(p.grossRevenue.toFixed(2)),
+        washSharePercentage: totalActiveCount > 0 ? Number(((p.totalWashes / totalActiveCount) * 100).toFixed(1)) : 0,
+        revenueSharePercentage: totalRevenue > 0 ? Number(((p.grossRevenue / totalRevenue) * 100).toFixed(1)) : 0,
+      }));
+      const addonDistribution = Array.from(addonMap.entries()).map(([name, stat], idx) => ({
+        serviceCategoryId: 4,
+        serviceCategoryName: 'A La Carte / Add-on',
+        packageId: 9000 + idx + 1,
+        packageName: name,
+        totalWashes: stat.count,
+        netSales: Number(stat.revenue.toFixed(2)),
+        gstSales: 0,
+        grossRevenue: Number(stat.revenue.toFixed(2)),
+        washSharePercentage: 0,
+        revenueSharePercentage: 0,
+        isAddon: true,
+      }));
+      const paymentChannelMix = Array.from(payMap.values()).map((p) => ({
+        ...p,
+        netSales: Number(p.netSales.toFixed(2)),
+        gstAmount: Number(p.gstAmount.toFixed(2)),
+        totalAmount: Number(p.totalAmount.toFixed(2)),
+        volumePercentage: totalActiveCount > 0 ? Number(((p.transactionCount / totalActiveCount) * 100).toFixed(1)) : 0,
+        revenuePercentage: totalRevenue > 0 ? Number(((p.totalAmount / totalRevenue) * 100).toFixed(1)) : 0,
+      }));
+
+      return res.status(200).json({
+        success: true,
+        period: { startDate: start, endDate: end },
+        activeBusinessDate,
+        cashiers,
+        summary: {
+          totalWashes: totalActiveCount,
+          totalCompletedWashes: totalCompletedWashes,
+          totalClosedWashes,
+          totalActiveWashes,
+          totalCancelledWashes,
+          totalBookings: userOrders.length,
+          totalRevenue: Number(totalRevenue.toFixed(2)),
+          totalNetRevenue,
+          totalGSTAmount: Number(totalGSTAmount.toFixed(2)),
+          totalUniqueCustomers: custSet.size,
+          totalUniqueVehicles: vehSet.size,
+          averageOrderValue: totalActiveCount > 0 ? Number((totalRevenue / totalActiveCount).toFixed(2)) : 0,
+          avgWashDurationMinutes: durationCnt > 0 ? Number((durationSum / durationCnt).toFixed(1)) : 0,
+          totalSales: Number(totalRevenue.toFixed(2)),
+          netSales: totalNetRevenue,
+          paidSales: Number(paidSales.toFixed(2)),
+          dealerCreditOutstanding: Number(dealerCreditOutstanding.toFixed(2)),
+          pendingPayments: Number(pendingPayments.toFixed(2)),
+          totalOutstandingAmount: Number((dealerCreditOutstanding + pendingPayments).toFixed(2)),
+        },
+        serviceDistribution,
+        addonDistribution,
+        bayUtilization: Array.from(bayMap.values()),
+        paymentChannelMix,
+        washTrend: Array.from(trendMap.values()).sort((a, b) => a.orderDate.localeCompare(b.orderDate)),
+        recentWashes: activeOrders.slice(0, 100).map((r) => ({
+          orderId: r.OrderId,
+          orderNo: r.OrderNo,
+          customerName: cleanCustomerName(r.CustomerName),
+          vehicleNumber: r.VehicleNumber,
+          vehicleTypeName: r.VehicleTypeName || 'Standard Vehicle',
+          packageName: r.PackageName || 'Wash Package',
+          serviceCategoryName: r.ServiceCategoryName || 'Car Wash',
+          bayId: r.BayId,
+          bayName: r.BayName || (r.BayId ? `Bay ${r.BayId}` : 'Unassigned'),
+          packagePrice: r.PackagePrice != null ? Number(r.PackagePrice) : null,
+          gstPercent: r.GSTPercent != null ? Number(r.GSTPercent) : 0,
+          gstAmount: r.GSTAmount != null ? Number(r.GSTAmount) : 0,
+          totalAmount: Number(r.TotalAmount || 0),
+          additionalServices: r.AdditionalServices || null,
+          statusCode: r.StatusCode,
+          statusName: r.StatusName || (r.StatusCode === 70 ? 'CLOSED' : 'COMPLETED'),
+          startedDate: r.StartedDate,
+          completedDate: r.CompletedDate,
+          durationMinutes: r.StartedDate && r.CompletedDate ? Math.round((new Date(r.CompletedDate) - new Date(r.StartedDate)) / 60000) : null,
+          createdDate: r.CreatedDate,
+        })),
+        recentTransactions: activeOrders.slice(0, 100).map((r) => ({
+          orderId: r.OrderId,
+          orderNo: r.OrderNo,
+          customerName: cleanCustomerName(r.CustomerName),
+          vehicleNumber: r.VehicleNumber,
+          packageName: r.PackageName,
+          additionalServices: r.AdditionalServices || null,
+          payMode: (r.PayMode || '').trim() || 'CARD',
+          payModeDescription: (r.PayModeDescription || r.PayMode || '').trim() || 'Card Payment',
+          netAmount: Number((Number(r.TotalAmount || 0) - Number(r.GSTAmount || 0)).toFixed(2)),
+          gstAmount: Number(r.GSTAmount || 0),
+          totalAmount: Number(r.TotalAmount || 0),
+          paymentStatus: r.PaymentStatus || 'PAID',
+          paymentReference: r.PaymentReference,
+          orderSource: r.OrderSource || 'KIOSK',
+          paidDate: r.PaidDate,
+          createdDate: r.CreatedDate,
+        })),
+      });
+    }
 
     // Execute queries using connection pool
     const summaryRes = await pool.request().input('StartDate', sql.Date, start).input('EndDate', sql.Date, end).execute('dbo.sp_CarWash_SalesSummary');
@@ -671,6 +1095,11 @@ async function getFullDashboard(req, res) {
                 o.GSTPercent,
                 o.GSTAmount,
                 o.TotalAmount,
+                COALESCE(o.OriginalAmount, o.TotalAmount) AS OriginalAmount,
+                ISNULL(o.DiscountAmount, 0) AS DiscountAmount,
+                o.AppliedPromoCode,
+                o.DiscountType,
+                o.DiscountValue,
                 o.AdditionalServices,
                 o.StatusCode,
                 CASE o.StatusCode
@@ -727,6 +1156,11 @@ async function getFullDashboard(req, res) {
               ISNULL(o.PackagePrice, o.TotalAmount) AS NetAmount,
               ISNULL(o.GSTAmount, 0) AS GSTAmount,
               ISNULL(o.TotalAmount, 0) AS TotalAmount,
+              COALESCE(o.OriginalAmount, o.TotalAmount) AS OriginalAmount,
+              ISNULL(o.DiscountAmount, 0) AS DiscountAmount,
+              o.AppliedPromoCode,
+              o.DiscountType,
+              o.DiscountValue,
               ISNULL(o.PaymentStatus, 'PAID') AS PaymentStatus,
               o.PaymentReference,
               ISNULL(o.OrderSource, 'KIOSK') AS OrderSource,
@@ -788,10 +1222,33 @@ async function getFullDashboard(req, res) {
       0
     );
 
+    const finRes = await pool.request()
+      .input('StartDate', sql.Date, start)
+      .input('EndDate', sql.Date, end)
+      .query(`
+        SELECT
+          ISNULL(SUM(COALESCE(OriginalAmount, TotalAmount)), 0) AS GrossSales,
+          ISNULL(SUM(ISNULL(DiscountAmount, 0)), 0) AS TotalDiscount,
+          COUNT(CASE WHEN ISNULL(DiscountAmount, 0) > 0 THEN 1 END) AS DiscountedOrdersCount,
+          ISNULL(SUM(TotalAmount), 0) AS TotalSales,
+          ISNULL(SUM(TotalAmount - ISNULL(GstAmount, 0)), 0) AS NetSales,
+          ISNULL(SUM(CASE WHEN PaymentStatus = 'PAID' THEN TotalAmount ELSE ISNULL(PaidAmount, 0) END), 0) AS PaidSales,
+          ISNULL(SUM(CASE WHEN PaymentStatus <> 'PAID' AND (UPPER(ISNULL(PayMode,'')) LIKE '%CREDIT%' OR DealerId IS NOT NULL) THEN TotalAmount - ISNULL(PaidAmount, 0) ELSE 0 END), 0) AS DealerCreditOutstanding,
+          ISNULL(SUM(CASE WHEN PaymentStatus <> 'PAID' AND NOT (UPPER(ISNULL(PayMode,'')) LIKE '%CREDIT%' OR DealerId IS NOT NULL) THEN TotalAmount - ISNULL(PaidAmount, 0) ELSE 0 END), 0) AS PendingPayments
+        FROM dbo.CarWashOrder WITH (NOLOCK)
+        WHERE COALESCE(BusinessDate, CAST(CreatedDate AS DATE)) BETWEEN @StartDate AND @EndDate
+          AND ISNULL(StatusCode, 0) <> 90
+          AND UPPER(ISNULL(PaymentStatus, '')) <> 'CANCELLED';
+      `).catch(() => ({ recordset: [{}] }));
+    const finRow = finRes.recordset[0] || {};
+    const dealerCreditOut = Number(finRow.DealerCreditOutstanding || 0);
+    const pendingPayOut = Number(finRow.PendingPayments || 0);
+
     return res.status(200).json({
       success: true,
       period: { startDate: start, endDate: end },
       activeBusinessDate,
+      cashiers,
       summary: {
         totalWashes: calculatedTotalWashes,
         totalCompletedWashes: calculatedTotalWashes,
@@ -799,13 +1256,22 @@ async function getFullDashboard(req, res) {
         totalActiveWashes: Number(sRow.TotalActiveWashes || 0),
         totalCancelledWashes: Number(sRow.TotalCancelledWashes || 0),
         totalBookings: Number(sRow.TotalBookings || 0),
-        totalRevenue: Number(sRow.TotalRevenue || 0),
-        totalNetRevenue: Number(sRow.TotalNetRevenue || 0),
+        totalRevenue: Number(finRow.TotalSales || sRow.TotalRevenue || 0),
+        totalNetRevenue: Number(finRow.NetSales || sRow.TotalNetRevenue || 0),
         totalGSTAmount: Number(sRow.TotalGSTAmount || 0),
         totalUniqueCustomers: Number(sRow.TotalUniqueCustomers || 0),
         totalUniqueVehicles: Number(sRow.TotalUniqueVehicles || 0),
         averageOrderValue: Number(sRow.AverageOrderValue || 0),
         avgWashDurationMinutes: Number(sRow.AvgWashDurationMinutes || 0),
+        totalSales: Number(finRow.TotalSales || 0),
+        grossSales: Number(finRow.GrossSales || finRow.TotalSales || 0),
+        totalDiscount: Number(finRow.TotalDiscount || 0),
+        discountedOrdersCount: Number(finRow.DiscountedOrdersCount || 0),
+        netSales: Number(finRow.NetSales || 0),
+        paidSales: Number(finRow.PaidSales || 0),
+        dealerCreditOutstanding: dealerCreditOut,
+        pendingPayments: pendingPayOut,
+        totalOutstandingAmount: Number((dealerCreditOut + pendingPayOut).toFixed(2)),
       },
       serviceDistribution,
       addonDistribution,
@@ -853,6 +1319,11 @@ async function getFullDashboard(req, res) {
         gstPercent: r.GSTPercent != null ? Number(r.GSTPercent) : 0,
         gstAmount: r.GSTAmount != null ? Number(r.GSTAmount) : 0,
         totalAmount: Number(r.TotalAmount || 0),
+        originalAmount: r.OriginalAmount != null ? Number(r.OriginalAmount) : Number(r.TotalAmount || 0),
+        discountAmount: r.DiscountAmount != null ? Number(r.DiscountAmount) : 0,
+        appliedPromoCode: r.AppliedPromoCode || null,
+        discountType: r.DiscountType || null,
+        discountValue: r.DiscountValue != null ? Number(r.DiscountValue) : null,
         additionalServices: r.AdditionalServices || null,
         statusCode: r.StatusCode,
         statusName: r.StatusName,
@@ -873,6 +1344,11 @@ async function getFullDashboard(req, res) {
         netAmount: Number(r.NetAmount || 0),
         gstAmount: Number(r.GSTAmount || 0),
         totalAmount: Number(r.TotalAmount || 0),
+        originalAmount: r.OriginalAmount != null ? Number(r.OriginalAmount) : Number(r.TotalAmount || 0),
+        discountAmount: r.DiscountAmount != null ? Number(r.DiscountAmount) : 0,
+        appliedPromoCode: r.AppliedPromoCode || null,
+        discountType: r.DiscountType || null,
+        discountValue: r.DiscountValue != null ? Number(r.DiscountValue) : null,
         paymentStatus: r.PaymentStatus || 'PAID',
         paymentReference: r.PaymentReference,
         orderSource: r.OrderSource || 'KIOSK',

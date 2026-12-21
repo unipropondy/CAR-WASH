@@ -8,6 +8,7 @@ export interface SettlementSummaryData {
   startedBy: string | null;
   closedDate: string | null;
   closedBy: string | null;
+  actualCashCount?: number | null;
   cards: {
     openingAmount: number;
     cashIn: number;
@@ -44,10 +45,20 @@ export interface SettlementSummaryData {
     referenceNo: string;
     enteredBy: string;
     createdDate: string;
+    receiptImage?: string | null;
   }>;
   serviceSummary: Array<{ name: string; qty: number; amount: number }>;
   vehicleSummary: Array<{ name: string; qty: number; amount: number }>;
-  cashiers: Array<{ userName: string; fullName: string }>;
+  cashiers: Array<{
+    userId?: string | number;
+    userName: string;
+    fullName: string;
+    userCode?: string;
+    role?: string;
+    roleCode?: string;
+    sales?: number;
+    bills?: number;
+  }>;
 }
 
 export async function fetchSettlementSummary(
@@ -71,6 +82,13 @@ export async function fetchSettlementSummary(
   return json.data;
 }
 
+export async function deleteCashMovementApi(id: number) {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/settlement/cash-movement/${id}`, { method: 'DELETE' });
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.message || 'Failed to delete cash movement');
+  return json;
+}
+
 export async function recordCashMovement(payload: {
   dayId: number | null;
   businessDate: string;
@@ -80,6 +98,7 @@ export async function recordCashMovement(payload: {
   reason: string;
   referenceNo?: string;
   enteredBy: string;
+  receiptImage?: string | null;
 }) {
   const res = await apiFetch(`${getApiBaseUrl()}/api/settlement/cash-movement`, {
     method: 'POST',
@@ -146,5 +165,31 @@ export async function printSettlementReport(summary: SettlementSummaryData) {
   });
   const json = await res.json();
   if (!res.ok || !json.success) throw new Error(json.message || 'Failed to print settlement report');
+  return json;
+}
+
+export async function fetchDenominations(type: 'OPEN' | 'CLOSE', dayId?: number | null, date?: string) {
+  const params = new URLSearchParams({ type });
+  if (dayId) params.append('dayId', String(dayId));
+  else if (date) params.append('date', date);
+  const res = await apiFetch(`${getApiBaseUrl()}/api/settlement/denominations?${params.toString()}`);
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.message || 'Failed to load denominations');
+  return json.data as Array<{ CurrencyValue: number; NoteCount: number; TotalAmount: number }>;
+}
+
+export async function saveDenominationsApi(payload: {
+  dayId: number | null;
+  businessDate: string;
+  type: 'OPEN' | 'CLOSE';
+  denominations: Array<{ value: number; qty: number }>;
+}) {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/settlement/save-denominations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.message || 'Failed to save denominations');
   return json;
 }

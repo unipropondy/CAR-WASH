@@ -501,6 +501,7 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
           dealerId: dId,
           additionalServices: selectedAdditionalServices,
           additionalAmount: selectedAdditionalAmount,
+          promoCode: customerDetails.promoCode || undefined,
         });
 
         currentOrderId = saved.orderId;
@@ -526,14 +527,17 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
       : (isDealerOrder && selectedPackage.dealerPrice != null ? selectedPackage.dealerPrice : selectedPackage.price);
     const extraAmt = Number(selectedAdditionalAmount || 0);
     const baseAmount = Number((pkgAmount + extraAmt).toFixed(2));
-    const gstPercent = createdOrderData?.gstPercent != null ? Number(createdOrderData.gstPercent) : getCachedGstRate();
+    const gstPercent = currentOrderData?.gstPercent != null ? Number(currentOrderData.gstPercent) : getCachedGstRate();
     const computedGst = Number((baseAmount * (gstPercent / 100)).toFixed(2));
-    const gstAmount = (createdOrderData?.gstAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) 
-      ? Number(createdOrderData.gstAmount) 
+    const gstAmount = currentOrderData?.gstAmount != null
+      ? Number(currentOrderData.gstAmount)
       : computedGst;
-    const totalAmount = (createdOrderData?.totalAmount != null && (extraAmt === 0 || Number(createdOrderData.totalAmount) >= baseAmount)) 
-      ? Number(createdOrderData.totalAmount) 
-      : Number((baseAmount + gstAmount).toFixed(2));
+    const rawDiscountAmt = currentOrderData?.discountAmount != null
+      ? Number(currentOrderData.discountAmount)
+      : Number(customerDetails.promoDiscountAmount || 0);
+    const totalAmount = currentOrderData?.totalAmount != null
+      ? Math.max(0, Number(currentOrderData.totalAmount))
+      : Math.max(0, Number((baseAmount + gstAmount - rawDiscountAmt).toFixed(2)));
 
     const isCredit = String(mode).toUpperCase() === 'CREDIT';
     const isCash = String(mode).toUpperCase() === 'CASH';
@@ -588,6 +592,11 @@ export const KioskMainScreen: React.FC<KioskMainScreenProps> = ({
       dealerPrice: selectedPackage.dealerPrice || pkgAmount,
       gstPercent,
       totalAmount,
+      originalAmount: currentOrderData?.originalAmount ?? customerDetails.originalAmount ?? totalAmount,
+      discountAmount: currentOrderData?.discountAmount ?? customerDetails.promoDiscountAmount ?? 0,
+      appliedPromoCode: currentOrderData?.appliedPromoCode ?? customerDetails.promoCode,
+      discountType: currentOrderData?.discountType ?? customerDetails.promoDiscountType,
+      discountValue: currentOrderData?.discountValue ?? customerDetails.promoDiscountValue,
       gstAmount,
       additionalServices: selectedAdditionalServices,
       additionalAmount: extraAmt,

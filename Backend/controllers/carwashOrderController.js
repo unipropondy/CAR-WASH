@@ -1,5 +1,13 @@
 const { getPool, sql } = require('../config/db');
 const socketService = require('../utils/socketService');
+const {
+  round2,
+  normalizeCode,
+  evaluatePromoCode,
+  fetchPromoByCode,
+  incrementPromoUsageOnce,
+  revalidateOrderPromo,
+} = require('../services/promoCodeService');
 
 // Status code constants
 const STATUS_CODES = {
@@ -140,6 +148,7 @@ async function createOrder(req, res) {
       payMode,
       additionalServices,
       additionalAmount,
+      promoCode,
     } = req.body || {};
 
     // Validate required service fields (customer details are optional)
@@ -262,7 +271,39 @@ async function createOrder(req, res) {
     const extraAmount = Number(additionalAmount) || 0;
     const baseAmount = Number((packagePrice + extraAmount).toFixed(2));
     const gstAmount = Number(((baseAmount * (gstPercent / 100))).toFixed(2));
-    const finalTotalAmount = Number((baseAmount + gstAmount).toFixed(2));
+    const originalTotalAmount = Number((baseAmount + gstAmount).toFixed(2));
+
+    // 1c. Server-side Promo Code validation & discount calculation (NEVER trust client amounts)
+    let promoEval = null;
+    let appliedPromoCodeId = null;
+    let appliedPromoCodeStr = null;
+    let appliedDiscountType = null;
+    let appliedDiscountValue = null;
+    let discountAmount = 0;
+    let finalTotalAmount = originalTotalAmount;
+
+    if (promoCode && String(promoCode).trim()) {
+      const promoRow = await fetchPromoByCode(transaction, promoCode, true);
+      promoEval = evaluatePromoCode(promoRow, originalTotalAmount);
+      if (!promoEval.valid) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          valid: false,
+          code: promoEval.code,
+          message: promoEval.message,
+          minimumOrderAmount: promoEval.minimumOrderAmount,
+          shortfallAmount: promoEval.shortfallAmount,
+          orderAmount: originalTotalAmount,
+        });
+      }
+      appliedPromoCodeId = promoEval.promoCodeId;
+      appliedPromoCodeStr = promoEval.promoCode;
+      appliedDiscountType = promoEval.discountType;
+      appliedDiscountValue = promoEval.discountValue;
+      discountAmount = promoEval.discountAmount;
+      finalTotalAmount = promoEval.finalAmount;
+    }
 
     // 2. Generate Unique OrderNo (guaranteed collision-proof across day resets & multiple orders)
     // Uses the active Business Date rather than calendar system date
@@ -336,6 +377,13 @@ async function createOrder(req, res) {
     orderInsertReq.input('gstPercent', sql.Decimal(5, 2), gstPercent);
     orderInsertReq.input('gstAmount', sql.Decimal(18, 2), gstAmount);
     orderInsertReq.input('totalAmount', sql.Decimal(18, 2), finalTotalAmount);
+    orderInsertReq.input('originalAmount', sql.Decimal(18, 2), originalTotalAmount);
+    orderInsertReq.input('discountAmount', sql.Decimal(18, 2), discountAmount);
+    orderInsertReq.input('netAmount', sql.Decimal(18, 2), finalTotalAmount);
+    orderInsertReq.input('promoCodeId', sql.Int, appliedPromoCodeId);
+    orderInsertReq.input('appliedPromoCode', sql.NVarChar(50), appliedPromoCodeStr);
+    orderInsertReq.input('discountType', sql.NVarChar(20), appliedDiscountType);
+    orderInsertReq.input('discountValue', sql.Decimal(18, 2), appliedDiscountValue);
     orderInsertReq.input('currencyCode', sql.NVarChar(10), currencyCode);
     orderInsertReq.input('payMode', sql.NVarChar(30), finalPayMode);
     orderInsertReq.input('paymentStatus', sql.VarChar(20), finalPaymentStatus);
@@ -350,7 +398,9 @@ async function createOrder(req, res) {
       INSERT INTO dbo.CarWashOrder (
         DayId, BusinessDate, OrderNo, CustomerName, VehicleNumber, MobileNumber,
         VehicleTypeId, ServiceCategoryId, PackageId,
-        PackagePrice, DealerPrice, GSTPercent, GSTAmount, TotalAmount, CurrencyCode,
+        PackagePrice, DealerPrice, GSTPercent, GSTAmount, TotalAmount,
+        OriginalAmount, DiscountAmount, NetAmount, PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue,
+        CurrencyCode,
         PayMode, PaymentStatus, StatusCode,
         DealerId, AdditionalServices, PaidAmount, OutstandingAmount, CreditStatus,
         CreatedDate
@@ -364,7 +414,9 @@ async function createOrder(req, res) {
       VALUES (
         @dayId, @businessDate, @orderNo, @customerName, @vehicleNumber, @mobileNumber,
         @vehicleTypeId, @serviceCategoryId, @packageId,
-        @packagePrice, @dealerPrice, @gstPercent, @gstAmount, @totalAmount, @currencyCode,
+        @packagePrice, @dealerPrice, @gstPercent, @gstAmount, @totalAmount,
+        @originalAmount, @discountAmount, @netAmount, @promoCodeId, @appliedPromoCode, @discountType, @discountValue,
+        @currencyCode,
         @payMode, @paymentStatus, @statusCode,
         @dealerId, @additionalServices, @paidAmount, @outstandingAmount, @creditStatus,
         GETDATE()
@@ -402,7 +454,14 @@ async function createOrder(req, res) {
         txnReq.input('txnType', sql.VarChar(20), 'CREDIT');
         txnReq.input('amount', sql.Decimal(18, 2), finalTotalAmount);
         txnReq.input('gstAmount', sql.Decimal(18, 2), gstAmount);
-        txnReq.input('netAmount', sql.Decimal(18, 2), baseAmount);
+        txnReq.input('netAmount', sql.Decimal(18, 2), finalTotalAmount);
+        txnReq.input('originalAmount', sql.Decimal(18, 2), originalTotalAmount);
+        txnReq.input('discountAmount', sql.Decimal(18, 2), discountAmount);
+        txnReq.input('paidAmount', sql.Decimal(18, 2), 0);
+        txnReq.input('promoCodeId', sql.Int, appliedPromoCodeId);
+        txnReq.input('appliedPromoCode', sql.NVarChar(50), appliedPromoCodeStr);
+        txnReq.input('discountType', sql.NVarChar(20), appliedDiscountType);
+        txnReq.input('discountValue', sql.Decimal(18, 2), appliedDiscountValue);
         txnReq.input('currencyCode', sql.NVarChar(10), currencyCode);
         txnReq.input('paymentStatus', sql.VarChar(20), 'CREDIT');
         txnReq.input('processedBy', sql.NVarChar(100), safeCustomerName);
@@ -412,15 +471,22 @@ async function createOrder(req, res) {
           BEGIN
             INSERT INTO dbo.CarWashPaymentTransaction (
               TransactionNo, OrderId, OrderNo, PayMode, TransactionType,
-              Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+              Amount, GSTAmount, NetAmount, OriginalAmount, DiscountAmount, PaidAmount,
+              PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue,
+              CurrencyCode, PaymentStatus,
               ProcessedBy, CreatedDate, DayId
             ) VALUES (
               @txnNo, @orderId, @orderNo, @payMode, @txnType,
-              @amount, @gstAmount, @netAmount, @currencyCode, @paymentStatus,
+              @amount, @gstAmount, @netAmount, @originalAmount, @discountAmount, @paidAmount,
+              @promoCodeId, @appliedPromoCode, @discountType, @discountValue,
+              @currencyCode, @paymentStatus,
               @processedBy, SYSDATETIME(), @dayId
             );
           END
         `);
+        if (appliedPromoCodeId) {
+          await incrementPromoUsageOnce(transaction, orderId, appliedPromoCodeId);
+        }
       } catch (txnErr) {
         console.warn('[createOrder] Transaction record notice:', txnErr.message);
       }
@@ -466,7 +532,14 @@ async function createOrder(req, res) {
         packagePrice,
         gstPercent,
         gstAmount,
+        originalAmount: originalTotalAmount,
+        discountAmount,
+        netAmount: finalTotalAmount,
         totalAmount: finalTotalAmount,
+        promoCodeId: appliedPromoCodeId,
+        appliedPromoCode: appliedPromoCodeStr,
+        discountType: appliedDiscountType,
+        discountValue: appliedDiscountValue,
         currencyCode,
         payMode: finalPayMode,
         paymentStatus: finalPaymentStatus,
@@ -538,6 +611,7 @@ async function updatePayment(req, res) {
     const checkResult = await checkReq.query(`
       SELECT 
         OrderId, OrderNo, CustomerName, VehicleNumber, TotalAmount, GSTAmount, CurrencyCode,
+        OriginalAmount, DiscountAmount, NetAmount, PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue, PromoUsageCounted,
         PayMode, PaymentStatus, StatusCode, DayId, DealerId
       FROM dbo.CarWashOrder WITH (NOLOCK)
       WHERE OrderId = @orderId;
@@ -579,6 +653,22 @@ async function updatePayment(req, res) {
       });
     }
 
+    // Revalidate applied promo code BEFORE finalizing payment (including min order amount)
+    const promoCheck = await revalidateOrderPromo(pool, currentOrder);
+    if (!promoCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        promoInvalidated: true,
+        code: promoCheck.code,
+        message: promoCheck.message,
+        minimumOrderAmount: promoCheck.minimumOrderAmount,
+        shortfallAmount: promoCheck.shortfallAmount,
+      });
+    }
+    const effectiveOriginalAmount = promoCheck.originalAmount;
+    const effectiveDiscountAmount = promoCheck.discountAmount;
+    const effectivePayableAmount = promoCheck.payableAmount;
+
     // Prevent duplicate payment confirmation if already fully paid
     if (confirmPaid && currentOrder.PaymentStatus === 'PAID') {
       return res.status(400).json({
@@ -602,14 +692,14 @@ async function updatePayment(req, res) {
       updatePaidDate = false;
       newCreditStatus = 'PENDING';
       newPaidAmount = 0;
-      newOutstandingAmount = Number(currentOrder.TotalAmount);
+      newOutstandingAmount = effectivePayableAmount;
     } else if (confirmPaid || !isCash) {
-      // Immediate Card / PayNow / Confirmed Payment
+      // Immediate Card / PayNow / Confirmed Payment (including zero-payable 100% discounted orders)
       newPaymentStatus = 'PAID';
       newStatusCode = oldStatusCode < STATUS_CODES.PAID ? STATUS_CODES.PAID : oldStatusCode;
       updatePaidDate = true;
       newCreditStatus = null;
-      newPaidAmount = Number(currentOrder.TotalAmount);
+      newPaidAmount = effectivePayableAmount;
       newOutstandingAmount = 0;
     } else {
       // Cash Flow: Payment pending cashier collection at counter
@@ -645,6 +735,10 @@ async function updatePayment(req, res) {
     updReq.input('paidAmount', sql.Decimal(18, 2), newPaidAmount);
     updReq.input('outstandingAmount', sql.Decimal(18, 2), newOutstandingAmount);
     updReq.input('creditStatus', sql.NVarChar(30), newCreditStatus);
+    updReq.input('totalAmount', sql.Decimal(18, 2), effectivePayableAmount);
+    updReq.input('netAmount', sql.Decimal(18, 2), effectivePayableAmount);
+    updReq.input('originalAmount', sql.Decimal(18, 2), effectiveOriginalAmount);
+    updReq.input('discountAmount', sql.Decimal(18, 2), effectiveDiscountAmount);
 
     let sqlQuery = `
       UPDATE dbo.CarWashOrder
@@ -654,6 +748,10 @@ async function updatePayment(req, res) {
         PaymentStatus = @paymentStatus,
         PaymentReference = ISNULL(@paymentReference, PaymentReference),
         StatusCode = @statusCode,
+        TotalAmount = @totalAmount,
+        NetAmount = @netAmount,
+        OriginalAmount = @originalAmount,
+        DiscountAmount = @discountAmount,
         PaidAmount = @paidAmount,
         OutstandingAmount = @outstandingAmount,
         CreditStatus = @creditStatus
@@ -678,10 +776,17 @@ async function updatePayment(req, res) {
       txReq.input('dayId', sql.Int, targetDayId);
       txReq.input('payMode', sql.NVarChar(30), 'CREDIT');
       txReq.input('txType', sql.VarChar(20), 'CREDIT');
-      const netAmountVal = Number((Number(currentOrder.TotalAmount) - Number(currentOrder.GSTAmount || 0)).toFixed(2));
-      txReq.input('amount', sql.Decimal(18, 2), currentOrder.TotalAmount);
+      const netAmountVal = effectivePayableAmount;
+      txReq.input('amount', sql.Decimal(18, 2), effectivePayableAmount);
       txReq.input('gstAmount', sql.Decimal(18, 2), currentOrder.GSTAmount != null ? currentOrder.GSTAmount : 0);
       txReq.input('netAmount', sql.Decimal(18, 2), netAmountVal);
+      txReq.input('originalAmount', sql.Decimal(18, 2), effectiveOriginalAmount);
+      txReq.input('discountAmount', sql.Decimal(18, 2), effectiveDiscountAmount);
+      txReq.input('paidAmount', sql.Decimal(18, 2), 0);
+      txReq.input('promoCodeId', sql.Int, currentOrder.PromoCodeId || null);
+      txReq.input('appliedPromoCode', sql.NVarChar(50), currentOrder.AppliedPromoCode || null);
+      txReq.input('discountType', sql.NVarChar(20), currentOrder.DiscountType || null);
+      txReq.input('discountValue', sql.Decimal(18, 2), currentOrder.DiscountValue != null ? currentOrder.DiscountValue : null);
       txReq.input('currCode', sql.NVarChar(10), currentOrder.CurrencyCode || 'SGD');
       txReq.input('paymentStatus', sql.VarChar(20), 'CREDIT');
       txReq.input('payRef', sql.NVarChar(150), paymentReference || null);
@@ -692,16 +797,23 @@ async function updatePayment(req, res) {
         BEGIN
           INSERT INTO dbo.CarWashPaymentTransaction (
             TransactionNo, OrderId, OrderNo, DayId, PayMode, TransactionType,
-            Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+            Amount, GSTAmount, NetAmount, OriginalAmount, DiscountAmount, PaidAmount,
+            PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue,
+            CurrencyCode, PaymentStatus,
             PaymentReference, ProcessedBy, CreatedDate
           )
           VALUES (
             @txNo, @orderId, @orderNo, @dayId, @payMode, @txType,
-            @amount, @gstAmount, @netAmount, @currCode, @paymentStatus,
+            @amount, @gstAmount, @netAmount, @originalAmount, @discountAmount, @paidAmount,
+            @promoCodeId, @appliedPromoCode, @discountType, @discountValue,
+            @currCode, @paymentStatus,
             @payRef, @processedBy, GETDATE()
           );
         END
       `);
+      if (currentOrder.PromoCodeId) {
+        await incrementPromoUsageOnce(transaction, orderId, currentOrder.PromoCodeId);
+      }
     } else if (confirmPaid || !isCash) {
       const txReq = new sql.Request(transaction);
       const txNo = `TX-${currentOrder.OrderNo}-${Date.now().toString().slice(-4)}`;
@@ -711,10 +823,17 @@ async function updatePayment(req, res) {
       txReq.input('dayId', sql.Int, targetDayId);
       txReq.input('payMode', sql.NVarChar(30), trimmedPayMode);
       txReq.input('txType', sql.VarChar(20), 'PAYMENT');
-      const netAmountVal = Number((Number(currentOrder.TotalAmount) - Number(currentOrder.GSTAmount || 0)).toFixed(2));
-      txReq.input('amount', sql.Decimal(18, 2), currentOrder.TotalAmount);
+      const netAmountVal = effectivePayableAmount;
+      txReq.input('amount', sql.Decimal(18, 2), effectivePayableAmount);
       txReq.input('gstAmount', sql.Decimal(18, 2), currentOrder.GSTAmount != null ? currentOrder.GSTAmount : 0);
       txReq.input('netAmount', sql.Decimal(18, 2), netAmountVal);
+      txReq.input('originalAmount', sql.Decimal(18, 2), effectiveOriginalAmount);
+      txReq.input('discountAmount', sql.Decimal(18, 2), effectiveDiscountAmount);
+      txReq.input('paidAmount', sql.Decimal(18, 2), effectivePayableAmount);
+      txReq.input('promoCodeId', sql.Int, currentOrder.PromoCodeId || null);
+      txReq.input('appliedPromoCode', sql.NVarChar(50), currentOrder.AppliedPromoCode || null);
+      txReq.input('discountType', sql.NVarChar(20), currentOrder.DiscountType || null);
+      txReq.input('discountValue', sql.Decimal(18, 2), currentOrder.DiscountValue != null ? currentOrder.DiscountValue : null);
       txReq.input('currCode', sql.NVarChar(10), currentOrder.CurrencyCode || 'SGD');
       txReq.input('paymentStatus', sql.VarChar(20), 'PAID');
       txReq.input('payRef', sql.NVarChar(150), paymentReference || null);
@@ -725,16 +844,23 @@ async function updatePayment(req, res) {
         BEGIN
           INSERT INTO dbo.CarWashPaymentTransaction (
             TransactionNo, OrderId, OrderNo, DayId, PayMode, TransactionType,
-            Amount, GSTAmount, NetAmount, CurrencyCode, PaymentStatus,
+            Amount, GSTAmount, NetAmount, OriginalAmount, DiscountAmount, PaidAmount,
+            PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue,
+            CurrencyCode, PaymentStatus,
             PaymentReference, ProcessedBy, CreatedDate
           )
           VALUES (
             @txNo, @orderId, @orderNo, @dayId, @payMode, @txType,
-            @amount, @gstAmount, @netAmount, @currCode, @paymentStatus,
+            @amount, @gstAmount, @netAmount, @originalAmount, @discountAmount, @paidAmount,
+            @promoCodeId, @appliedPromoCode, @discountType, @discountValue,
+            @currCode, @paymentStatus,
             @payRef, @processedBy, GETDATE()
           );
         END
       `);
+      if (currentOrder.PromoCodeId) {
+        await incrementPromoUsageOnce(transaction, orderId, currentOrder.PromoCodeId);
+      }
     }
 
     // Insert history record if status changed or remarks provided
@@ -1228,6 +1354,13 @@ async function getOrders(req, res) {
         o.GSTPercent,
         o.GSTAmount,
         o.TotalAmount,
+        COALESCE(o.OriginalAmount, o.TotalAmount) AS OriginalAmount,
+        ISNULL(o.DiscountAmount, 0) AS DiscountAmount,
+        COALESCE(o.NetAmount, o.TotalAmount) AS NetAmount,
+        o.PromoCodeId,
+        o.AppliedPromoCode,
+        o.DiscountType,
+        o.DiscountValue,
         o.CurrencyCode,
         RTRIM(o.PayMode) AS PayMode,
         o.PaymentStatus,
@@ -1315,7 +1448,14 @@ async function getOrders(req, res) {
         dealerPrice: row.DealerPrice != null ? Number(row.DealerPrice) : null,
         gstPercent: row.GSTPercent != null ? Number(row.GSTPercent) : 0,
         gstAmount: row.GSTAmount ? Number(row.GSTAmount) : 0,
+        originalAmount: row.OriginalAmount != null ? Number(row.OriginalAmount) : Number(row.TotalAmount),
+        discountAmount: row.DiscountAmount != null ? Number(row.DiscountAmount) : 0,
+        netAmount: row.NetAmount != null ? Number(row.NetAmount) : Number(row.TotalAmount),
         totalAmount: Number(row.TotalAmount),
+        promoCodeId: row.PromoCodeId || null,
+        appliedPromoCode: row.AppliedPromoCode || null,
+        discountType: row.DiscountType || null,
+        discountValue: row.DiscountValue != null ? Number(row.DiscountValue) : null,
         currencyCode: row.CurrencyCode || 'SGD',
         payMode: (row.PayMode || '').trim(),
         paymentStatus: row.PaymentStatus || 'PENDING',
@@ -1397,6 +1537,13 @@ async function getOrderById(req, res) {
         o.GSTPercent,
         o.GSTAmount,
         o.TotalAmount,
+        COALESCE(o.OriginalAmount, o.TotalAmount) AS OriginalAmount,
+        ISNULL(o.DiscountAmount, 0) AS DiscountAmount,
+        COALESCE(o.NetAmount, o.TotalAmount) AS NetAmount,
+        o.PromoCodeId,
+        o.AppliedPromoCode,
+        o.DiscountType,
+        o.DiscountValue,
         o.CurrencyCode,
         RTRIM(o.PayMode) AS PayMode,
         o.PaymentStatus,
@@ -1471,7 +1618,14 @@ async function getOrderById(req, res) {
         dealerPrice: row.DealerPrice != null ? Number(row.DealerPrice) : null,
         gstPercent: row.GSTPercent != null ? Number(row.GSTPercent) : 0,
         gstAmount: row.GSTAmount ? Number(row.GSTAmount) : 0,
+        originalAmount: row.OriginalAmount != null ? Number(row.OriginalAmount) : Number(row.TotalAmount),
+        discountAmount: row.DiscountAmount != null ? Number(row.DiscountAmount) : 0,
+        netAmount: row.NetAmount != null ? Number(row.NetAmount) : Number(row.TotalAmount),
         totalAmount: Number(row.TotalAmount),
+        promoCodeId: row.PromoCodeId || null,
+        appliedPromoCode: row.AppliedPromoCode || null,
+        discountType: row.DiscountType || null,
+        discountValue: row.DiscountValue != null ? Number(row.DiscountValue) : null,
         currencyCode: row.CurrencyCode || 'SGD',
         payMode: (row.PayMode || '').trim(),
         paymentStatus: row.PaymentStatus || 'PENDING',

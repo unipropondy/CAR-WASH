@@ -101,6 +101,13 @@ export interface PosOrder {
   gstRate: number;
   gstAmount: number;
   totalAmount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  netAmount?: number;
+  promoCodeId?: number | null;
+  appliedPromoCode?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
   payMode?: string;
   paymentStatus: PaymentStatus;
   status: OrderQueueStatus;

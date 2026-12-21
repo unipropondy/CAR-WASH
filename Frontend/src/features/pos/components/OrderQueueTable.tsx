@@ -852,11 +852,13 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       // @ts-ignore
                       onMouseLeave={() => setHoveredRow(null)}
                     >
-                      {/* 1. ORDER NO: Monospace ID without background box */}
+                      {/* 1. ORDER NO: Crisp ticket ID */}
                       <View style={{ width: '10%', justifyContent: 'center' }}>
-                        <Text style={styles.orderIdText} numberOfLines={1}>
-                          {formatOrderNo(order.orderNumber)}
-                        </Text>
+                        <View style={styles.orderIdChip}>
+                          <Text style={styles.orderIdText} numberOfLines={1}>
+                            {formatOrderNo(order.orderNumber)}
+                          </Text>
+                        </View>
                       </View>
 
                       {/* 2. NAME: Modern Soft-Tinted Avatar + Name + Subtitle */}
@@ -894,11 +896,13 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                         })()}
                       </View>
 
-                      {/* 3. VEHICLE: Plate without background box */}
+                      {/* 3. VEHICLE: Crisp license plate pill */}
                       <View style={[styles.vehicleCell, { width: '12%' }]}>
-                        <Text style={styles.plateText} numberOfLines={1}>
-                          {order.vehiclePlate}
-                        </Text>
+                        <View style={styles.platePill}>
+                          <Text style={styles.plateText} numberOfLines={1}>
+                            {order.vehiclePlate}
+                          </Text>
+                        </View>
                       </View>
 
                       {/* 4. PACKAGE: Clean bold text matching Customer/Dealer font + CAR WASH */}
@@ -928,16 +932,17 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       <View style={{ width: '11%', justifyContent: 'center' }}>
                         {isCancelled ? (
                           <View style={styles.cancelledBadge}>
-                            <Text style={styles.cancelledBadgeText}>✕ Cancelled</Text>
+                            <Ionicons name="close-circle" size={12} color="#DC2626" />
+                            <Text style={styles.cancelledBadgeText}>Cancelled</Text>
                           </View>
                         ) : isCredit ? (
                           <View style={styles.creditBadge}>
-                            <Text style={styles.creditBadgeIcon}>🏢</Text>
+                            <Ionicons name="business-outline" size={12} color="#1D4ED8" />
                             <Text style={styles.creditBadgeText}>Credit</Text>
                           </View>
                         ) : isPaid ? (
                           <View style={styles.paidBadge}>
-                            <Text style={styles.paidCheckmark}>✓</Text>
+                            <Ionicons name="checkmark-circle" size={13} color="#059669" />
                             <Text style={styles.paidBadgeText}>Paid</Text>
                           </View>
                         ) : (
@@ -959,7 +964,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       <View style={{ width: '10%', justifyContent: 'center' }}>
                         {order.assignedBayName || order.assignedBayId ? (
                           <View style={styles.bayBadge}>
-                            <Text style={styles.bayWaterDrop}>💧</Text>
+                            <Ionicons name="water" size={12} color="#2563EB" />
                             <Text style={styles.bayBadgeText}>
                               {order.assignedBayName || `Bay ${order.assignedBayId}`}
                             </Text>
@@ -973,7 +978,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                             accessibilityRole="button"
                             accessibilityLabel="Select Bay"
                           >
-                            <Text style={styles.selectBayWaterDrop}>💧</Text>
+                            <Ionicons name="water-outline" size={12} color="#1D4ED8" />
                             <Text style={styles.selectBayBtnText}>Select Bay</Text>
                           </TouchableOpacity>
                         ) : isPending ? (
@@ -1066,60 +1071,71 @@ const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 24,
+    padding: 22,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E8EEF5',
     marginBottom: 24,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.02)',
+          boxShadow: '0 8px 28px -6px rgba(15, 23, 42, 0.06), 0 2px 8px -2px rgba(15, 23, 42, 0.03)',
         } as any)
       : { elevation: 3 }),
   },
   // Filter Pills
   filterPillsContainer: {
-    marginBottom: 20,
+    marginBottom: 18,
+    backgroundColor: '#F4F7FB',
+    borderRadius: 14,
+    padding: 5,
+    borderWidth: 1,
+    borderColor: '#E8EEF5',
   },
   filterPillsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
   },
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    gap: 7,
+    paddingVertical: 7.5,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'transparent',
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any) : {}),
   },
   filterPillActive: {
     backgroundColor: '#0F172A',
     borderColor: '#0F172A',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.25)' } as any)
+      : { elevation: 2 }),
   },
   filterPillText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#475569',
   },
   filterPillTextActive: {
     color: '#FFFFFF',
   },
   filterCountBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#E2E8F0',
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 12,
+    borderRadius: 999,
+    minWidth: 22,
+    alignItems: 'center',
   },
   filterCountBadgeActive: {
-    backgroundColor: '#1E293B',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
   filterCountText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
-    color: '#64748B',
+    color: '#334155',
   },
   filterCountTextActive: {
     color: '#FFFFFF',
@@ -1189,17 +1205,19 @@ const styles = StyleSheet.create({
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     backgroundColor: '#F8FAFC',
     borderRadius: 10,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    marginBottom: 6,
   },
   th: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#64748B',
-    letterSpacing: 0.8,
+    letterSpacing: 0.9,
   },
   tableBody: {
     minHeight: 180,
@@ -1207,15 +1225,18 @@ const styles = StyleSheet.create({
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     backgroundColor: '#FFFFFF',
-    borderRadius: 8,
+    borderRadius: 12,
+    ...(Platform.OS === 'web'
+      ? ({ transition: 'background-color 0.15s ease' } as any)
+      : {}),
   },
   tableRowHover: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F7FB',
   },
   tableRowOverdue: {
     backgroundColor: '#FFF5F5',
@@ -1317,12 +1338,18 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   orderIdText: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   // CUSTOMER Column
   customerCell: {
@@ -1333,16 +1360,16 @@ const styles = StyleSheet.create({
     paddingRight: 6,
   },
   customerAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   customerAvatarText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
@@ -1373,12 +1400,18 @@ const styles = StyleSheet.create({
   },
   platePill: {
     alignSelf: 'flex-start',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 7,
+    paddingVertical: 3.5,
+    paddingHorizontal: 8,
   },
   plateText: {
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: 0.5,
+    letterSpacing: 0.7,
   },
   vehicleModelText: {
     fontSize: 11,
@@ -1467,9 +1500,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: '#ECFDF5',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 999,
     alignSelf: 'flex-start',
   },
   paidBadgeText: {
@@ -1515,9 +1550,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: '#EFF6FF',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 999,
     alignSelf: 'flex-start',
   },
   bayBadgeText: {
@@ -1690,11 +1727,17 @@ const styles = StyleSheet.create({
   viewBtn: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 5,
+    borderColor: '#CBD5E1',
+    paddingVertical: 5.5,
     paddingHorizontal: 14,
-    borderRadius: 16,
-    cursor: 'pointer',
+    borderRadius: 999,
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+          transition: 'all 0.15s ease',
+        } as any)
+      : {}),
   },
   viewBtnText: {
     color: '#0F172A',
@@ -1702,14 +1745,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   historyBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
   },
   cancelActionBtn: {

@@ -28,6 +28,7 @@ export interface CreateOrderPayload {
   payMode?: string;
   additionalServices?: string;
   additionalAmount?: number;
+  promoCode?: string;
 }
 
 export interface CreatedOrderResponse {
@@ -43,7 +44,14 @@ export interface CreatedOrderResponse {
   packagePrice: number;
   gstPercent: number;
   gstAmount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  netAmount?: number;
   totalAmount: number;
+  promoCodeId?: number | null;
+  appliedPromoCode?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
   currencyCode: string;
   payMode?: string;
   paymentStatus: string;
@@ -91,7 +99,14 @@ export interface ApiOrder {
   packagePrice: number;
   gstPercent: number;
   gstAmount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  netAmount?: number;
   totalAmount: number;
+  promoCodeId?: number | null;
+  appliedPromoCode?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
   currencyCode: string;
   payMode: string;
   paymentStatus: 'PAID' | 'PENDING' | 'CANCELLED' | 'CREDIT' | string;

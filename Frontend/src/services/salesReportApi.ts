@@ -110,10 +110,22 @@ export interface RecentTransactionItem {
   createdDate: string;
 }
 
+export interface SalesReportCashier {
+  userId?: string | number;
+  userName: string;
+  fullName: string;
+  userCode?: string;
+  role?: string;
+  roleCode?: string;
+  sales?: number;
+  bills?: number;
+}
+
 export interface FullDashboardPayload {
   success: boolean;
   period: SalesReportPeriod;
   activeBusinessDate?: string;
+  cashiers?: SalesReportCashier[];
   summary: SalesSummaryData;
   serviceDistribution: ServiceDistributionItem[];
   addonDistribution?: ServiceDistributionItem[];
@@ -149,12 +161,16 @@ export function mapTabToPeriodParam(tab: ReportPeriodTab): string {
 export async function fetchFullSalesDashboard(
   periodTab: ReportPeriodTab = 'MONTHLY',
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  userId?: string
 ): Promise<FullDashboardPayload> {
   const periodParam = mapTabToPeriodParam(periodTab);
   let url = `${getApiBaseUrl()}/api/carwash/reports/dashboard?period=${periodParam}`;
   if (startDate) {
     url += `&startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate || startDate)}`;
+  }
+  if (userId && userId !== 'ALL') {
+    url += `&userId=${encodeURIComponent(userId)}`;
   }
   
   const response = await apiFetch(url, {

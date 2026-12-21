@@ -5,6 +5,11 @@ const router = express.Router();
 const YeahPayService = require('../services/yeahpay.service');  // ✅ Class
 const sql = require('mssql');
 const { getPool } = require('../config/db');
+const {
+    round2,
+    revalidateOrderPromo,
+    incrementPromoUsageOnce,
+} = require('../services/promoCodeService');
 
 const FIXED_APP_ID = process.env.APP_ID || process.env.YEAPAY_APP_ID || 'bin38m42efz4ta6f';
 
@@ -52,10 +57,34 @@ function broadcastTerminalStatus(io, tableId, amount, isCard, result, isSplit, s
     });
 }
 
+async function resolveOrderPayableAmount(orderId, fallbackAmount) {
+    if (!orderId) return { ok: true, amount: fallbackAmount };
+    const numericOrderId = parseInt(orderId, 10);
+    if (!numericOrderId || isNaN(numericOrderId)) return { ok: true, amount: fallbackAmount };
+    const pool = await getPool();
+    const ord = await pool.request()
+        .input('orderId', sql.Int, numericOrderId)
+        .query(`
+            SELECT TOP 1 OrderId, TotalAmount, OriginalAmount, DiscountAmount, NetAmount,
+                   PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue, PromoUsageCounted,
+                   PaymentStatus, StatusCode
+            FROM dbo.CarWashOrder WITH (NOLOCK)
+            WHERE OrderId = @orderId;
+        `);
+    if (!ord.recordset.length) return { ok: false, msg: 'Car wash order not found' };
+    const order = ord.recordset[0];
+    if (order.PaymentStatus === 'PAID') return { ok: false, msg: 'This order has already been paid' };
+    if (order.StatusCode === 80 || order.PaymentStatus === 'CANCELLED') return { ok: false, msg: 'Cannot pay cancelled order' };
+    const check = await revalidateOrderPromo(pool, order);
+    if (!check.valid) return { ok: false, promoInvalidated: true, msg: check.message };
+    if (check.payableAmount <= 0) return { ok: false, zeroPayable: true, msg: 'Order payable amount is $0.00 after discount. Complete directly without terminal.' };
+    return { ok: true, amount: round2(check.payableAmount), order, promoCheck: check };
+}
+
 /**
  * Helper to update Car Wash Order in dbo.CarWashOrder upon successful payment
  */
-async function updateCarWashOrderPaid(orderId, payMode, paymentRef, cashierName = 'CASHIER') {
+async function updateCarWashOrderPaid(orderId, payMode, paymentRef, cashierName = 'CASHIER', paidAmount = null) {
     if (!orderId) return null;
     const numericOrderId = parseInt(orderId, 10);
     if (!numericOrderId || isNaN(numericOrderId)) return null;
@@ -64,18 +93,26 @@ async function updateCarWashOrderPaid(orderId, payMode, paymentRef, cashierName 
         const pool = await getPool();
         const checkRes = await pool.request()
             .input('orderId', sql.Int, numericOrderId)
-            .query(`SELECT TOP 1 OrderId, StatusCode FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;`);
+            .query(`
+                SELECT TOP 1 OrderId, OrderNo, StatusCode, TotalAmount, OriginalAmount, DiscountAmount,
+                       GSTAmount, CurrencyCode, DayId, PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue
+                FROM dbo.CarWashOrder WITH (NOLOCK)
+                WHERE OrderId = @orderId;
+            `);
 
         if (!checkRes.recordset.length) return null;
-        const currentCode = checkRes.recordset[0].StatusCode;
+        const ord = checkRes.recordset[0];
+        const currentCode = ord.StatusCode;
         const targetCode = currentCode < 30 ? 30 : currentCode;
+        const safePayMode = String(payMode || '').trim().toUpperCase().slice(0, 10);
+        const finalPaid = paidAmount != null ? round2(paidAmount) : round2(ord.TotalAmount);
 
         await pool.request()
             .input('orderId', sql.Int, numericOrderId)
-            .input('payMode', sql.Char(10), payMode)
-            .input('paymentRef', sql.NVarChar(100), paymentRef)
+            .input('payMode', sql.Char(10), safePayMode)
+            .input('paymentRef', sql.NVarChar(150), paymentRef)
             .input('statusCode', sql.Int, targetCode)
-            .input('changedBy', sql.NVarChar(50), cashierName)
+            .input('paidAmount', sql.Decimal(18, 2), finalPaid)
             .query(`
                 UPDATE dbo.CarWashOrder
                 SET 
@@ -83,13 +120,17 @@ async function updateCarWashOrderPaid(orderId, payMode, paymentRef, cashierName 
                     StatusCode = @statusCode,
                     PayMode = @payMode,
                     PaymentReference = @paymentRef,
-                    PaidDate = ISNULL(PaidDate, GETDATE()),
-                    ModifiedBy = @changedBy,
-                    ModifiedDate = GETDATE()
+                    PaidAmount = @paidAmount,
+                    OutstandingAmount = 0,
+                    PaidDate = ISNULL(PaidDate, GETDATE())
                 WHERE OrderId = @orderId;
             `);
 
-        console.log(`[YeahPay] Successfully updated CarWashOrder #${numericOrderId} to PAID (StatusCode: ${targetCode})`);
+        if (ord.PromoCodeId) {
+            await incrementPromoUsageOnce(pool, numericOrderId, ord.PromoCodeId);
+        }
+
+        console.log(`[YeahPay] Successfully updated CarWashOrder #${numericOrderId} to PAID ($${finalPaid.toFixed(2)}, StatusCode: ${targetCode})`);
         return targetCode;
     } catch (dbErr) {
         console.error('[YeahPay Order Update Error]:', dbErr.message);
@@ -148,15 +189,13 @@ router.post('/paynow-payment', async (req, res) => {
     try {
         let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName } = req.body;
         
-        // Resolve order amount if orderId provided but amount missing
-        if (orderId && (!amount || isNaN(amount))) {
-            const pool = await getPool();
-            const ord = await pool.request()
-                .input('orderId', sql.Int, parseInt(orderId, 10))
-                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
-            if (ord.recordset.length) {
-                amount = ord.recordset[0].TotalAmount;
+        // Always resolve authoritative discounted payable amount from DB when orderId is provided
+        if (orderId) {
+            const resolvedAmt = await resolveOrderPayableAmount(orderId, amount);
+            if (!resolvedAmt.ok) {
+                return res.status(400).json({ success: false, code: -1, msg: resolvedAmt.msg, promoInvalidated: resolvedAmt.promoInvalidated, zeroPayable: resolvedAmt.zeroPayable });
             }
+            amount = resolvedAmt.amount;
         }
 
         const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_QR');
@@ -208,7 +247,7 @@ router.post('/paynow-payment', async (req, res) => {
         
         // Update database if orderId exists
         if ((result.success || result.code === 0) && orderId) {
-            await updateCarWashOrderPaid(orderId, 'YEAHPAY_QR', result.bizOrderId, cashierName);
+            await updateCarWashOrderPaid(orderId, 'PAYNOW', result.bizOrderId, cashierName, amount);
         }
 
         res.json(result);
@@ -228,15 +267,13 @@ router.post('/card-payment', async (req, res) => {
     try {
         let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName } = req.body;
         
-        // Resolve order amount if orderId provided but amount missing
-        if (orderId && (!amount || isNaN(amount))) {
-            const pool = await getPool();
-            const ord = await pool.request()
-                .input('orderId', sql.Int, parseInt(orderId, 10))
-                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
-            if (ord.recordset.length) {
-                amount = ord.recordset[0].TotalAmount;
+        // Always resolve authoritative discounted payable amount from DB when orderId is provided
+        if (orderId) {
+            const resolvedAmt = await resolveOrderPayableAmount(orderId, amount);
+            if (!resolvedAmt.ok) {
+                return res.status(400).json({ success: false, code: -1, msg: resolvedAmt.msg, promoInvalidated: resolvedAmt.promoInvalidated, zeroPayable: resolvedAmt.zeroPayable });
             }
+            amount = resolvedAmt.amount;
         }
 
         const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_CARD');
@@ -277,7 +314,7 @@ router.post('/card-payment', async (req, res) => {
         
         // Update database if orderId exists
         if ((result.success || result.code === 0) && orderId) {
-            await updateCarWashOrderPaid(orderId, 'YEAHPAY_CARD', result.bizOrderId, cashierName);
+            await updateCarWashOrderPaid(orderId, 'CARD', result.bizOrderId, cashierName, amount);
         }
 
         res.json(result);
@@ -297,14 +334,12 @@ router.post('/wechat-payment', async (req, res) => {
     try {
         let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName, bizOrderId } = req.body;
 
-        if (orderId && (!amount || isNaN(amount))) {
-            const pool = await getPool();
-            const ord = await pool.request()
-                .input('orderId', sql.Int, parseInt(orderId, 10))
-                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
-            if (ord.recordset.length) {
-                amount = ord.recordset[0].TotalAmount;
+        if (orderId) {
+            const resolvedAmt = await resolveOrderPayableAmount(orderId, amount);
+            if (!resolvedAmt.ok) {
+                return res.status(400).json({ success: false, code: -1, msg: resolvedAmt.msg, promoInvalidated: resolvedAmt.promoInvalidated, zeroPayable: resolvedAmt.zeroPayable });
             }
+            amount = resolvedAmt.amount;
         }
 
         const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_WECHAT');
@@ -339,7 +374,7 @@ router.post('/wechat-payment', async (req, res) => {
         broadcastTerminalStatus(io, tableId || orderId, amount, 'YEAHPAY WECHAT PAY', result, isSplit, splitRowId);
 
         if ((result.success || result.code === 0) && orderId) {
-            await updateCarWashOrderPaid(orderId, 'YEAHPAY_WECHAT', result.bizOrderId, cashierName);
+            await updateCarWashOrderPaid(orderId, 'WECHAT PAY', result.bizOrderId, cashierName, amount);
         }
 
         res.json(result);
@@ -357,14 +392,12 @@ router.post('/alipay-payment', async (req, res) => {
     try {
         let { amount, deviceSn, salt, tableId, orderId, isSplit, splitRowId, cashierName, bizOrderId } = req.body;
 
-        if (orderId && (!amount || isNaN(amount))) {
-            const pool = await getPool();
-            const ord = await pool.request()
-                .input('orderId', sql.Int, parseInt(orderId, 10))
-                .query('SELECT TOP 1 TotalAmount FROM dbo.CarWashOrder WITH (NOLOCK) WHERE OrderId = @orderId;');
-            if (ord.recordset.length) {
-                amount = ord.recordset[0].TotalAmount;
+        if (orderId) {
+            const resolvedAmt = await resolveOrderPayableAmount(orderId, amount);
+            if (!resolvedAmt.ok) {
+                return res.status(400).json({ success: false, code: -1, msg: resolvedAmt.msg, promoInvalidated: resolvedAmt.promoInvalidated, zeroPayable: resolvedAmt.zeroPayable });
             }
+            amount = resolvedAmt.amount;
         }
 
         const resolved = await resolveDeviceDetails(deviceSn, salt, 'YEAHPAY_ALIPAY');
@@ -399,7 +432,7 @@ router.post('/alipay-payment', async (req, res) => {
         broadcastTerminalStatus(io, tableId || orderId, amount, 'YEAHPAY ALIPAY', result, isSplit, splitRowId);
 
         if ((result.success || result.code === 0) && orderId) {
-            await updateCarWashOrderPaid(orderId, 'YEAHPAY_ALIPAY', result.bizOrderId, cashierName);
+            await updateCarWashOrderPaid(orderId, 'ALIPAY', result.bizOrderId, cashierName, amount);
         }
 
         res.json(result);

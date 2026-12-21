@@ -107,7 +107,14 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
     : Number(((selectedPackage.price || 0) + (additionalAmount || 0)).toFixed(2));
   const gstPercent = savedOrder?.gstPercent != null ? Number(savedOrder.gstPercent) : getCachedGstRate();
   const gstAmount = savedOrder?.gstAmount != null ? Number(savedOrder.gstAmount) : Number(((baseAmount * (gstPercent / 100))).toFixed(2));
-  const total = savedOrder?.totalAmount != null ? Number(savedOrder.totalAmount) : Number((baseAmount + gstAmount).toFixed(2));
+  const originalTotal = Number((baseAmount + gstAmount).toFixed(2));
+  const promoDiscountAmount = savedOrder?.discountAmount != null
+    ? Number(savedOrder.discountAmount)
+    : Number(customerDetails?.promoDiscountAmount || 0);
+  const appliedPromoCode = savedOrder?.appliedPromoCode || customerDetails?.promoCode || null;
+  const total = savedOrder?.totalAmount != null
+    ? Math.max(0, Number(savedOrder.totalAmount))
+    : Math.max(0, Number((originalTotal - promoDiscountAmount).toFixed(2)));
 
   // Load payment modes from dbo.Paymode
   const loadPaymodes = async () => {
@@ -268,8 +275,9 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
       try {
         await onConfirmPayment(modeName);
       } catch (err: any) {
-        setIsProcessing(false);
         Alert.alert('Payment Error', err?.message || 'Payment failed to process');
+      } finally {
+        setIsProcessing(false);
       }
     }
   };
@@ -394,10 +402,20 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 <Text style={styles.summarySub}>{vehicle.name} • {category.title}</Text>
               </View>
 
-              <View style={[styles.summaryPriceBox, { backgroundColor: kioskTheme.primaryLight }]}>
+              <View style={[styles.summaryPriceBox, { backgroundColor: kioskTheme.primaryLight, alignItems: 'flex-end' }]}>
+                {promoDiscountAmount > 0 ? (
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#64748B', textDecorationLine: 'line-through' }}>
+                    ${originalTotal.toFixed(2)}
+                  </Text>
+                ) : null}
                 <Text style={[styles.summaryPrice, { color: kioskTheme.primary }]}>
                   ${total.toFixed(2)}
                 </Text>
+                {promoDiscountAmount > 0 ? (
+                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D', marginTop: 1 }}>
+                    {appliedPromoCode ? `${appliedPromoCode} ` : ''}-${promoDiscountAmount.toFixed(2)}
+                  </Text>
+                ) : null}
               </View>
             </View>
 

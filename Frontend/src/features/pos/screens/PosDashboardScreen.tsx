@@ -156,6 +156,12 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   const [reportsRefreshTrigger, setReportsRefreshTrigger] = useState<number>(0);
   const [isReportsFilterOpen, setIsReportsFilterOpen] = useState<boolean>(false);
   const [isReportsDownloadModalOpen, setIsReportsDownloadModalOpen] = useState<boolean>(false);
+  const [isReportsUserPickerOpen, setIsReportsUserPickerOpen] = useState<boolean>(false);
+  const [reportsUserMeta, setReportsUserMeta] = useState<{ label: string; isAll: boolean; canSwitch: boolean }>({
+    label: 'All Users',
+    isAll: true,
+    canSwitch: true,
+  });
 
   // Business Day Store & History Selection State
   const isDayOpen = useDayManagementStore((state) => state.isOpen);
@@ -266,6 +272,13 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       subtotal: api.packagePrice,
       gstRate: api.gstPercent,
       gstAmount: api.gstAmount,
+      originalAmount: api.originalAmount ?? api.totalAmount,
+      discountAmount: api.discountAmount ?? 0,
+      netAmount: api.netAmount ?? api.totalAmount,
+      promoCodeId: api.promoCodeId ?? null,
+      appliedPromoCode: api.appliedPromoCode ?? null,
+      discountType: api.discountType ?? null,
+      discountValue: api.discountValue ?? null,
       totalAmount: api.totalAmount,
       payMode: api.payMode ? api.payMode.trim() : (isCredit ? 'CREDIT' : 'CASH'),
       paymentStatus: (isCancelled ? 'CANCELLED' : (isCredit ? 'PENDING' : api.paymentStatus)) as PaymentStatus,
@@ -1057,6 +1070,48 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             <View style={styles.navbarCustomerActions}>
               <TouchableOpacity
                 style={[
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 38,
+                    paddingHorizontal: 13,
+                    borderRadius: 10,
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: '#CBD5E1',
+                    maxWidth: 240,
+                    shadowColor: '#0F172A',
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: 0.05,
+                    shadowRadius: 3,
+                    elevation: 1,
+                  },
+                  !reportsUserMeta.canSwitch && { opacity: 0.9 },
+                ]}
+                disabled={!reportsUserMeta.canSwitch}
+                onPress={() => setIsReportsUserPickerOpen(true)}
+                activeOpacity={0.8}
+                accessibilityLabel="Select User Sales Report"
+              >
+                <Ionicons
+                  name={reportsUserMeta.isAll ? 'globe-outline' : 'person-circle-outline'}
+                  size={16}
+                  color="#EA580C"
+                />
+                <Text
+                  style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', flexShrink: 1 }}
+                  numberOfLines={1}
+                >
+                  {reportsUserMeta.label}
+                </Text>
+                {reportsUserMeta.canSwitch && (
+                  <Ionicons name="chevron-down" size={14} color="#64748B" />
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
                   styles.navbarRedSquareBtn,
                   isReportsDownloadModalOpen && { backgroundColor: '#FEE2E2', borderColor: '#E60012' },
                 ]}
@@ -1297,7 +1352,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       <ScrollView
         ref={mainScrollRef}
         style={styles.mainPane}
-        contentContainerStyle={[styles.mainContent, isMobile && { padding: 12, paddingBottom: 32 }]}
+        contentContainerStyle={[styles.mainContent, isMobile && { padding: 12, paddingBottom: 32 }, activeTab === 'SETTLEMENT' && { padding: 0, maxWidth: '100%' }]}
         nestedScrollEnabled={true}
         keyboardShouldPersistTaps="handled"
       >
@@ -1330,6 +1385,9 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             onCloseFilter={() => setIsReportsFilterOpen(false)}
             isDownloadModalOpen={isReportsDownloadModalOpen}
             onCloseDownloadModal={() => setIsReportsDownloadModalOpen(false)}
+            isUserPickerOpen={isReportsUserPickerOpen}
+            onCloseUserPicker={() => setIsReportsUserPickerOpen(false)}
+            onUserViewMetaChange={setReportsUserMeta}
           />
         ) : activeTab === 'CUSTOMERS' ? (
           <PosCustomerHistoryView
@@ -1381,21 +1439,29 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                 style={[
                   styles.summaryCard,
                   styles.summaryCardClickable,
-                  orderTableFilter === 'ALL' && styles.summaryCardActiveFilter,
-                  isMobile && { minWidth: '47%', flexGrow: 1 }
+                  orderTableFilter === 'ALL' && styles.summaryCardActiveRed,
+                  isMobile && { minWidth: '47%', flexGrow: 1 },
                 ]}
                 onPress={handleShowAllOrders}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 accessibilityRole="button"
                 accessibilityLabel="Show all orders"
               >
-                <View style={styles.summaryTopRow}>
-                  <Text style={styles.summaryCardLabel}>TOTAL ORDERS</Text>
-                  <View style={[styles.summaryIconBadge, { backgroundColor: '#FEF2F2' }]}>
-                    <Ionicons name="receipt-outline" size={14} color="#ED0712" />
+                <View style={[styles.summaryAccentBar, { backgroundColor: '#ED0712' }]} />
+                <View style={[styles.summaryDecorGlow, { backgroundColor: '#FEE2E2' }]} />
+                <View style={styles.summaryCardInner}>
+                  <View style={[styles.summaryIconBadge, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+                    <Ionicons name="receipt-outline" size={21} color="#ED0712" />
+                  </View>
+                  <View style={styles.summaryTextCol}>
+                    <Text style={styles.summaryCardLabel}>TOTAL ORDERS</Text>
+                    <Text style={styles.summaryCardValue}>{totalOrdersCount}</Text>
+                    <Text style={styles.summaryCardSubtext}>All today's tickets</Text>
                   </View>
                 </View>
-                <Text style={styles.summaryCardValue}>{totalOrdersCount}</Text>
+                {orderTableFilter === 'ALL' && (
+                  <View style={[styles.summaryActiveDot, { backgroundColor: '#ED0712' }]} />
+                )}
               </TouchableOpacity>
 
               {/* Card 2: IN SERVICE -> Smooth scroll down to Bay Overview screen */}
@@ -1403,20 +1469,29 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                 style={[
                   styles.summaryCard,
                   styles.summaryCardClickable,
-                  isMobile && { minWidth: '47%', flexGrow: 1 }
+                  orderTableFilter === 'IN_SERVICE' && styles.summaryCardActiveBlue,
+                  isMobile && { minWidth: '47%', flexGrow: 1 },
                 ]}
                 onPress={handleScrollToBays}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 accessibilityRole="button"
                 accessibilityLabel="Scroll down to Bay Overview screen"
               >
-                <View style={styles.summaryTopRow}>
-                  <Text style={styles.summaryCardLabel}>IN SERVICE</Text>
-                  <View style={[styles.summaryIconBadge, { backgroundColor: '#EFF6FF' }]}>
-                    <Ionicons name="car-sport-outline" size={14} color="#2563EB" />
+                <View style={[styles.summaryAccentBar, { backgroundColor: '#2563EB' }]} />
+                <View style={[styles.summaryDecorGlow, { backgroundColor: '#DBEAFE' }]} />
+                <View style={styles.summaryCardInner}>
+                  <View style={[styles.summaryIconBadge, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                    <Ionicons name="car-sport-outline" size={21} color="#2563EB" />
+                  </View>
+                  <View style={styles.summaryTextCol}>
+                    <Text style={styles.summaryCardLabel}>IN SERVICE</Text>
+                    <Text style={styles.summaryCardValue}>{inServiceCount}</Text>
+                    <Text style={styles.summaryCardSubtext}>Active in wash bays</Text>
                   </View>
                 </View>
-                <Text style={styles.summaryCardValue}>{inServiceCount}</Text>
+                <View style={styles.summaryCornerArrow}>
+                  <Ionicons name="arrow-down-outline" size={13} color="#2563EB" />
+                </View>
               </TouchableOpacity>
 
               {/* Card 3: CLOSED -> Filters table to show closed orders */}
@@ -1424,21 +1499,29 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                 style={[
                   styles.summaryCard,
                   styles.summaryCardClickable,
-                  orderTableFilter === 'CLOSED' && styles.summaryCardActiveFilter,
-                  isMobile && { minWidth: '47%', flexGrow: 1 }
+                  orderTableFilter === 'CLOSED' && styles.summaryCardActiveGreen,
+                  isMobile && { minWidth: '47%', flexGrow: 1 },
                 ]}
                 onPress={handleShowClosedOrders}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 accessibilityRole="button"
                 accessibilityLabel="Show closed orders"
               >
-                <View style={styles.summaryTopRow}>
-                  <Text style={styles.summaryCardLabel}>CLOSED</Text>
-                  <View style={[styles.summaryIconBadge, { backgroundColor: '#ECFDF5' }]}>
-                    <Ionicons name="checkmark-done-circle-outline" size={14} color="#059669" />
+                <View style={[styles.summaryAccentBar, { backgroundColor: '#059669' }]} />
+                <View style={[styles.summaryDecorGlow, { backgroundColor: '#D1FAE5' }]} />
+                <View style={styles.summaryCardInner}>
+                  <View style={[styles.summaryIconBadge, { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
+                    <Ionicons name="checkmark-done-circle-outline" size={22} color="#059669" />
+                  </View>
+                  <View style={styles.summaryTextCol}>
+                    <Text style={styles.summaryCardLabel}>CLOSED</Text>
+                    <Text style={styles.summaryCardValue}>{closedCount}</Text>
+                    <Text style={styles.summaryCardSubtext}>Completed & settled</Text>
                   </View>
                 </View>
-                <Text style={styles.summaryCardValue}>{closedCount}</Text>
+                {orderTableFilter === 'CLOSED' && (
+                  <View style={[styles.summaryActiveDot, { backgroundColor: '#059669' }]} />
+                )}
               </TouchableOpacity>
 
               {/* Card 4: REVENUE -> Opens Sales Report screen */}
@@ -1446,20 +1529,28 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                 style={[
                   styles.summaryCard,
                   styles.summaryCardClickable,
-                  isMobile && { minWidth: '47%', flexGrow: 1 }
+                  isMobile && { minWidth: '47%', flexGrow: 1 },
                 ]}
                 onPress={handleShowSalesReport}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 accessibilityRole="button"
                 accessibilityLabel="Open Sales Report screen"
               >
-                <View style={styles.summaryTopRow}>
-                  <Text style={styles.summaryCardLabel}>REVENUE</Text>
-                  <View style={[styles.summaryIconBadge, { backgroundColor: '#FFFBEB' }]}>
-                    <Ionicons name="cash-outline" size={14} color="#D97706" />
+                <View style={[styles.summaryAccentBar, { backgroundColor: '#D97706' }]} />
+                <View style={[styles.summaryDecorGlow, { backgroundColor: '#FEF3C7' }]} />
+                <View style={styles.summaryCardInner}>
+                  <View style={[styles.summaryIconBadge, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+                    <Ionicons name="wallet-outline" size={21} color="#D97706" />
+                  </View>
+                  <View style={styles.summaryTextCol}>
+                    <Text style={styles.summaryCardLabel}>REVENUE</Text>
+                    <Text style={styles.summaryCardValue}>${totalRevenue.toFixed(2)}</Text>
+                    <Text style={styles.summaryCardSubtext}>Today's gross sales</Text>
                   </View>
                 </View>
-                <Text style={styles.summaryCardValue}>${totalRevenue.toFixed(2)}</Text>
+                <View style={[styles.summaryCornerArrow, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+                  <Ionicons name="arrow-forward-outline" size={13} color="#D97706" />
+                </View>
               </TouchableOpacity>
             </View>
 
@@ -2415,7 +2506,7 @@ const styles = StyleSheet.create({
   },
   screenContainer: {
     flex: 1,
-    backgroundColor: '#F1F4F9',
+    backgroundColor: '#F4F7FB',
     ...(Platform.OS === 'web'
       ? {
           height: '100vh' as any,
@@ -2427,7 +2518,7 @@ const styles = StyleSheet.create({
   },
   mainPane: {
     flex: 1,
-    backgroundColor: '#F1F4F9',
+    backgroundColor: '#F4F7FB',
   },
   // Slide-out Drawer Styles
   sidebarOverlayContainer: {
@@ -2573,24 +2664,54 @@ const styles = StyleSheet.create({
   },
   summaryCardsRow: {
     flexDirection: 'row',
-    gap: 12,
-    marginBottom: 16,
+    gap: 16,
+    marginBottom: 20,
     flexWrap: 'wrap',
   },
   summaryCard: {
     flex: 1,
-    minWidth: 140,
+    minWidth: 160,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingVertical: 13,
+    borderRadius: 18,
+    paddingVertical: 18,
     paddingHorizontal: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E8EEF5',
+    position: 'relative',
+    overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 4px 16px -2px rgba(15, 23, 42, 0.04), 0 2px 6px -1px rgba(15, 23, 42, 0.02)',
+          boxShadow: '0 6px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
+          transition: 'all 0.2s ease',
         } as any)
-      : { elevation: 2 }),
+      : { elevation: 3 }),
+  },
+  summaryAccentBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3.5,
+  },
+  summaryDecorGlow: {
+    position: 'absolute',
+    right: -24,
+    bottom: -24,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    opacity: 0.45,
+    pointerEvents: 'none' as any,
+  },
+  summaryCardInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    zIndex: 2,
+  },
+  summaryTextCol: {
+    flex: 1,
+    justifyContent: 'center',
   },
   summaryTopRow: {
     flexDirection: 'row',
@@ -2599,29 +2720,60 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   summaryIconBadge: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   summaryCardLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#64748B',
     textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom: 4,
+    letterSpacing: 0.9,
+    marginBottom: 3,
   },
   summaryCardValue: {
-    fontSize: 24,
+    fontSize: 27,
     fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
+    lineHeight: 31,
+  },
+  summaryCardSubtext: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  summaryCornerArrow: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
+  },
+  summaryActiveDot: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    zIndex: 3,
   },
   summaryCardClickable: {
-    cursor: 'pointer' as any,
-    borderColor: '#BFDBFE',
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
   },
   summaryCardValueRow: {
     flexDirection: 'row',
@@ -2661,6 +2813,36 @@ const styles = StyleSheet.create({
   summaryCardActiveFilter: {
     borderColor: RED_BAY_COLORS.primary,
     borderWidth: 1.5,
+  },
+  summaryCardActiveRed: {
+    borderColor: '#FCA5A5',
+    borderWidth: 1.5,
+    backgroundColor: '#FFFCFC',
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '0 8px 24px -4px rgba(237, 7, 18, 0.14), 0 2px 6px -1px rgba(237, 7, 18, 0.06)',
+        } as any)
+      : { elevation: 4 }),
+  },
+  summaryCardActiveBlue: {
+    borderColor: '#93C5FD',
+    borderWidth: 1.5,
+    backgroundColor: '#F8FBFF',
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '0 8px 24px -4px rgba(37, 99, 235, 0.14), 0 2px 6px -1px rgba(37, 99, 235, 0.06)',
+        } as any)
+      : { elevation: 4 }),
+  },
+  summaryCardActiveGreen: {
+    borderColor: '#6EE7B7',
+    borderWidth: 1.5,
+    backgroundColor: '#F7FEFA',
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '0 8px 24px -4px rgba(5, 150, 105, 0.14), 0 2px 6px -1px rgba(5, 150, 105, 0.06)',
+        } as any)
+      : { elevation: 4 }),
   },
   // Modal
   modalOverlay: {

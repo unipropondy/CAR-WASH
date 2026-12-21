@@ -398,10 +398,21 @@ export function triggerBrowserReceiptPrint(order: any, company?: Partial<Company
   const pkgPriceNum = rawPkgPrice != null ? Number(rawPkgPrice) : Math.max(0, Number(order.totalAmount || order.TotalAmount || 0) - Number(order.gstAmount || order.GSTAmount || 0) - additionalAmt);
   const baseNum = Number((pkgPriceNum + additionalAmt).toFixed(2));
   const gstNum = Number(order.gstAmount ?? order.GSTAmount ?? ((baseNum * gstRate) / 100));
-  const totalNum = Math.max(Number(order.totalAmount ?? order.TotalAmount ?? (baseNum + gstNum)), Number((baseNum + gstNum).toFixed(2)));
+  const rawTotalNum = order.totalAmount ?? order.TotalAmount;
+  const origNum = Math.max(
+    Number(order.originalAmount ?? order.OriginalAmount ?? 0),
+    Number((baseNum + gstNum).toFixed(2))
+  );
+  const rawDiscNum = Number(order.discountAmount ?? order.DiscountAmount ?? 0);
+  const totalNum = rawTotalNum != null
+    ? Math.max(0, Number(rawTotalNum))
+    : Math.max(0, Number((origNum - rawDiscNum).toFixed(2)));
+  const discNum = Math.max(rawDiscNum, Number((origNum - totalNum).toFixed(2)), 0);
+  const appliedPromo = order.appliedPromoCode || order.AppliedPromoCode || order.customerDetails?.promoCode || null;
   const pkgPriceStr = pkgPriceNum.toFixed(2);
   const base = baseNum.toFixed(2);
   const gst = gstNum.toFixed(2);
+  const disc = discNum.toFixed(2);
   const total = totalNum.toFixed(2);
   const payMode = (order.paymentMode || order.payMode || order.PaymentMode || 'CASH').toUpperCase();
   const isDealerOrder = order.userType === 'DEALER' || Boolean(order.selectedDealer || order.dealerId || order.DealerId);
@@ -500,6 +511,11 @@ export function triggerBrowserReceiptPrint(order: any, company?: Partial<Company
           <div class="row">
             <span>GST (${gstRate}%):</span>
             <span>${currencySymbol}${gst}</span>
+          </div>` : ''}
+          ${(discNum > 0.001 || appliedPromo) ? `
+          <div class="row">
+            <span>Discount:</span>
+            <span>-${currencySymbol}${disc}</span>
           </div>` : ''}
         </div>
         <div class="divider"></div>

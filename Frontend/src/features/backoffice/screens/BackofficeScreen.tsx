@@ -45,6 +45,7 @@ import { DealerCreditHistoryView } from '../components/DealerCreditHistoryView';
 import { DealerCreditSettlementView } from '../components/DealerCreditSettlementView';
 import { DealerVehicleHistoryView } from '../components/DealerVehicleHistoryView';
 import { OffersPromotionsView } from '../components/OffersPromotionsView';
+import { PromoCodeMasterView } from '../components/PromoCodeMasterView';
 import { KioskSettingsView } from '../components/KioskSettingsView';
 
 // ── Services & APIs ──
@@ -344,6 +345,7 @@ type NavId =
   | 'dealer-settlement'
   | 'dealer-history'
   | 'promotions'
+  | 'promoCodes'
   | 'kiosk'
   | 'paymodes'
   | 'users'
@@ -7511,6 +7513,8 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
             }}
           />
         );
+      case 'promoCodes':
+        return <PromoCodeMasterView />;
       case 'kiosk':
         return (
           <KioskSettingsView
@@ -7581,7 +7585,13 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         ]
           .filter((item) => {
             const perms = useAuthStore.getState().permissions;
-            return Object.keys(perms || {}).length === 0 || useAuthStore.getState().hasPermission(item.screenCode, 'canView');
+            if (Object.keys(perms || {}).length === 0) return true;
+            if (useAuthStore.getState().hasPermission(item.screenCode, 'canView')) return true;
+            // Fallback: groups with Offers & Promotions access can view Promo Code Master until RBAC is separately toggled
+            if (item.screenCode === 'BO_PROMO_CODES') {
+              return useAuthStore.getState().hasPermission('BO_PROMOTIONS', 'canView');
+            }
+            return false;
           })
           .map((item) => {
           const active = activeNav === item.id;
@@ -7604,6 +7614,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         <Text style={styles.navGroupLabel}>SYSTEM</Text>
         {[
           { id: 'promotions', icon: 'images-outline', label: 'Offers & Promotions', screenCode: 'BO_PROMOTIONS' },
+          { id: 'promoCodes', icon: 'pricetag-outline', label: 'Promo Code Master', screenCode: 'BO_PROMO_CODES' },
           { id: 'kiosk', icon: 'tv-outline', label: 'Kiosk', screenCode: 'BO_KIOSK' },
           { id: 'paymodes', icon: 'wallet-outline', label: 'Payment Modes', screenCode: 'BO_PAYMODES' },
           { id: 'users', icon: 'people-outline', label: 'User Management', screenCode: 'BO_USERS' },
@@ -7614,7 +7625,13 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         ]
           .filter((item) => {
             const perms = useAuthStore.getState().permissions;
-            return Object.keys(perms || {}).length === 0 || useAuthStore.getState().hasPermission(item.screenCode, 'canView');
+            if (Object.keys(perms || {}).length === 0) return true;
+            if (useAuthStore.getState().hasPermission(item.screenCode, 'canView')) return true;
+            // Fallback: groups with Offers & Promotions access can view Promo Code Master until RBAC is separately toggled
+            if (item.screenCode === 'BO_PROMO_CODES') {
+              return useAuthStore.getState().hasPermission('BO_PROMOTIONS', 'canView');
+            }
+            return false;
           })
           .map((item) => {
           const active = activeNav === item.id;
@@ -7692,6 +7709,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     'dealer-settlement': 'cash-outline',
                     'dealer-history': 'car-outline',
                     promotions: 'images-outline',
+                    promoCodes: 'pricetag-outline',
                     kiosk: 'tv-outline',
                     paymodes: 'wallet-outline',
                     users: 'people-outline',
@@ -7714,6 +7732,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 'dealer-settlement': 'CREDIT SETTLEMENT',
                 'dealer-history': 'FLEET & VISITS',
                 promotions: 'OFFERS & PROMOTIONS',
+                promoCodes: 'PROMO CODE MASTER',
                 kiosk: 'KIOSK',
                 paymodes: 'PAYMENT MODES',
                 users: 'USER MANAGEMENT',

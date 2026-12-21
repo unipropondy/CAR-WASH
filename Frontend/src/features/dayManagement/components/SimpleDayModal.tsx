@@ -230,67 +230,7 @@ export const SimpleDayModal: React.FC<SimpleDayModalProps> = ({ onViewHistory })
                 </View>
               ) : null}
 
-              {/* Subtle Email Note */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 }}>
-                <Ionicons name="mail-outline" size={14} color="#64748B" />
-                <Text style={{ fontSize: 11.5, color: '#64748B', flex: 1 }}>
-                  Reconciliation report will be emailed automatically upon closing.
-                </Text>
-              </View>
 
-              {/* Action Buttons */}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <TouchableOpacity
-                  style={{
-                    flex: 1,
-                    height: 44,
-                    borderRadius: 12,
-                    backgroundColor: '#F1F5F9',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  onPress={closeModal}
-                  disabled={loading}
-                  activeOpacity={0.7}
-                >
-                  <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#475569' }}>Cancel</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    {
-                      flex: 1.7,
-                      height: 44,
-                      borderRadius: 12,
-                      backgroundColor: '#DC2626',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexDirection: 'row',
-                      gap: 7,
-                      shadowColor: '#DC2626',
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.25,
-                      shadowRadius: 8,
-                      elevation: 4,
-                    },
-                    loading && styles.btnDisabled,
-                  ]}
-                  onPress={handleEndDay}
-                  disabled={loading}
-                  activeOpacity={0.85}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <>
-                      <Ionicons name="power-outline" size={16} color="#FFFFFF" />
-                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.2 }}>
-                        Confirm Day End
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
 
               {onViewHistory && (
                 <TouchableOpacity

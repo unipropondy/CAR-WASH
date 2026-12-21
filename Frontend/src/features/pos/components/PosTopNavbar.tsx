@@ -243,17 +243,22 @@ export const PosTopNavbar: React.FC<PosTopNavbarProps> = ({
 
 const styles = StyleSheet.create({
   navbarContainer: {
-    minHeight: 66,
-    height: 66,
+    minHeight: 70,
+    height: 70,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#E8EEF5',
     width: '100%',
     zIndex: 10,
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '0 2px 12px -2px rgba(15, 23, 42, 0.05)',
+        } as any)
+      : { elevation: 2 }),
   },
   navbarContainerMobile: {
     minHeight: 58,
@@ -266,13 +271,18 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   menuBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 9,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: '#0F172A',
     alignItems: 'center',
     justifyContent: 'center',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          boxShadow: '0 3px 10px -2px rgba(15, 23, 42, 0.25)',
+        } as any)
+      : { elevation: 3 }),
   },
   backBtnSquare: {
     width: 38,
@@ -320,15 +330,15 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F7FB',
     borderRadius: 12,
     paddingHorizontal: 14,
     height: 42,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginLeft: 24,
-    width: 340,
-    maxWidth: 340,
+    marginLeft: 28,
+    width: 350,
+    maxWidth: 350,
   },
   searchBoxMobile: {
     marginLeft: 8,
@@ -350,16 +360,21 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   notificationBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          boxShadow: '0 1px 4px rgba(15, 23, 42, 0.04)',
+        } as any)
+      : {}),
   },
   notificationDot: {
     position: 'absolute',
@@ -394,16 +409,26 @@ const styles = StyleSheet.create({
   cashierProfile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
+    paddingVertical: 4,
+    paddingLeft: 4,
+    paddingRight: 12,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
   },
   cashierAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: '#0F172A',
     alignItems: 'center',
     justifyContent: 'center',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 2px 6px rgba(15, 23, 42, 0.2)' } as any)
+      : {}),
   },
   cashierAvatarText: {
     color: '#FFFFFF',

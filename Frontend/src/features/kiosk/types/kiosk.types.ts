@@ -88,6 +88,12 @@ export interface CustomerDetails {
   vehicleNumber: string;
   customerName: string;
   mobileNumber: string;
+  promoCode?: string;
+  promoCodeId?: number;
+  promoDiscountType?: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  promoDiscountValue?: number;
+  promoDiscountAmount?: number;
+  originalAmount?: number;
 }
 
 export type PaymentMode = 'CASH' | 'MEMBER' | 'CREDIT' | 'PAYNOW' | 'CARD' | string;
@@ -110,6 +116,11 @@ export interface KioskOrder {
   dealerPrice?: number;
   gstPercent?: number;
   totalAmount: number;
+  originalAmount?: number;
+  discountAmount?: number;
+  appliedPromoCode?: string;
+  discountType?: string;
+  discountValue?: number;
   gstAmount: number;
   additionalServices?: string;
   additionalAmount?: number;
