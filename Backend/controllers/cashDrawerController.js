@@ -196,7 +196,31 @@ async function openDrawer(req, res) {
       });
     }
 
-    // Send physical hardware ESC/POS pulse
+    // If Android APK already dispatched the physical ESC/POS pulse directly via local printer (LAN/SUNMI/USB),
+    // record the real hardware result without sending a duplicate backend TCP pulse.
+    if (req.body?.clientHardwareHandled === true && req.body?.clientHardwareSuccess === true) {
+      const clientTerminal = String(req.body?.clientTerminal || settings.OutletName || 'Android APK Printer').trim();
+      await writeActivityLog(pool, {
+        userId,
+        username,
+        actionType,
+        actionReason: trimmedReason || actionType,
+        amount,
+        remarks: trimmedRemarks || null,
+        source,
+        terminal: clientTerminal,
+        status: 'Success',
+      });
+
+      return res.status(200).json({
+        success: true,
+        opened: true,
+        terminal: clientTerminal,
+        message: `Cash drawer opened successfully via ${clientTerminal}.`,
+      });
+    }
+
+    // Send physical hardware ESC/POS pulse from backend
     const hwRes = await triggerPhysicalDrawerOpen(pool);
 
     if (!hwRes.success) {

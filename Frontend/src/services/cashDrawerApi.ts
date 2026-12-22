@@ -1,5 +1,41 @@
+import { NativeModules, Platform } from 'react-native';
 import { getApiBaseUrl } from './apiConfig';
 import { useAuthStore } from '../features/auth/store/authStore';
+import { posPrinter } from './printer/UniversalPrinter';
+import { uint8ArrayToBase64 } from './printer/drivers/SunmiPrinter';
+
+// Standard ESC/POS cash drawer kick pulse (pin 2: ESC p 0 25 250)
+const DRAWER_KICK_BYTES = new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+
+async function tryLocalAndroidDrawerKick(): Promise<{ tried: boolean; success: boolean; terminal?: string; error?: string }> {
+  if (Platform.OS !== 'android') return { tried: false, success: false };
+  const mod = NativeModules?.UniversalPrinterModule;
+  if (!mod) return { tried: false, success: false };
+
+  const cfg = posPrinter.getConfigManager().getConfig();
+  const base64 = uint8ArrayToBase64(DRAWER_KICK_BYTES);
+  const timeout = Math.max(2500, cfg.timeoutMs || 4000);
+
+  try {
+    if (cfg.type === 'SUNMI' && mod.printSunmiRaw) {
+      await mod.printSunmiRaw(base64, false);
+      return { tried: true, success: true, terminal: `SUNMI Built-in (${cfg.printerName || 'APK'})` };
+    }
+    if (cfg.type === 'USB' && mod.printUsbRaw) {
+      await mod.printUsbRaw(base64);
+      return { tried: true, success: true, terminal: `USB Printer (${cfg.printerName || 'APK'})` };
+    }
+    const ip = (cfg.lanIp || '').trim();
+    const port = Number(cfg.lanPort || 9100);
+    if (ip && mod.printLanRaw) {
+      await mod.printLanRaw(ip, port, base64, timeout);
+      return { tried: true, success: true, terminal: `${cfg.printerName || 'LAN Printer'} (${ip}:${port})` };
+    }
+  } catch (err: any) {
+    return { tried: true, success: false, error: err?.message || 'Local Android drawer pulse failed' };
+  }
+  return { tried: false, success: false };
+}
 
 export interface CashDrawerConfig {
   settingId?: number | null;
@@ -78,13 +114,71 @@ export async function openCashDrawerApi(payload: {
   source: 'POS' | 'Settlement' | 'Backoffice';
 }): Promise<{ success: boolean; opened: boolean; disabled?: boolean; message: string; terminal?: string }> {
   const user = useAuthStore.getState().user;
+  const userMeta = {
+    username: user?.userName || 'CASHIER',
+    userId: String(user?.userId || user?.userName || 'CASHIER'),
+  };
+
+  // On Android APK, try local printer hardware directly first (LAN / SUNMI / USB)
+  if (Platform.OS === 'android') {
+    const isOther = String(payload.actionReason || '').trim().toLowerCase() === 'other';
+    if (isOther && !String(payload.remarks || '').trim()) {
+      return {
+        success: false,
+        opened: false,
+        message: 'Remarks are mandatory when opening the drawer for "Other".',
+      };
+    }
+
+    let cfgEnabled = true;
+    try {
+      const cfg = await fetchCashDrawerConfig();
+      cfgEnabled = Boolean(cfg.isEnabled);
+    } catch {
+      // Backend will still enforce IsEnabled below
+    }
+    if (!cfgEnabled) {
+      return {
+        success: false,
+        opened: false,
+        disabled: true,
+        message: 'Cash Drawer is currently disabled in Backoffice configuration.',
+      };
+    }
+
+    const localRes = await tryLocalAndroidDrawerKick();
+    if (localRes.tried && localRes.success) {
+      // Log the real success in SQL Server without sending a duplicate backend TCP pulse
+      try {
+        await fetch(`${getApiBaseUrl()}/api/cash-drawer/open`, {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify({
+            ...payload,
+            ...userMeta,
+            clientHardwareHandled: true,
+            clientHardwareSuccess: true,
+            clientTerminal: localRes.terminal,
+          }),
+        });
+      } catch {
+        // Drawer already physically opened; do not report false hardware failure
+      }
+      return {
+        success: true,
+        opened: true,
+        terminal: localRes.terminal,
+        message: `Cash drawer opened successfully via ${localRes.terminal}.`,
+      };
+    }
+  }
+
   const res = await fetch(`${getApiBaseUrl()}/api/cash-drawer/open`, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
       ...payload,
-      username: user?.userName || 'CASHIER',
-      userId: String(user?.userId || user?.userName || 'CASHIER'),
+      ...userMeta,
     }),
   });
   const json = await res.json();
