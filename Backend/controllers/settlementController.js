@@ -246,7 +246,7 @@ async function getSettlementSummary(req, res) {
       const status = Number(o.StatusCode || 0);
       const totalAmt = Number(o.TotalAmount || 0);
       const pkgAmt = Number(o.PackagePrice || 0);
-      const gstAmt = Number(o.GstAmount || 0);
+      const gstAmt = Number(o.GSTAmount ?? o.GstAmount ?? 0);
       let addAmt = Number(o.AdditionalAmount || o.AddOnAmount || 0);
       if (addAmt === 0 && o.AdditionalServices) {
         const matches = String(o.AdditionalServices).match(/\(\$([0-9.]+)\)/g);

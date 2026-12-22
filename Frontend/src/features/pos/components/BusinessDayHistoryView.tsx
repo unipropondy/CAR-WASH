@@ -149,79 +149,89 @@ export const BusinessDayHistoryView: React.FC<BusinessDayHistoryViewProps> = ({
   return (
     <View style={[styles.container, isMobile && { padding: 12 }]}>
       {/* ============================================================== */}
-      {/* TOP SUMMARY KPI CARDS (HIGH-IMPACT TELEMETRY ROW) */}
+      {/* TOP SUMMARY KPI CARDS (CLEAN UNIFIED STYLE) */}
       {/* ============================================================== */}
       <View style={styles.kpiGrid}>
-        {/* Card 1: Total Business Days */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel}>TOTAL BUSINESS DAYS</Text>
-            <View style={[styles.kpiIconSquare, { backgroundColor: '#EFF6FF' }]}>
-              <Ionicons name="calendar-outline" size={17} color="#2563EB" />
+        {[
+          {
+            label: 'Total Business Days',
+            value: String(days.length),
+            icon: 'calendar',
+            badgeBg: '#0F172A',
+          },
+          {
+            label: 'Lifetime Washes',
+            value: String(totalHistoricalWashes),
+            icon: 'car-sport',
+            badgeBg: '#DC2626',
+          },
+          {
+            label: 'Cumulative Revenue',
+            value: `$${totalHistoricalSales.toFixed(2)}`,
+            icon: 'wallet',
+            badgeBg: '#059669',
+          },
+          {
+            label: 'Avg Revenue / Day',
+            value: `$${days.length > 0 ? (totalHistoricalSales / days.length).toFixed(2) : '0.00'}`,
+            icon: 'trending-up',
+            badgeBg: '#DC2626',
+          },
+        ].map((item) => (
+          <View
+            key={item.label}
+            style={{
+              flex: 1,
+              minWidth: isMobile ? '46%' : 210,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              padding: 15,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 13,
+              shadowColor: '#0F172A',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.04,
+              shadowRadius: 6,
+              elevation: 1,
+            }}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: item.badgeBg,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name={item.icon as any} size={20} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginBottom: 2 }}>
+                {item.label}
+              </Text>
+              <Text style={{ fontSize: 22, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+                {item.value}
+              </Text>
             </View>
           </View>
-          <Text style={styles.kpiValue}>{days.length}</Text>
-          <View style={styles.kpiFooterRow}>
-            <Ionicons name="shield-checkmark-outline" size={12} color="#94A3B8" />
-            <Text style={styles.kpiHint}>Shift logs on record</Text>
-          </View>
-        </View>
-
-        {/* Card 2: Lifetime Washes */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel}>LIFETIME WASHES</Text>
-            <View style={[styles.kpiIconSquare, { backgroundColor: '#F5F3FF' }]}>
-              <Ionicons name="car-sport-outline" size={17} color="#7C3AED" />
-            </View>
-          </View>
-          <Text style={styles.kpiValue}>{totalHistoricalWashes}</Text>
-          <View style={styles.kpiFooterRow}>
-            <Ionicons name="checkmark-done-circle-outline" size={12} color="#10B981" />
-            <Text style={styles.kpiHint}>Total completed wash orders</Text>
-          </View>
-        </View>
-
-        {/* Card 3: Cumulative Revenue (HERO SHOWSTOPPER CARD) */}
-        <View style={styles.kpiCardHero}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabelHero}>CUMULATIVE REVENUE</Text>
-            <View style={styles.kpiIconSquareHero}>
-              <Ionicons name="wallet-outline" size={17} color="#10B981" />
-            </View>
-          </View>
-          <Text style={styles.kpiValueHero}>${totalHistoricalSales.toFixed(2)}</Text>
-          <View style={styles.kpiFooterRow}>
-            <View style={styles.heroPulseDot} />
-            <Text style={styles.kpiHintHero}>Combined gross wash sales</Text>
-          </View>
-        </View>
-
-        {/* Card 4: Avg Revenue / Day */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiHeaderRow}>
-            <Text style={styles.kpiLabel}>AVG REVENUE / DAY</Text>
-            <View style={[styles.kpiIconSquare, { backgroundColor: '#FFF7ED' }]}>
-              <Ionicons name="trending-up-outline" size={17} color="#EA580C" />
-            </View>
-          </View>
-          <Text style={styles.kpiValue}>
-            ${days.length > 0 ? (totalHistoricalSales / days.length).toFixed(2) : '0.00'}
-          </Text>
-          <View style={styles.kpiFooterRow}>
-            <Ionicons name="stats-chart-outline" size={12} color="#EA580C" />
-            <Text style={styles.kpiHint}>Average throughput per shift</Text>
-          </View>
-        </View>
+        ))}
       </View>
 
       {/* ============================================================== */}
-      {/* 3. SEGMENTED FILTER TABS */}
+      {/* FILTER TABS & REFRESH BAR */}
       {/* ============================================================== */}
-      <View style={styles.filterBar}>
+      <View style={[styles.filterBar, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }]}>
         <View style={styles.filterSegmentContainer}>
           <TouchableOpacity
-            style={[styles.segmentBtn, statusFilter === 'ALL' && styles.segmentBtnActive]}
+            style={[
+              styles.segmentBtn,
+              statusFilter === 'ALL' && { backgroundColor: '#DC2626', borderColor: '#DC2626' },
+            ]}
             onPress={() => setStatusFilter('ALL')}
             activeOpacity={0.8}
           >
@@ -231,24 +241,65 @@ export const BusinessDayHistoryView: React.FC<BusinessDayHistoryViewProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.segmentBtn, statusFilter === 'OPEN' && styles.segmentBtnActiveOpen]}
+            style={[
+              styles.segmentBtn,
+              statusFilter === 'OPEN' && styles.segmentBtnActiveOpen,
+            ]}
             onPress={() => setStatusFilter('OPEN')}
             activeOpacity={0.8}
           >
             <View style={[styles.segmentDot, { backgroundColor: '#10B981' }]} />
             <Text style={[styles.segmentText, statusFilter === 'OPEN' && styles.segmentTextActiveOpen]}>
-              Active Open ({openDaysCount})
+              Active ({openDaysCount})
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.segmentBtn, statusFilter === 'CLOSED' && styles.segmentBtnActive]}
+            style={[
+              styles.segmentBtn,
+              statusFilter === 'CLOSED' && { backgroundColor: '#0F172A', borderColor: '#0F172A' },
+            ]}
             onPress={() => setStatusFilter('CLOSED')}
             activeOpacity={0.8}
           >
             <Text style={[styles.segmentText, statusFilter === 'CLOSED' && styles.segmentTextActive]}>
-              Closed Days ({closedDaysCount})
+              Closed ({closedDaysCount})
             </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: '#FEF2F2',
+              borderWidth: 1,
+              borderColor: '#FEE2E2',
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#B91C1C' }}>
+              Showing {filteredDays.length} shift{filteredDays.length === 1 ? '' : 's'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={loadHistory}
+            activeOpacity={0.8}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              height: 36,
+              paddingHorizontal: 14,
+              borderRadius: 10,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: '#CBD5E1',
+            }}
+          >
+            <Ionicons name="refresh" size={14} color="#0F172A" />
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0F172A' }}>Refresh</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -276,128 +327,142 @@ export const BusinessDayHistoryView: React.FC<BusinessDayHistoryViewProps> = ({
           <Text style={styles.emptySubtitle}>Start a business day from POS to record wash operations</Text>
         </View>
       ) : (
-        <View style={styles.daysList}>
+        <View style={{ gap: 10 }}>
           {filteredDays.map((day) => {
             const isOpen = day.dayStatus === 'OPEN';
+            const cashAmt = Number(day.cashSales || 0);
+            const electronicAmt = Number(day.cardSales || 0) + Number(day.onlineSales || 0);
+            const creditAmt = Number(day.otherSales || day.totalDealerSales || 0);
             return (
               <View
                 key={day.dayId}
-                style={[styles.dayCard, isOpen ? styles.dayCardOpen : styles.dayCardClosed]}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: isOpen ? '#86EFAC' : '#E2E8F0',
+                  paddingHorizontal: 18,
+                  paddingVertical: 14,
+                  gap: 10,
+                  shadowColor: '#0F172A',
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: 0.03,
+                  shadowRadius: 4,
+                  elevation: 1,
+                }}
               >
-                {/* Header row of Day Card */}
-                <View style={styles.dayCardHeader}>
-                  <View style={styles.dayBadgeRow}>
-                    {isOpen ? (
-                      <View style={styles.activePillBadge}>
-                        <View style={styles.pulseGreenDot} />
-                        <Text style={styles.activePillText}>ACTIVE</Text>
-                      </View>
-                    ) : (
-                      <View style={styles.closedPillBadge}>
-                        <Text style={styles.closedPillText}>CLOSED</Text>
-                      </View>
-                    )}
-
-                    <View style={styles.dateLabelRow}>
-                      <Ionicons name="calendar" size={16} color={isOpen ? '#059669' : '#475569'} />
-                      <Text style={[styles.dayDateTitle, isOpen && { color: '#064E3B' }]}>
-                        {formatDate(day.businessDate)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Actions cluster */}
-                  <View style={styles.dayActions}>
-                    <TouchableOpacity
-                      style={styles.viewOrdersBtn}
-                      onPress={() => handleOpenDayOrders(day)}
-                      activeOpacity={0.8}
+                <View style={{ flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', justifyContent: 'space-between', gap: 14 }}>
+                  {/* Left: Status Badge + Date + Operator/Time */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1.4, minWidth: 220 }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 11,
+                        backgroundColor: isOpen ? '#DCFCE7' : '#F1F5F9',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
                     >
-                      <Ionicons name="receipt-outline" size={15} color="#FFFFFF" />
-                      <Text style={styles.viewOrdersBtnText}>View Orders ({day.totalOrders})</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Day Details Grid: 4 Polished Telemetry Tiles */}
-                <View style={styles.dayDetailsGrid}>
-                  {/* Tile 1: Total Washes */}
-                  <View style={[styles.tileBox, { borderColor: '#BAE6FD', backgroundColor: '#F0F9FF' }]}>
-                    <View style={styles.tileHeader}>
-                      <Ionicons name="car-sport-outline" size={15} color="#0284C7" />
-                      <Text style={[styles.tileLabel, { color: '#0369A1' }]}>TOTAL WASHES</Text>
+                      <Ionicons
+                        name={isOpen ? 'radio-button-on' : 'calendar'}
+                        size={18}
+                        color={isOpen ? '#16A34A' : '#64748B'}
+                      />
                     </View>
-                    <Text style={styles.tileValue}>{day.totalOrders}</Text>
-                    <Text style={styles.tileSub}>Orders placed</Text>
-                  </View>
-
-                  {/* Tile 2: Total Sales */}
-                  <View style={[styles.tileBox, { borderColor: '#A7F3D0', backgroundColor: '#ECFDF5' }]}>
-                    <View style={styles.tileHeader}>
-                      <Ionicons name="wallet-outline" size={15} color="#059669" />
-                      <Text style={[styles.tileLabel, { color: '#047857' }]}>TOTAL SALES</Text>
-                    </View>
-                    <Text style={[styles.tileValue, { color: '#059669' }]}>
-                      ${Number(day.totalSales || 0).toFixed(2)}
-                    </Text>
-                    <Text style={styles.tileSub}>Paid wash orders</Text>
-                  </View>
-
-                  {/* Tile 3: Payment Mix */}
-                  <View style={[styles.tileBox, { borderColor: '#E9D5FF', backgroundColor: '#FAF5FF' }]}>
-                    <View style={styles.tileHeader}>
-                      <Ionicons name="card-outline" size={15} color="#7C3AED" />
-                      <Text style={[styles.tileLabel, { color: '#6D28D9' }]}>PAYMENT MIX</Text>
-                    </View>
-                    <View style={styles.tileMixRow}>
-                      <Text style={styles.tileMixText}>
-                        Cash: <Text style={styles.tileMixBold}>${Number(day.cashSales || 0).toFixed(2)}</Text>
-                      </Text>
-                    </View>
-                    <View style={styles.tileMixRow}>
-                      <Text style={styles.tileMixText}>
-                        Card/Online:{' '}
-                        <Text style={styles.tileMixBold}>
-                          ${(Number(day.cardSales || 0) + Number(day.onlineSales || 0)).toFixed(2)}
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>
+                          {formatDate(day.businessDate)}
                         </Text>
+                        <View
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 999,
+                            backgroundColor: isOpen ? '#DCFCE7' : '#F1F5F9',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: '800',
+                              color: isOpen ? '#15803D' : '#64748B',
+                              letterSpacing: 0.4,
+                            }}
+                          >
+                            {isOpen ? 'ACTIVE' : 'CLOSED'}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                        {formatTime(day.startedDate)} ({day.startedBy || 'Cashier'})
+                        {day.endedDate ? `  →  ${formatTime(day.endedDate)} (${day.endedBy || 'Cashier'})` : '  →  Still Open'}
                       </Text>
                     </View>
-                    {(Number(day.otherSales || 0) > 0 || Number(day.totalDealerSales || 0) > 0) && (
-                      <View style={styles.tileMixRow}>
-                        <Text style={styles.tileMixText}>
-                          Credit/Dealer:{' '}
-                          <Text style={styles.tileMixBold}>
-                            ${Number(day.otherSales || day.totalDealerSales || 0).toFixed(2)}
-                          </Text>
+                  </View>
+
+                  {/* Middle: Razor-Aligned Columns */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flex: 1.8, flexWrap: 'wrap' }}>
+                    <View style={{ width: 68 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#94A3B8', letterSpacing: 0.5 }}>ORDERS</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 1 }}>
+                        {day.totalOrders}
+                      </Text>
+                    </View>
+                    <View style={{ width: 104 }}>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#94A3B8', letterSpacing: 0.5 }}>TOTAL SALES</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#059669', marginTop: 1 }}>
+                        ${Number(day.totalSales || 0).toFixed(2)}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 220 }}>
+                      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 4 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>
+                          Cash <Text style={{ color: '#0F172A', fontWeight: '800' }}>${cashAmt.toFixed(2)}</Text>
                         </Text>
                       </View>
-                    )}
+                      <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FEE2E2', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 4 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: '#B91C1C' }}>
+                          Card/QR <Text style={{ color: '#991B1B', fontWeight: '800' }}>${electronicAmt.toFixed(2)}</Text>
+                        </Text>
+                      </View>
+                      <View style={{ backgroundColor: creditAmt > 0 ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: creditAmt > 0 ? '#FDE68A' : '#E2E8F0', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 4 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: creditAmt > 0 ? '#B45309' : '#94A3B8' }}>
+                          Credit <Text style={{ color: creditAmt > 0 ? '#92400E' : '#94A3B8', fontWeight: '800' }}>${creditAmt.toFixed(2)}</Text>
+                        </Text>
+                      </View>
+                    </View>
                   </View>
 
-                  {/* Tile 4: Timing & Operator */}
-                  <View style={[styles.tileBox, { borderColor: '#FED7AA', backgroundColor: '#FFF7ED' }]}>
-                    <View style={styles.tileHeader}>
-                      <Ionicons name="time-outline" size={15} color="#EA580C" />
-                      <Text style={[styles.tileLabel, { color: '#C2410C' }]}>TIMING & OPERATOR</Text>
-                    </View>
-                    <Text style={styles.tileTimeText} numberOfLines={1}>
-                      Started: {formatTime(day.startedDate)} by {day.startedBy || 'Cashier'}
+                  {/* Right: Fixed-Width Action Button for Straight Alignment */}
+                  <TouchableOpacity
+                    onPress={() => handleOpenDayOrders(day)}
+                    activeOpacity={0.85}
+                    style={{
+                      width: 122,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      height: 36,
+                      paddingHorizontal: 12,
+                      borderRadius: 9,
+                      backgroundColor: isOpen ? '#DC2626' : '#0F172A',
+                    }}
+                  >
+                    <Ionicons name="receipt-outline" size={14} color="#FFFFFF" />
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#FFFFFF' }}>
+                      Orders ({day.totalOrders})
                     </Text>
-                    <Text style={styles.tileTimeText} numberOfLines={1}>
-                      {day.endedDate ? (
-                        `Ended: ${formatTime(day.endedDate)} by ${day.endedBy || 'Cashier'}`
-                      ) : (
-                        <Text style={{ color: '#059669', fontWeight: '800' }}>🟢 Active • Still Open</Text>
-                      )}
-                    </Text>
-                  </View>
+                  </TouchableOpacity>
                 </View>
 
                 {day.closingRemarks ? (
-                  <View style={styles.remarksRow}>
-                    <Ionicons name="chatbubble-ellipses-outline" size={14} color="#64748B" />
-                    <Text style={styles.remarksLabel}>Remarks: </Text>
-                    <Text style={styles.remarksText}>{day.closingRemarks}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={13} color="#94A3B8" />
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#64748B' }}>Remarks:</Text>
+                    <Text style={{ fontSize: 11.5, color: '#475569', flex: 1 }}>{day.closingRemarks}</Text>
                   </View>
                 ) : null}
               </View>

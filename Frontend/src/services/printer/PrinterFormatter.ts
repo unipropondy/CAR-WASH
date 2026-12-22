@@ -230,7 +230,9 @@ export class PrinterFormatter {
     const phone = company?.Phone ? `Tel: ${company.Phone}` : '';
     const email = company?.Email ? `Email: ${company.Email}` : '';
     const gstNo = company?.GSTNo ? `GST Reg: ${company.GSTNo}` : '';
-    const gstRate = Number(company?.GSTPercentage ?? 0);
+    const gstRate = Number(
+      order?.gstPercent ?? order?.GSTPercent ?? order?.GSTPercentage ?? company?.GSTPercentage ?? 0
+    );
     const currency = company?.CurrencySymbol || '$';
 
     const orderNo = String(order?.billNumber || order?.orderNo || order?.OrderNo || order?.orderNumber || (order?.orderId ? `RB-${order.orderId}` : (order?.id ? `RB-${order.id}` : 'RECEIPT')));
@@ -390,7 +392,8 @@ export class PrinterFormatter {
     // 6. TOTALS & TAX BREAKDOWN - Base Amount, GST Amount, and Final Payable Amount
     builder.textLine(this.formatTwoCol('Base Amount:', `${currency}${base.toFixed(2)}`, width));
     if (gstRate > 0 || gst > 0) {
-      builder.textLine(this.formatTwoCol(`GST (${gstRate}%):`, `${currency}${gst.toFixed(2)}`, width));
+      const gstLabel = gstRate > 0 ? `GST (${gstRate}%):` : 'GST:';
+      builder.textLine(this.formatTwoCol(gstLabel, `${currency}${gst.toFixed(2)}`, width));
     }
     if (discountAmt > 0) {
       builder.textLine(this.formatTwoCol('Original Amount:', `${currency}${origAmt.toFixed(2)}`, width));

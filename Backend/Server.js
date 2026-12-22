@@ -40,6 +40,7 @@ const yeahpayRoutes = require('./routes/yeahpay');
 const addonRoutes = require('./routes/addonRoutes');
 const promotionRoutes = require('./routes/promotionRoutes');
 const promoCodeRoutes = require('./routes/promoCodeRoutes');
+const cashDrawerRoutes = require('./routes/cashDrawerRoutes');
 const permissionRoutes = require('./routes/permissionRoutes');
 const { getPool, checkInitialConnection, startConnectionMonitor, markStartupReported } = require('./config/db');
 const promotionController = require('./controllers/promotionController');
@@ -123,6 +124,7 @@ app.use('/api/settlement', settlementRoutes);
 app.use('/api/carwash', carwashRoutes);
 app.use('/api/promotions', promotionRoutes);
 app.use('/api/promo-codes', promoCodeRoutes);
+app.use('/api/cash-drawer', cashDrawerRoutes);
 app.use('/api/permissions', permissionRoutes);
 app.use('/api', authRoutes); // Allows both /api/login and /api/auth/login
 

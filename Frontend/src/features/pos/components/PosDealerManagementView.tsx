@@ -36,7 +36,7 @@ export const PosDealerManagementView: React.FC<PosDealerManagementViewProps> = (
               color={activeSubTab === 'SETTLEMENT' ? '#FFFFFF' : '#64748B'}
             />
             <Text style={[styles.tabBtnText, activeSubTab === 'SETTLEMENT' && styles.tabBtnTextActive]}>
-              Settle Payment (Pay Flow)
+              Settle Payment
             </Text>
           </TouchableOpacity>
 
@@ -51,7 +51,7 @@ export const PosDealerManagementView: React.FC<PosDealerManagementViewProps> = (
               color={activeSubTab === 'LEDGER' ? '#FFFFFF' : '#64748B'}
             />
             <Text style={[styles.tabBtnText, activeSubTab === 'LEDGER' && styles.tabBtnTextActive]}>
-              Credit History & Ledger
+              Credit History
             </Text>
           </TouchableOpacity>
 
@@ -66,7 +66,7 @@ export const PosDealerManagementView: React.FC<PosDealerManagementViewProps> = (
               color={activeSubTab === 'FLEET' ? '#FFFFFF' : '#64748B'}
             />
             <Text style={[styles.tabBtnText, activeSubTab === 'FLEET' && styles.tabBtnTextActive]}>
-              Fleet Vehicles & Visits
+              Fleet Vehicles
             </Text>
           </TouchableOpacity>
         </View>

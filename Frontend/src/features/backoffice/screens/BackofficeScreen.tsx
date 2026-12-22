@@ -46,6 +46,7 @@ import { DealerCreditSettlementView } from '../components/DealerCreditSettlement
 import { DealerVehicleHistoryView } from '../components/DealerVehicleHistoryView';
 import { OffersPromotionsView } from '../components/OffersPromotionsView';
 import { PromoCodeMasterView } from '../components/PromoCodeMasterView';
+import { CashDrawerBackofficeView } from '../components/CashDrawerBackofficeView';
 import { KioskSettingsView } from '../components/KioskSettingsView';
 
 // ── Services & APIs ──
@@ -346,6 +347,7 @@ type NavId =
   | 'dealer-history'
   | 'promotions'
   | 'promoCodes'
+  | 'cashDrawer'
   | 'kiosk'
   | 'paymodes'
   | 'users'
@@ -7515,6 +7517,8 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
         );
       case 'promoCodes':
         return <PromoCodeMasterView />;
+      case 'cashDrawer':
+        return <CashDrawerBackofficeView />;
       case 'kiosk':
         return (
           <KioskSettingsView
@@ -7584,12 +7588,23 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           { id: 'dealer-history', icon: 'car-outline', label: 'Fleet & Visits', screenCode: 'BO_DEALER_HISTORY' },
         ]
           .filter((item) => {
-            const perms = useAuthStore.getState().permissions;
-            if (Object.keys(perms || {}).length === 0) return true;
-            if (useAuthStore.getState().hasPermission(item.screenCode, 'canView')) return true;
+            const state = useAuthStore.getState();
+            const grp = String(state.user?.userGroupCode || '').trim().toUpperCase();
+            if (grp === 'ADMIN' || grp === 'OWNER') return true;
+            const perms = state.permissions;
+            if (!perms || Object.keys(perms).length === 0) return true;
+            const hasAnyBoView = Object.entries(perms).some(
+              ([code, p]: [string, any]) => code.startsWith('BO_') && Boolean(p?.canView)
+            );
+            if (!hasAnyBoView) return true;
+            if (state.hasPermission(item.screenCode, 'canView')) return true;
             // Fallback: groups with Offers & Promotions access can view Promo Code Master until RBAC is separately toggled
             if (item.screenCode === 'BO_PROMO_CODES') {
-              return useAuthStore.getState().hasPermission('BO_PROMOTIONS', 'canView');
+              return state.hasPermission('BO_PROMOTIONS', 'canView');
+            }
+            // Fallback: groups with Configuration access can view Cash Drawer until cached permissions refresh
+            if (item.screenCode === 'BO_CASH_DRAWER') {
+              return state.hasPermission('BO_SETTINGS', 'canView');
             }
             return false;
           })
@@ -7619,17 +7634,29 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
           { id: 'paymodes', icon: 'wallet-outline', label: 'Payment Modes', screenCode: 'BO_PAYMODES' },
           { id: 'users', icon: 'people-outline', label: 'User Management', screenCode: 'BO_USERS' },
           { id: 'settings', icon: 'settings-outline', label: 'Configuration', screenCode: 'BO_SETTINGS' },
+          { id: 'cashDrawer', icon: 'cash-outline', label: 'Cash Drawer', screenCode: 'BO_CASH_DRAWER' },
           { id: 'audit', icon: 'shield-outline', label: 'Audit Logs', screenCode: 'BO_AUDIT' },
           { id: 'export', icon: 'cloud-upload-outline', label: 'Data Export', screenCode: 'BO_EXPORT' },
           { id: 'alerts', icon: 'notifications-outline', label: 'Alerts', screenCode: 'BO_ALERTS', badge: kioskAlerts.length > 0 ? String(kioskAlerts.length) : undefined },
         ]
           .filter((item) => {
-            const perms = useAuthStore.getState().permissions;
-            if (Object.keys(perms || {}).length === 0) return true;
-            if (useAuthStore.getState().hasPermission(item.screenCode, 'canView')) return true;
+            const state = useAuthStore.getState();
+            const grp = String(state.user?.userGroupCode || '').trim().toUpperCase();
+            if (grp === 'ADMIN' || grp === 'OWNER') return true;
+            const perms = state.permissions;
+            if (!perms || Object.keys(perms).length === 0) return true;
+            const hasAnyBoView = Object.entries(perms).some(
+              ([code, p]: [string, any]) => code.startsWith('BO_') && Boolean(p?.canView)
+            );
+            if (!hasAnyBoView) return true;
+            if (state.hasPermission(item.screenCode, 'canView')) return true;
             // Fallback: groups with Offers & Promotions access can view Promo Code Master until RBAC is separately toggled
             if (item.screenCode === 'BO_PROMO_CODES') {
-              return useAuthStore.getState().hasPermission('BO_PROMOTIONS', 'canView');
+              return state.hasPermission('BO_PROMOTIONS', 'canView');
+            }
+            // Fallback: groups with Configuration access can view Cash Drawer until cached permissions refresh
+            if (item.screenCode === 'BO_CASH_DRAWER') {
+              return state.hasPermission('BO_SETTINGS', 'canView');
             }
             return false;
           })
@@ -7710,6 +7737,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                     'dealer-history': 'car-outline',
                     promotions: 'images-outline',
                     promoCodes: 'pricetag-outline',
+                    cashDrawer: 'cash-outline',
                     kiosk: 'tv-outline',
                     paymodes: 'wallet-outline',
                     users: 'people-outline',
@@ -7733,6 +7761,7 @@ export const BackofficeScreen: React.FC<BackofficeScreenProps> = ({ onLogout }) 
                 'dealer-history': 'FLEET & VISITS',
                 promotions: 'OFFERS & PROMOTIONS',
                 promoCodes: 'PROMO CODE MASTER',
+                cashDrawer: 'CASH DRAWER',
                 kiosk: 'KIOSK',
                 paymodes: 'PAYMENT MODES',
                 users: 'USER MANAGEMENT',

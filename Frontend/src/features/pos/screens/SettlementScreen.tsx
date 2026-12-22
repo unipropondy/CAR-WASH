@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -29,6 +29,7 @@ import {
   submitSettlementDayEnd,
   updateSettlementAmounts,
 } from '../../../services/settlementApi';
+import { fetchCashDrawerConfig, openCashDrawerApi } from '../../../services/cashDrawerApi';
 
 interface SettlementScreenProps {
   cashierName: string;
@@ -108,6 +109,46 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
   const [manualOpening, setManualOpening] = useState('');
   const [manualClosing, setManualClosing] = useState('');
   const [hasEnteredClosing, setHasEnteredClosing] = useState(false);
+
+  // Cash Drawer integration state (read-only config fetch on mount; never opens drawer automatically)
+  const [cashDrawerEnabled, setCashDrawerEnabled] = useState(false);
+  const drawerTriggerLockRef = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCashDrawerConfig()
+      .then((cfg) => {
+        if (mounted) setCashDrawerEnabled(Boolean(cfg?.isEnabled));
+      })
+      .catch(() => {
+        if (mounted) setCashDrawerEnabled(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const triggerSettlementDrawer = useCallback(
+    async (actionType: string, actionReason: string) => {
+      if (!cashDrawerEnabled || drawerTriggerLockRef.current) return;
+      drawerTriggerLockRef.current = true;
+      try {
+        const res = await openCashDrawerApi({
+          actionType,
+          actionReason,
+          source: 'Settlement',
+        });
+        if (!res.opened && !res.disabled) {
+          Alert.alert('Cash Drawer', res.message || 'Unable to open physical cash drawer.');
+        }
+      } catch (err: any) {
+        Alert.alert('Cash Drawer', err?.message || 'Unable to communicate with physical cash drawer.');
+      } finally {
+        drawerTriggerLockRef.current = false;
+      }
+    },
+    [cashDrawerEnabled]
+  );
 
   // Cash In / Out Modal
   const [cashModalType, setCashModalType] = useState<'CASH_IN' | 'CASH_OUT' | null>(null);
@@ -434,9 +475,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               }}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-back" size={16} color="#475569" />
+              <Ionicons name="chevron-back" size={15} color="#334155" />
             </TouchableOpacity>
-            <View style={styles.dateStepperDivider} />
             <TouchableOpacity
               style={styles.datePill}
               onPress={() => {
@@ -449,17 +489,18 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               }}
               activeOpacity={0.75}
             >
-              <Ionicons name="calendar-outline" size={15} color="#EA580C" />
+              <View style={styles.dateIconBadge}>
+                <Ionicons name="calendar" size={13} color="#EA580C" />
+              </View>
               <Text style={styles.datePillText}>
                 {fromDate && toDate
                   ? `${formatDateDisplay(fromDate)} - ${formatDateDisplay(toDate)}`
                   : formatDateDisplay(effectiveDate)}
               </Text>
-              <Ionicons name="chevron-down" size={13} color="#94A3B8" />
+              <Ionicons name="chevron-down" size={13} color="#64748B" />
             </TouchableOpacity>
-            <View style={styles.dateStepperDivider} />
             <TouchableOpacity
-              style={[styles.dateNavBtn, effectiveDate >= todayIso && { opacity: 0.3 }]}
+              style={[styles.dateNavBtn, effectiveDate >= todayIso && { opacity: 0.35 }]}
               disabled={effectiveDate >= todayIso}
               onPress={() => {
                 setFromDate('');
@@ -468,7 +509,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               }}
               activeOpacity={0.7}
             >
-              <Ionicons name="chevron-forward" size={16} color="#475569" />
+              <Ionicons name="chevron-forward" size={15} color="#334155" />
             </TouchableOpacity>
           </View>
 
@@ -563,6 +604,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 style={[styles.kpiCard, { minWidth: cardMinWidth }]}
                 disabled={isClosed || selectedUser !== 'ALL'}
                 onPress={() => {
+                  triggerSettlementDrawer('Opening Amount', 'Opening Amount Count');
                   setDenomMode('OPENING');
                   setDenomVisible(true);
                 }}
@@ -586,7 +628,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               <TouchableOpacity
                 style={[styles.kpiCard, { minWidth: cardMinWidth }]}
                 disabled={isClosed}
-                onPress={() => setCashModalType('CASH_IN')}
+                onPress={() => {
+                  triggerSettlementDrawer('Cash In', 'Cash In - Settlement');
+                  setCashModalType('CASH_IN');
+                }}
                 activeOpacity={0.8}
               >
                 <View style={[styles.kpiAccentBar, { backgroundColor: '#10B981' }]} />
@@ -605,7 +650,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               <TouchableOpacity
                 style={[styles.kpiCard, { minWidth: cardMinWidth }]}
                 disabled={isClosed}
-                onPress={() => setCashModalType('CASH_OUT')}
+                onPress={() => {
+                  triggerSettlementDrawer('Cash Out', 'Cash Out - Settlement');
+                  setCashModalType('CASH_OUT');
+                }}
                 activeOpacity={0.8}
               >
                 <View style={[styles.kpiAccentBar, { backgroundColor: '#EF4444' }]} />
@@ -641,6 +689,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 style={[styles.kpiCard, { minWidth: cardMinWidth }]}
                 disabled={isClosed}
                 onPress={() => {
+                  triggerSettlementDrawer('Closing Amount', 'Closing Amount Count');
                   setDenomMode('CLOSING');
                   setDenomVisible(true);
                 }}
@@ -732,8 +781,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                   {[
                     { label: 'Service Sales', val: data?.salesSummary.carWashServiceSales || 0, color: '#0F172A', dot: '#EA580C' },
                     { label: 'Add-on Sales', val: data?.salesSummary.additionalServiceSales || 0, color: '#0F172A', dot: '#F59E0B' },
-                    { label: 'Total Discount', val: data?.salesSummary.totalDiscount || 0, color: '#64748B', dot: '#94A3B8' },
-                    { label: 'Tax / GST', val: data?.salesSummary.gst || 0, color: '#0F172A', dot: '#2563EB' },
+                    { label: 'Total Discount', val: data?.salesSummary.totalDiscount || 0, color: '#DC2626', dot: '#DC2626', isNegative: (data?.salesSummary.totalDiscount || 0) > 0 },
+                    { label: 'GST', val: data?.salesSummary.gst || 0, color: '#0F172A', dot: '#2563EB' },
                     { label: 'Refund Amount', val: data?.salesSummary.refundAmount || 0, color: (data?.salesSummary.refundAmount || 0) > 0 ? '#DC2626' : '#64748B', dot: '#EF4444' },
                     { label: 'Outstanding Credit', val: data?.salesSummary.outstandingCredit || 0, color: (data?.salesSummary.outstandingCredit || 0) > 0 ? '#B45309' : '#64748B', dot: '#D97706' },
                   ].map((item, idx, arr) => (
@@ -745,7 +794,9 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                         <View style={[styles.finDot, { backgroundColor: item.dot }]} />
                         <Text style={styles.tdLabel}>{item.label}</Text>
                       </View>
-                      <Text style={[styles.tdVal, { color: item.color }]}>${item.val.toFixed(2)}</Text>
+                      <Text style={[styles.tdVal, { color: item.color }]}>
+                        {(item as any).isNegative ? `-$${item.val.toFixed(2)}` : `$${item.val.toFixed(2)}`}
+                      </Text>
                     </View>
                   ))}
                 </View>
@@ -958,7 +1009,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                     <>
                       <TouchableOpacity
                         style={styles.quickCashInBtn}
-                        onPress={() => setCashModalType('CASH_IN')}
+                        onPress={() => {
+                  triggerSettlementDrawer('Cash In', 'Cash In - Settlement');
+                  setCashModalType('CASH_IN');
+                }}
                         activeOpacity={0.8}
                       >
                         <Ionicons name="add-circle" size={14} color="#059669" />
@@ -966,7 +1020,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.quickCashOutBtn}
-                        onPress={() => setCashModalType('CASH_OUT')}
+                        onPress={() => {
+                  triggerSettlementDrawer('Cash Out', 'Cash Out - Settlement');
+                  setCashModalType('CASH_OUT');
+                }}
                         activeOpacity={0.8}
                       >
                         <Ionicons name="remove-circle" size={14} color="#DC2626" />
@@ -1599,60 +1656,269 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
       </Modal>
 
       {/* Day End Confirmation Modal */}
-      <Modal visible={dayEndVisible} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Confirm Day End</Text>
-            <View style={styles.tableRow}>
-              <Text style={styles.tdLabel}>Opening Amount</Text>
-              <Text style={styles.tdVal}>${(data?.cards.openingAmount || 0).toFixed(2)}</Text>
-            </View>
-            <View style={styles.tableRow}>
-              <Text style={styles.tdLabel}>Net Sales</Text>
-              <Text style={styles.tdVal}>${(data?.cards.netSales || 0).toFixed(2)}</Text>
-            </View>
-            <View style={styles.tableRow}>
-              <Text style={styles.tdLabel}>Total Cash In / Out</Text>
-              <Text style={styles.tdVal}>
-                +${(data?.cards.cashIn || 0).toFixed(2)} / -${(data?.cards.cashOut || 0).toFixed(2)}
-              </Text>
-            </View>
-            <View style={styles.tableRow}>
-              <Text style={styles.tdLabel}>Expected Closing Cash</Text>
-              <Text style={[styles.tdVal, { color: '#EA580C' }]}>${expectedClosing.toFixed(2)}</Text>
-            </View>
-            <View style={styles.tableRow}>
-              <Text style={styles.tdLabel}>Pending Services</Text>
-              <Text style={styles.tdVal}>{data?.salesSummary.pendingServices || 0}</Text>
+      <Modal visible={dayEndVisible} transparent animationType="fade" onRequestClose={() => setDayEndVisible(false)}>
+        <View style={[styles.modalOverlay, { padding: 16 }]}>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 460,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 18,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              shadowColor: '#0F172A',
+              shadowOffset: { width: 0, height: 12 },
+              shadowOpacity: 0.16,
+              shadowRadius: 24,
+              elevation: 10,
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 20,
+                paddingVertical: 15,
+                backgroundColor: '#F8FAFC',
+                borderBottomWidth: 1,
+                borderBottomColor: '#E2E8F0',
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 11,
+                    backgroundColor: '#FEE2E2',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="lock-closed" size={18} color="#DC2626" />
+                </View>
+                <View>
+                  <Text style={{ fontSize: 16.5, fontWeight: '800', color: '#0F172A' }}>Confirm Day End</Text>
+                  <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>
+                    Review summary and enter final cash count
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setDayEndVisible(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="close" size={17} color="#64748B" />
+              </TouchableOpacity>
             </View>
 
-            <Text style={[styles.tdLabel, { marginTop: 10, marginBottom: 4 }]}>Actual Cash Count</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="decimal-pad"
-              value={actualCashInput}
-              onChangeText={setActualCashInput}
-              placeholder="0.00"
-            />
-            <Text style={{ fontSize: 13, fontWeight: '700', color: variance === 0 ? '#059669' : variance > 0 ? '#2563EB' : '#DC2626', marginBottom: 8 }}>
-              Cash Shortage / Excess: {variance >= 0 ? `+${variance.toFixed(2)}` : variance.toFixed(2)}
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Closing Remarks"
-              value={closingRemarks}
-              onChangeText={setClosingRemarks}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setDayEndVisible(false)}>
-                <Text style={{ fontWeight: '700', color: '#475569' }}>Cancel</Text>
+            {/* Body */}
+            <View style={{ padding: 20, gap: 14 }}>
+              {/* 2x2 Summary Grid */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: '#F8FAFC', borderRadius: 11, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>Opening Amount</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 2 }}>
+                    ${(data?.cards.openingAmount || 0).toFixed(2)}
+                  </Text>
+                </View>
+                <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: '#F0FDF4', borderRadius: 11, padding: 11, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#15803D' }}>Net Sales</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#166534', marginTop: 2 }}>
+                    ${(data?.cards.netSales || 0).toFixed(2)}
+                  </Text>
+                </View>
+                <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: '#F8FAFC', borderRadius: 11, padding: 11, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>Cash In / Out</Text>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A', marginTop: 4 }}>
+                    <Text style={{ color: '#059669' }}>+${(data?.cards.cashIn || 0).toFixed(2)}</Text>
+                    <Text style={{ color: '#94A3B8' }}> / </Text>
+                    <Text style={{ color: '#DC2626' }}>-${(data?.cards.cashOut || 0).toFixed(2)}</Text>
+                  </Text>
+                </View>
+                <View style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: '#FFF7ED', borderRadius: 11, padding: 11, borderWidth: 1, borderColor: '#FED7AA' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: '#C2410C' }}>Expected Closing Cash</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '900', color: '#EA580C', marginTop: 2 }}>
+                    ${expectedClosing.toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Pending Services Row */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: (data?.salesSummary.pendingServices || 0) > 0 ? '#FEF3C7' : '#F0FDF4',
+                  borderWidth: 1,
+                  borderColor: (data?.salesSummary.pendingServices || 0) > 0 ? '#FDE68A' : '#BBF7D0',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <Ionicons
+                    name={(data?.salesSummary.pendingServices || 0) > 0 ? 'alert-circle' : 'checkmark-circle'}
+                    size={16}
+                    color={(data?.salesSummary.pendingServices || 0) > 0 ? '#D97706' : '#16A34A'}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: '700',
+                      color: (data?.salesSummary.pendingServices || 0) > 0 ? '#B45309' : '#15803D',
+                    }}
+                  >
+                    Pending Services
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: '800',
+                    color: (data?.salesSummary.pendingServices || 0) > 0 ? '#B45309' : '#15803D',
+                  }}
+                >
+                  {data?.salesSummary.pendingServices || 0}
+                </Text>
+              </View>
+
+              {/* Actual Cash Count */}
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>Actual Cash Count</Text>
+                  <View
+                    style={{
+                      paddingHorizontal: 9,
+                      paddingVertical: 3,
+                      borderRadius: 999,
+                      backgroundColor: variance === 0 ? '#DCFCE7' : variance > 0 ? '#DBEAFE' : '#FEE2E2',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: '800',
+                        color: variance === 0 ? '#15803D' : variance > 0 ? '#1D4ED8' : '#B91C1C',
+                      }}
+                    >
+                      {variance === 0
+                        ? 'Balanced +$0.00'
+                        : variance > 0
+                          ? `Excess +$${variance.toFixed(2)}`
+                          : `Short -$${Math.abs(variance).toFixed(2)}`}
+                    </Text>
+                  </View>
+                </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    borderWidth: 1.5,
+                    borderColor: '#CBD5E1',
+                    borderRadius: 11,
+                    backgroundColor: '#FFFFFF',
+                    paddingHorizontal: 13,
+                    height: 46,
+                  }}
+                >
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#64748B', marginRight: 6 }}>$</Text>
+                  <TextInput
+                    style={{ flex: 1, fontSize: 17, fontWeight: '800', color: '#0F172A' }}
+                    keyboardType="decimal-pad"
+                    value={actualCashInput}
+                    onChangeText={setActualCashInput}
+                    placeholder="0.00"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+              </View>
+
+              {/* Closing Remarks */}
+              <View>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                  Closing Remarks <Text style={{ color: '#94A3B8', fontWeight: '500' }}>(Optional)</Text>
+                </Text>
+                <TextInput
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#CBD5E1',
+                    borderRadius: 11,
+                    backgroundColor: '#F8FAFC',
+                    paddingHorizontal: 12,
+                    height: 42,
+                    fontSize: 13.5,
+                    color: '#0F172A',
+                  }}
+                  placeholder="Enter closing remarks..."
+                  placeholderTextColor="#94A3B8"
+                  value={closingRemarks}
+                  onChangeText={setClosingRemarks}
+                />
+              </View>
+            </View>
+
+            {/* Footer */}
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'flex-end',
+                gap: 10,
+                paddingHorizontal: 20,
+                paddingVertical: 14,
+                backgroundColor: '#F8FAFC',
+                borderTopWidth: 1,
+                borderTopColor: '#E2E8F0',
+              }}
+            >
+              <TouchableOpacity
+                style={{
+                  height: 42,
+                  paddingHorizontal: 18,
+                  borderRadius: 10,
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: '#CBD5E1',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={() => setDayEndVisible(false)}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#475569' }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalConfirmBtn, { backgroundColor: '#EF4444' }]}
+                style={{
+                  height: 42,
+                  paddingHorizontal: 22,
+                  borderRadius: 10,
+                  backgroundColor: '#DC2626',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  opacity: submittingDayEnd ? 0.7 : 1,
+                }}
                 disabled={submittingDayEnd}
                 onPress={handleConfirmDayEnd}
               >
-                <Text style={styles.btnTextWhite}>{submittingDayEnd ? 'Closing...' : 'Confirm Day End'}</Text>
+                <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" />
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>
+                  {submittingDayEnd ? 'Closing...' : 'Confirm Day End'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -2492,12 +2758,13 @@ const styles = StyleSheet.create({
   dateStepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 38,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    height: 40,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    gap: 3,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    overflow: 'hidden',
+    borderColor: '#E2E8F0',
   },
   dateStepperDivider: {
     width: 1,
@@ -2505,21 +2772,41 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
   },
   dateNavBtn: {
-    width: 34,
-    height: '100%',
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
   },
   datePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    paddingHorizontal: 12,
-    height: '100%',
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 9,
     backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  datePillText: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  dateIconBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    backgroundColor: '#FFF7ED',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  datePillText: { fontSize: 13, fontWeight: '800', color: '#0F172A', letterSpacing: 0.2 },
   headerActionDivider: {
     width: 1,
     height: 22,
@@ -3141,9 +3428,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#BFDBFE',
     paddingHorizontal: 14,
     paddingVertical: 13,
     borderRadius: 12,
@@ -3153,13 +3440,13 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#DC2626',
+    backgroundColor: '#2563EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  expectedDrawerLabel: { fontSize: 12, fontWeight: '800', color: '#991B1B', letterSpacing: 0.4 },
-  expectedDrawerSub: { fontSize: 11, fontWeight: '500', color: '#B91C1C', marginTop: 1 },
-  expectedDrawerVal: { fontSize: 19, fontWeight: '900', color: '#DC2626' },
+  expectedDrawerLabel: { fontSize: 12, fontWeight: '800', color: '#1E3A8A', letterSpacing: 0.4 },
+  expectedDrawerSub: { fontSize: 11, fontWeight: '500', color: '#1D4ED8', marginTop: 1 },
+  expectedDrawerVal: { fontSize: 19, fontWeight: '900', color: '#1D4ED8' },
   varianceCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',

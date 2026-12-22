@@ -469,32 +469,67 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
             </Text>
           </View>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dealerListScroll}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {dealers.map((d) => {
               const isSelected = selectedDealerId === d.dealerId;
               return (
                 <TouchableOpacity
                   key={d.dealerId}
-                  style={[styles.dealerOptionCard, isSelected && styles.dealerOptionCardSelected]}
                   onPress={() => setSelectedDealerId(d.dealerId)}
-                  activeOpacity={0.85}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingHorizontal: 12,
+                    height: 38,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: isSelected
+                      ? (isLight ? '#DC2626' : '#EF4444')
+                      : (isLight ? '#E2E8F0' : 'rgba(255,255,255,0.1)'),
+                    backgroundColor: isSelected
+                      ? (isLight ? '#FEF2F2' : 'rgba(239,68,68,0.14)')
+                      : (isLight ? '#F8FAFC' : 'rgba(255,255,255,0.04)'),
+                  }}
                 >
-                  <View style={styles.dealerOptionTop}>
-                    <Text style={[styles.dealerOptionName, isSelected && styles.dealerOptionNameSelected]}>
-                      {d.dealerName}
+                  <View
+                    style={{
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 5,
+                      backgroundColor: isSelected
+                        ? (isLight ? '#DC2626' : '#EF4444')
+                        : (isLight ? '#DBEAFE' : 'rgba(59,130,246,0.18)'),
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '800',
+                        color: isSelected ? '#FFFFFF' : (isLight ? '#1D4ED8' : '#60A5FA'),
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {d.uniqueCode}
                     </Text>
-                    <View style={styles.codeTag}>
-                      <Text style={styles.codeTagText}>{d.uniqueCode}</Text>
-                    </View>
                   </View>
-                  <Text style={styles.dealerOptionTerms}>{d.billingCycle || '30-Day Commercial Credit'}</Text>
-                  {d.contactPerson && (
-                    <Text style={styles.dealerOptionContact}>Rep: {d.contactPerson} ({d.contactNumber || '-'})</Text>
-                  )}
+                  <Text
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: isSelected ? '800' : '600',
+                      color: isSelected
+                        ? (isLight ? '#991B1B' : '#FCA5A5')
+                        : (isLight ? '#0F172A' : '#E2E8F0'),
+                    }}
+                    numberOfLines={1}
+                  >
+                    {d.dealerName}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+          </View>
         )}
       </View>
 
@@ -769,7 +804,9 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
                     <Text style={styles.inputLabel}>Select Payment Mode</Text>
                   </View>
                   <View style={styles.modesRow}>
-                    {availablePaymodes.map((m) => {
+                    {availablePaymodes
+                      .filter((m) => !String(m.id || m.label || '').toUpperCase().includes('CREDIT'))
+                      .map((m) => {
                       const isM = paymentMode === m.id;
                       return (
                         <TouchableOpacity
@@ -800,7 +837,7 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
                   <Text style={styles.inputLabel}>Reference / Transaction No. (Optional)</Text>
                   <TextInput
                     style={styles.textInputBox}
-                    placeholder="e.g. UEN PayNow Ref / Auth Code / Cheque #"
+                    placeholder="Enter reference / transaction number"
                     placeholderTextColor={isLight ? '#94A3B8' : '#64748B'}
                     value={referenceNo}
                     onChangeText={setReferenceNo}
@@ -811,7 +848,7 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
                   <Text style={styles.inputLabel}>Notes / Remarks (Optional)</Text>
                   <TextInput
                     style={styles.textInputBox}
-                    placeholder="e.g. November monthly commercial settlement"
+                    placeholder="Enter notes / remarks"
                     placeholderTextColor={isLight ? '#94A3B8' : '#64748B'}
                     value={remarks}
                     onChangeText={setRemarks}
@@ -1613,16 +1650,20 @@ const getStyles = (isLight: boolean) => StyleSheet.create({
   modesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
+    gap: 8,
+    marginTop: 4,
   },
   modeBtn: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 105,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
+    gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 10,
     backgroundColor: isLight ? '#F8FAFC' : 'rgba(255,255,255,0.04)',
     borderWidth: 1.5,
     borderColor: isLight ? '#E2E8F0' : 'rgba(255,255,255,0.08)',
@@ -1632,9 +1673,9 @@ const getStyles = (isLight: boolean) => StyleSheet.create({
     borderColor: isLight ? '#10B981' : '#22C55E',
   },
   modeBtnText: {
-    fontSize: 11,
-    color: isLight ? '#64748B' : '#94A3B8',
-    fontWeight: '600',
+    fontSize: 11.5,
+    color: isLight ? '#475569' : '#94A3B8',
+    fontWeight: '700',
   },
   modeBtnTextActive: {
     color: isLight ? '#047857' : '#22C55E',

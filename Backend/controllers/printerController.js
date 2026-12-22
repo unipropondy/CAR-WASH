@@ -98,7 +98,9 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   const fullPkgName = String(order.selectedPackage?.name || order.packageName || 'Express Foam Wash')
     .replace(/\s*\([ÀA]\s*La\s*Carte\)/gi, '')
     .trim();
-  const gstRate = Number(company.GSTPercentage || 0);
+  const gstRate = Number(
+    order.gstPercent ?? order.GSTPercent ?? order.GSTPercentage ?? company.GSTPercentage ?? 0
+  );
 
   // Parse À La Carte services string e.g. "Vomit & Odour Removal ($80.00), Interior Wipe-Down ($10.00)"
   const rawAdditionalStr = String(order.additionalServices || order.AdditionalServices || '').trim();
@@ -116,13 +118,16 @@ function buildEscPosReceipt(order, printerName, company = {}) {
 
   const isAlaCarteOnly = fullPkgName.toLowerCase().includes('additional service') && parsedAddons.length > 0;
   const rawPkgPrice = order.packagePrice ?? order.PackagePrice;
+  const rawOrderGst = order.gstAmount ?? order.GSTAmount;
   const pkgPriceVal = isAlaCarteOnly
     ? 0
     : rawPkgPrice != null
       ? Number(rawPkgPrice)
-      : Math.max(0, Number(order.totalAmount || 0) - Number(order.gstAmount || 0) - additionalAmt);
+      : Math.max(0, Number(order.totalAmount ?? order.TotalAmount ?? 0) - Number(rawOrderGst || 0) - additionalAmt);
   const baseVal = Number((pkgPriceVal + additionalAmt).toFixed(2));
-  const gstVal = Number(order.gstAmount != null ? order.gstAmount : ((baseVal * gstRate) / 100).toFixed(2));
+  const gstVal = Number(
+    rawOrderGst != null ? Number(rawOrderGst) : Number(((baseVal * gstRate) / 100).toFixed(2))
+  );
   const rawTotal = order.totalAmount != null ? order.totalAmount : order.TotalAmount;
   const origVal = Math.max(
     Number(order.originalAmount ?? order.OriginalAmount ?? 0),
@@ -153,7 +158,8 @@ function buildEscPosReceipt(order, printerName, company = {}) {
   // 6. Financial Breakdown - Base Amount, GST Amount, Discount, and Final Payable Amount
   text += padLine('Base Amount:', formatAmt(baseVal)) + LF;
   if (gstRate > 0 || gstVal > 0) {
-    text += padLine(`GST (${gstRate}%):`, formatAmt(gstVal)) + LF;
+    const gstLabel = gstRate > 0 ? `GST (${gstRate}%):` : 'GST:';
+    text += padLine(gstLabel, formatAmt(gstVal)) + LF;
   }
   if (discVal > 0.001 || appliedPromo) {
     text += padLine('Discount:', `-${formatAmt(discVal).trim()}`) + LF;

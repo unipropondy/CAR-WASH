@@ -411,6 +411,11 @@ export const Page5PaymentScreen: React.FC<Page5PaymentScreenProps> = ({
                 <Text style={[styles.summaryPrice, { color: kioskTheme.primary }]}>
                   ${total.toFixed(2)}
                 </Text>
+                {gstPercent > 0 || gstAmount > 0 ? (
+                  <Text style={styles.summaryGst}>
+                    {gstPercent > 0 ? `Incl. GST (${gstPercent}%): $${gstAmount.toFixed(2)}` : `Incl. GST: $${gstAmount.toFixed(2)}`}
+                  </Text>
+                ) : null}
                 {promoDiscountAmount > 0 ? (
                   <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D', marginTop: 1 }}>
                     {appliedPromoCode ? `${appliedPromoCode} ` : ''}-${promoDiscountAmount.toFixed(2)}

@@ -811,6 +811,28 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 </>
               ) : null}
 
+              {gstRate > 0 || gstAmt > 0 ? (
+                <>
+                  <View style={styles.summaryDivider} />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
+                      Subtotal
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
+                      ${subTotal.toFixed(2)}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
+                      {gstRate > 0 ? `GST (${gstRate}%)` : 'GST'}
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
+                      ${gstAmt.toFixed(2)}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+
               {appliedPromo?.valid && discountAmount > 0 ? (
                 <>
                   <View style={styles.summaryDivider} />

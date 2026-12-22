@@ -119,6 +119,7 @@ export const PosCustomerHistoryView: React.FC<PosCustomerHistoryViewProps> = ({
   refreshTrigger,
 }) => {
   const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [expandedVehicles, setExpandedVehicles] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -512,59 +513,94 @@ export const PosCustomerHistoryView: React.FC<PosCustomerHistoryViewProps> = ({
   return (
     <View style={styles.container}>
       {/* 1. FOUR KPI SCORECARDS */}
-      <View style={styles.headerCard}>
-        <View style={styles.kpiGrid}>
-          {/* Card 1: Total Unique Profiles */}
-          <View style={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLabel}>TOTAL PROFILES</Text>
-              <View style={[styles.kpiIconWrap, { backgroundColor: '#EFF6FF' }]}>
-                <Ionicons name="people-outline" size={16} color="#2563EB" />
+      <View style={styles.kpiGrid}>
+        {[
+          {
+            label: 'Total Profiles',
+            value: String(totalCustomersCount),
+            sub: `${customerOnlyCount} Customers • ${dealerOnlyCount} Dealers`,
+            icon: 'people',
+            badgeBg: '#2563EB',
+            tint: '#EFF6FF',
+            color: '#1D4ED8',
+          },
+          {
+            label: 'Total Washes',
+            value: String(totalWashesCount),
+            sub: 'Wash orders in selected period',
+            icon: 'water',
+            badgeBg: '#059669',
+            tint: '#ECFDF5',
+            color: '#047857',
+          },
+          {
+            label: 'Total Spend',
+            value: formatCurrency(totalRevenue),
+            sub: `Avg ${formatCurrency(averageCustomerSpend)} per profile`,
+            icon: 'cash',
+            badgeBg: '#D97706',
+            tint: '#FFFBEB',
+            color: '#B45309',
+          },
+          {
+            label: 'Repeat Customers',
+            value: `${repeatCustomerCount}`,
+            badge: `${repeatRate}%`,
+            sub: 'Customers with 2+ visits',
+            icon: 'repeat',
+            badgeBg: '#DC2626',
+            tint: '#FEF2F2',
+            color: '#B91C1C',
+          },
+        ].map((item) => (
+          <View
+            key={item.label}
+            style={{
+              flex: 1,
+              minWidth: 210,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              overflow: 'hidden',
+              shadowColor: '#0F172A',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.04,
+              shadowRadius: 6,
+              elevation: 1,
+            }}
+          >
+            <View style={{ padding: 15, flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+              <View
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  backgroundColor: item.badgeBg,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name={item.icon as any} size={20} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B', marginBottom: 2 }}>
+                  {item.label}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+                    {item.value}
+                  </Text>
+                  {item.badge ? (
+                    <View style={{ backgroundColor: item.tint, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: item.color }}>{item.badge}</Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
             </View>
-            <Text style={styles.kpiValue}>{totalCustomersCount}</Text>
-            <Text style={styles.kpiFootnote}>{customerOnlyCount} Customers • {dealerOnlyCount} Dealers</Text>
           </View>
-
-          {/* Card 2: Total Completed Washes */}
-          <View style={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLabel}>TOTAL WASHES</Text>
-              <View style={[styles.kpiIconWrap, { backgroundColor: '#ECFDF5' }]}>
-                <Ionicons name="water-outline" size={16} color="#059669" />
-              </View>
-            </View>
-            <Text style={styles.kpiValue}>{totalWashesCount}</Text>
-            <Text style={styles.kpiFootnote}>Total wash orders in selected period</Text>
-          </View>
-
-          {/* Card 3: Total Reconciled Revenue */}
-          <View style={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLabel}>TOTAL SPEND</Text>
-              <View style={[styles.kpiIconWrap, { backgroundColor: '#FFFBEB' }]}>
-                <Ionicons name="cash-outline" size={16} color="#D97706" />
-              </View>
-            </View>
-            <Text style={styles.kpiValue}>{formatCurrency(totalRevenue)}</Text>
-            <Text style={styles.kpiFootnote}>Avg {formatCurrency(averageCustomerSpend)} per profile</Text>
-          </View>
-
-          {/* Card 4: Repeat Customer Loyalty */}
-          <View style={styles.kpiCard}>
-            <View style={styles.kpiTopRow}>
-              <Text style={styles.kpiLabel}>REPEAT CUSTOMERS</Text>
-              <View style={[styles.kpiIconWrap, { backgroundColor: '#FEF2F2' }]}>
-                <Ionicons name="repeat-outline" size={16} color="#ED0712" />
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-              <Text style={styles.kpiValue}>{repeatCustomerCount}</Text>
-              <Text style={styles.kpiValueSub}>({repeatRate}%)</Text>
-            </View>
-            <Text style={styles.kpiFootnote}>Customers with 2+ car wash visits</Text>
-          </View>
-        </View>
+        ))}
       </View>
 
       {/* 3. CONTROLS BAR: SEARCH & TABS */}
@@ -1027,23 +1063,63 @@ export const PosCustomerHistoryView: React.FC<PosCustomerHistoryViewProps> = ({
                     </View>
 
                     {/* Vehicle Plates Associated */}
-                    <View style={styles.vehicleSection}>
+                    <View style={[styles.vehicleSection, { flex: 1 }]}>
                       <Text style={styles.sectionMiniLabel}>
                         {isDealer ? 'FLEET VEHICLES' : 'REGISTERED VEHICLES'} ({cust.vehicles.length})
                       </Text>
                       <View style={styles.plateBadgeList}>
-                        {cust.vehicles.map((v, i) => (
-                          <View key={i} style={styles.custPlateBadge}>
-                            <Ionicons name="car-sport" size={12} color="#0F172A" />
-                            <Text style={styles.custPlateText}>{v.plate}</Text>
-                            <Text style={styles.custPlateType}>• {v.type}</Text>
-                          </View>
-                        ))}
+                        {(() => {
+                          const MAX_VISIBLE = 4;
+                          const cardKey = `${cust.id || cust.customerName || idx}`;
+                          const isExpanded = Boolean(expandedVehicles[cardKey]);
+                          const visibleVehicles = isExpanded ? cust.vehicles : cust.vehicles.slice(0, MAX_VISIBLE);
+                          const hiddenCount = Math.max(0, cust.vehicles.length - MAX_VISIBLE);
+                          return (
+                            <>
+                              {visibleVehicles.map((v, i) => (
+                                <View key={i} style={styles.custPlateBadge}>
+                                  <Ionicons name="car-sport" size={12} color="#0F172A" />
+                                  <Text style={styles.custPlateText}>{v.plate}</Text>
+                                  <Text style={styles.custPlateType}>• {v.type}</Text>
+                                </View>
+                              ))}
+                              {hiddenCount > 0 && (
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    setExpandedVehicles((prev) => ({
+                                      ...prev,
+                                      [cardKey]: !prev[cardKey],
+                                    }))
+                                  }
+                                  activeOpacity={0.75}
+                                  style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 5,
+                                    borderRadius: 7,
+                                    backgroundColor: isDealer ? '#EFF6FF' : '#FEF2F2',
+                                    borderWidth: 1,
+                                    borderColor: isDealer ? '#BFDBFE' : '#FECACA',
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: '800',
+                                      color: isDealer ? '#1D4ED8' : '#DC2626',
+                                    }}
+                                  >
+                                    {isExpanded ? 'Show less' : `+${hiddenCount} more`}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                            </>
+                          );
+                        })()}
                       </View>
                     </View>
 
                     {/* Footer Info & Action */}
-                    <View style={styles.cardFooter}>
+                    <View style={[styles.cardFooter, { marginTop: 'auto' }]}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.footerServiceLabel}>LATEST SERVICE</Text>
                         <Text style={styles.footerServiceName} numberOfLines={1}>
@@ -1612,6 +1688,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     flexWrap: 'wrap',
+    marginBottom: 16,
   },
   kpiCard: {
     flex: 1,

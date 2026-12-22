@@ -995,12 +995,12 @@ async function getHistory(req, res) {
 
     const data = await Promise.all(
       result.recordset.map(async (row) => {
-        // If the business day is currently OPEN, calculate live real-time metrics from CarWashOrder
-        // so total washes, gross sales, payment mix, and tender stats are completely accurate.
-        if (row.DayStatus === 'OPEN') {
+        // Calculate live metrics from CarWashOrder for OPEN days, AND for any CLOSED day
+        // whose stored snapshot is still 0/missing (e.g. closed via Settlement Day End).
+        if (row.DayStatus === 'OPEN' || !row.TotalOrders || Number(row.TotalOrders) === 0) {
           try {
             const liveMetrics = await calculateDayMetrics(pool, row.DayId);
-            if (liveMetrics) {
+            if (liveMetrics && (row.DayStatus === 'OPEN' || liveMetrics.totalOrders > 0)) {
               // Asynchronously keep CarWashDayMaster in sync with live counts
               pool.request()
                 .input('dayId', sql.Int, row.DayId)
@@ -1023,7 +1023,7 @@ async function getHistory(req, res) {
                       OnlineSales = @onlineSales,
                       OtherSales = @otherSales,
                       UpdatedDate = GETDATE()
-                  WHERE DayId = @dayId AND DayStatus = 'OPEN';
+                  WHERE DayId = @dayId;
                 `).catch(() => {});
 
               return {
@@ -1032,8 +1032,8 @@ async function getHistory(req, res) {
                 dayStatus: row.DayStatus,
                 openingCash: Number(row.OpeningCash || 0),
                 closingCash: row.ClosingCash != null ? Number(row.ClosingCash) : null,
-                expectedCash: liveMetrics.expectedCash,
-                cashDifference: null,
+                expectedCash: row.DayStatus === 'CLOSED' && row.ExpectedCash != null ? Number(row.ExpectedCash) : liveMetrics.expectedCash,
+                cashDifference: row.DayStatus === 'CLOSED' && row.CashDifference != null ? Number(row.CashDifference) : null,
                 totalOrders: liveMetrics.totalOrders,
                 totalSales: liveMetrics.totalSales,
                 totalCustomerSales: liveMetrics.totalCustomerSales,

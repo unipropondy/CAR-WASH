@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, Platform, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../auth/store/authStore';
+import { fetchCashDrawerConfig } from '../../../services/cashDrawerApi';
 import {
   CompanySettings,
   getCachedCompanySettings,
@@ -10,7 +11,7 @@ import {
   getCompanyLogoUrl,
 } from '../../../services/companySettingsApi';
 
-export type PosNavTab = 'ORDERS' | 'BAYS' | 'CUSTOMERS' | 'DEALERS' | 'HISTORY' | 'SETTLEMENT' | 'REPORTS' | 'SETTINGS';
+export type PosNavTab = 'ORDERS' | 'BAYS' | 'CUSTOMERS' | 'DEALERS' | 'HISTORY' | 'SETTLEMENT' | 'CASH_DRAWER' | 'REPORTS' | 'SETTINGS';
 
 interface PosSidebarProps {
   activeTab: PosNavTab;
@@ -247,6 +248,19 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
   const permissions = useAuthStore((state) => state.permissions);
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const hasConfiguredPerms = Object.keys(permissions || {}).length > 0;
+  const [cashDrawerEnabled, setCashDrawerEnabled] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchCashDrawerConfig()
+      .then((cfg) => {
+        if (active) setCashDrawerEnabled(Boolean(cfg.isEnabled));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   const allNavItems: { id: PosNavTab; label: string; screenCode: string }[] = [
     { id: 'ORDERS', label: 'Orders', screenCode: 'POS_ORDERS' },
@@ -255,13 +269,24 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
     { id: 'DEALERS', label: 'Dealers', screenCode: 'POS_DEALERS' },
     { id: 'HISTORY', label: 'History', screenCode: 'POS_HISTORY' },
     { id: 'SETTLEMENT', label: 'Settlement', screenCode: 'POS_REPORTS' },
+    ...(cashDrawerEnabled ? [{ id: 'CASH_DRAWER' as PosNavTab, label: 'Cash Drawer', screenCode: 'POS_REPORTS' }] : []),
     { id: 'REPORTS', label: 'Reports', screenCode: 'POS_REPORTS' },
     { id: 'SETTINGS', label: 'Settings', screenCode: 'POS_SETTINGS' },
   ];
 
-  const navItems = hasConfiguredPerms
+  const user = useAuthStore((state) => state.user);
+  const groupCode = String(user?.userGroupCode || '').trim().toUpperCase();
+  const isPrivileged = groupCode === 'ADMIN' || groupCode === 'OWNER';
+
+  const filteredNavItems = hasConfiguredPerms
     ? allNavItems.filter((item) => hasPermission(item.screenCode, 'canView'))
     : allNavItems;
+
+  // Never render an empty sidebar (e.g. when a group only has BO_* rows or permissions haven't loaded yet)
+  const navItems =
+    isPrivileged || filteredNavItems.length === 0
+      ? allNavItems
+      : filteredNavItems;
 
   const handleKioskClick = () => {
     if (onSwitchToKiosk) {
@@ -292,6 +317,8 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
         return <Ionicons name="time-outline" size={18} color={iconColor} />;
       case 'SETTLEMENT':
         return <Ionicons name="calculator-outline" size={18} color={iconColor} />;
+      case 'CASH_DRAWER':
+        return <Ionicons name="cash-outline" size={18} color={iconColor} />;
       case 'REPORTS':
         return <Ionicons name="bar-chart-outline" size={18} color={iconColor} />;
       case 'SETTINGS':
@@ -333,8 +360,14 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
         </View>
       </View>
 
-      {/* Navigation Menu Items */}
-      <View style={styles.navList}>
+      {/* Scrollable Navigation Menu Items (works cleanly on Web & Android APK) */}
+      <ScrollView
+        style={styles.navScroll}
+        contentContainerStyle={styles.navList}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        nestedScrollEnabled
+      >
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           return (
@@ -353,7 +386,7 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* Bottom Section: Application Mode Switcher & Station Details */}
       <View style={styles.bottomSection}>
@@ -420,9 +453,9 @@ const styles = StyleSheet.create({
   sidebarContainer: {
     width: 220,
     backgroundColor: '#FFFFFF',
-    paddingVertical: 14,
+    paddingTop: Platform.OS === 'android' ? 14 : 10,
+    paddingBottom: 12,
     paddingHorizontal: 12,
-    justifyContent: 'space-between',
     borderRightWidth: 1,
     borderRightColor: '#E5E7EB',
     height: '100%',
@@ -434,8 +467,9 @@ const styles = StyleSheet.create({
   headerSection: {
     position: 'relative',
     alignItems: 'center',
-    marginBottom: 14,
-    zIndex: 1,
+    marginBottom: 10,
+    flexShrink: 0,
+    zIndex: 2,
   },
   closeBtn: {
     position: 'absolute',
@@ -460,14 +494,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   logoBadgeContainer: {
-    width: 48,
-    height: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     overflow: 'hidden',
     backgroundColor: '#000000',
     borderWidth: 1.5,
     borderColor: '#E60012',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   logoBadge: {
     width: '100%',
@@ -480,16 +514,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
 
-  // Navigation Items
+  // Navigation Items (scrollable container)
+  navScroll: {
+    flex: 1,
+    zIndex: 2,
+  },
   navList: {
-    gap: 7,
-    flexShrink: 0,
-    zIndex: 1,
+    gap: 6,
+    paddingVertical: 4,
+    paddingBottom: 10,
   },
   navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8.5,
+    paddingVertical: 6.5,
     paddingHorizontal: 12,
     borderRadius: 8,
     gap: 10,
@@ -521,10 +559,10 @@ const styles = StyleSheet.create({
 
   // Bottom Section
   bottomSection: {
-    marginTop: 'auto',
-    paddingTop: 10,
-    gap: 8,
-    zIndex: 1,
+    flexShrink: 0,
+    paddingTop: 8,
+    gap: 6,
+    zIndex: 2,
   },
 
   // Application Mode Card

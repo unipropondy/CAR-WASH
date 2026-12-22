@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { PosSidebar, PosNavTab } from '../components/PosSidebar';
+import { CashDrawerScreen } from './CashDrawerScreen';
 import { PosTopNavbar } from '../components/PosTopNavbar';
 import { OrderQueueTable, FilterTabKey } from '../components/OrderQueueTable';
 import { BayOverviewCards } from '../components/BayOverviewCards';
@@ -1044,6 +1045,8 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             ? 'SALES ANALYTICS 📊'
             : activeTab === 'SETTINGS'
             ? 'Settings'
+            : activeTab === 'CASH_DRAWER'
+            ? 'Cash Drawer'
             : selectedHistoryDay
             ? 'Orders (History)'
             : "Today's orders"
@@ -1057,6 +1060,8 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             ? 'Immutable shift records, sales telemetry, and completed wash orders'
             : activeTab === 'BAYS'
             ? 'Physical wash bays & layout mapping'
+            : activeTab === 'CASH_DRAWER'
+            ? 'Manual drawer access & activity audit'
             : activeTab === 'REPORTS'
             ? 'Real-time insights for better sales analytics 🚀'
             : activeTab === 'ORDERS'
@@ -1372,6 +1377,11 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
             cashierName={cashierName}
             onBack={() => handleSelectTab('ORDERS')}
             onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+          />
+        ) : activeTab === 'CASH_DRAWER' ? (
+          <CashDrawerScreen
+            cashierName={cashierName}
+            onBack={() => handleSelectTab('ORDERS')}
           />
         ) : activeTab === 'REPORTS' ? (
           <PosReportsView
@@ -1723,11 +1733,26 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       {/* ================= MODAL: VIEW IN SERVICE ORDER ================= */}
       <Modal visible={viewModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Order Operational Details</Text>
-              <TouchableOpacity onPress={() => setViewModalVisible(false)}>
-                <Text style={styles.modalCloseText}>✕</Text>
+          <View style={[styles.modalBox, { maxWidth: 480, borderRadius: 18, overflow: 'hidden' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', backgroundColor: '#FFFFFF' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="receipt-outline" size={18} color={RED_BAY_COLORS.primary} />
+                </View>
+                <View>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>Order Operational Details</Text>
+                  {selectedOrderForView && (
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: RED_BAY_COLORS.primary, marginTop: 1 }}>
+                      #{selectedOrderForView.orderNumber}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setViewModalVisible(false)}
+                style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="close" size={18} color="#64748B" />
               </TouchableOpacity>
             </View>
 
@@ -1741,45 +1766,52 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                 (selectedOrderForView.payMode && selectedOrderForView.payMode.trim().toUpperCase() === 'CREDIT') ||
                 selectedOrderForView.paymentStatus === 'CREDIT'
               );
+              const isCancelledView = selectedOrderForView.statusCode === 80 || selectedOrderForView.paymentStatus === 'CANCELLED';
 
               return (
                 <ScrollView
-                  style={{ maxHeight: 520 }}
-                  contentContainerStyle={{ paddingBottom: 12 }}
+                  style={{ maxHeight: 540 }}
+                  contentContainerStyle={{ padding: 20, gap: 14 }}
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 >
-                  <View style={styles.viewBody}>
-                    {selectedOrderForView.assignedBayName && (
-                      <View style={styles.inServiceBadge}>
-                        <Text style={styles.inServiceBadgeText}>
-                          ASSIGNED: {selectedOrderForView.assignedBayName}
+                  {selectedOrderForView.assignedBayName && (
+                    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+                      <Ionicons name="water" size={12} color="#2563EB" />
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' }}>
+                        ASSIGNED: {selectedOrderForView.assignedBayName}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Order Info Card */}
+                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, overflow: 'hidden' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Customer</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                        {selectedOrderForView.customerName} ({isDealerForView ? 'Dealer' : (selectedOrderForView.customerMobile || 'Kiosk')})
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Vehicle</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={{ backgroundColor: '#E2E8F0', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{selectedOrderForView.vehiclePlate}</Text>
+                        </View>
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#475569' }}>
+                          {selectedOrderForView.vehicleTypeName || 'Sedan'}
                         </Text>
                       </View>
-                    )}
-
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Order No:</Text>
-                    <Text style={[styles.viewVal, { fontWeight: '900', color: RED_BAY_COLORS.primary }]}>
-                      #{selectedOrderForView.orderNumber}
-                    </Text>
-                  </View>
-
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Customer:</Text>
-                    <Text style={styles.viewVal}>
-                      {selectedOrderForView.customerName} ({isDealerForView ? 'Dealer' : (selectedOrderForView.customerMobile || 'Kiosk')})
-                    </Text>
-                  </View>
-
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Vehicle Plate:</Text>
-                    <Text style={styles.viewVal}>{selectedOrderForView.vehiclePlate} ({selectedOrderForView.vehicleTypeName || 'Sedan'})</Text>
-                  </View>
-
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Package:</Text>
-                    <Text style={styles.viewVal}>{selectedOrderForView.packageName} ({selectedOrderForView.serviceCategoryName || 'Car Wash'})</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 12 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Package</Text>
+                      <Text style={{ flex: 1, textAlign: 'right', fontSize: 13, fontWeight: '700', color: '#0F172A' }} numberOfLines={2}>
+                        {selectedOrderForView.packageName}
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#64748B' }}>
+                          {` • ${selectedOrderForView.serviceCategoryName || 'Car Wash'}`}
+                        </Text>
+                      </Text>
+                    </View>
                   </View>
 
                   {(Boolean(selectedOrderForView.additionalServices) ||
@@ -1788,9 +1820,9 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       selectedOrderForView.statusCode !== 80 &&
                       selectedOrderForView.paymentStatus !== 'CANCELLED' &&
                       (selectedOrderForView.paymentStatus === 'PAID' || isCreditForView))) && (
-                    <View style={[styles.viewInfoRow, { alignItems: 'flex-start', flexDirection: 'column', gap: 6 }]}>
+                    <View style={{ gap: 8 }}>
                       <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={styles.viewLabel}>À La Carte Add-ons:</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155' }}>À La Carte Add-ons</Text>
                         {selectedOrderForView.statusCode !== 70 &&
                           selectedOrderForView.statusCode !== 80 &&
                           selectedOrderForView.paymentStatus !== 'CANCELLED' &&
@@ -1801,8 +1833,8 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                               alignItems: 'center',
                               gap: 4,
                               backgroundColor: '#ED0712',
-                              paddingHorizontal: 10,
-                              paddingVertical: 5,
+                              paddingHorizontal: 11,
+                              paddingVertical: 6,
                               borderRadius: 8,
                             }}
                             onPress={() => handleOpenAddServiceModal(selectedOrderForView, 'SELECT')}
@@ -1920,28 +1952,37 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                     </View>
                   )}
 
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Payment Mode:</Text>
-                    <Text style={[styles.viewVal, isCreditForView && { color: '#1D4ED8', fontWeight: '800' }]}>
-                      {isCreditForView ? 'CREDIT (ACCOUNT)' : (selectedOrderForView.payMode || 'CASH')}
-                    </Text>
-                  </View>
-
-                  <View style={styles.viewInfoRow}>
-                    <Text style={styles.viewLabel}>Payment Status:</Text>
-                    <Text style={[
-                      styles.viewVal, 
-                      { 
-                        color: (selectedOrderForView.statusCode === 80 || selectedOrderForView.paymentStatus === 'CANCELLED')
-                          ? '#DC2626'
-                          : (isCreditForView ? '#1D4ED8' : (selectedOrderForView.paymentStatus === 'PAID' ? '#059669' : '#D97706')), 
-                        fontWeight: '800' 
-                      }
-                    ]}>
-                      {(selectedOrderForView.statusCode === 80 || selectedOrderForView.paymentStatus === 'CANCELLED')
-                        ? 'CANCELLED'
-                        : (isCreditForView ? 'CREDIT (AUTHORIZED)' : selectedOrderForView.paymentStatus)} ($ {selectedOrderForView.totalAmount.toFixed(2)})
-                    </Text>
+                  {/* Payment Summary Strip */}
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 11, paddingHorizontal: 13, paddingVertical: 10 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.4 }}>PAYMENT MODE</Text>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: isCreditForView ? '#1D4ED8' : '#0F172A', marginTop: 2 }}>
+                        {isCreditForView ? 'CREDIT (ACCOUNT)' : (selectedOrderForView.payMode || 'CASH')}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flex: 1.2,
+                        backgroundColor: isCancelledView ? '#FEF2F2' : (isCreditForView ? '#EFF6FF' : (selectedOrderForView.paymentStatus === 'PAID' ? '#ECFDF5' : '#FFFBEB')),
+                        borderWidth: 1,
+                        borderColor: isCancelledView ? '#FECACA' : (isCreditForView ? '#BFDBFE' : (selectedOrderForView.paymentStatus === 'PAID' ? '#A7F3D0' : '#FDE68A')),
+                        borderRadius: 11,
+                        paddingHorizontal: 13,
+                        paddingVertical: 10,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748B', letterSpacing: 0.4 }}>STATUS & TOTAL</Text>
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: '800',
+                          marginTop: 2,
+                          color: isCancelledView ? '#DC2626' : (isCreditForView ? '#1D4ED8' : (selectedOrderForView.paymentStatus === 'PAID' ? '#059669' : '#D97706')),
+                        }}
+                      >
+                        {isCancelledView ? 'CANCELLED' : (isCreditForView ? 'CREDIT' : selectedOrderForView.paymentStatus)} • ${selectedOrderForView.totalAmount.toFixed(2)}
+                      </Text>
+                    </View>
                   </View>
 
                   <View style={styles.viewActions}>
@@ -2086,7 +2127,6 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                       </View>
                     )}
                   </View>
-                </View>
               </ScrollView>
             );
             })()}

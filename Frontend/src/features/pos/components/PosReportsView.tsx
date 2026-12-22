@@ -2366,7 +2366,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
             { label: 'Total Sales', value: (summary as any).grossSales ?? (summary as any).totalSales ?? summary.totalRevenue ?? 0, sub: 'Gross completed & active', icon: 'receipt', color: '#DC2626', tint: '#FEF2F2', badgeBg: '#DC2626' },
             { label: 'Discount Sales', value: (summary as any).totalDiscount ?? 0, sub: `${(summary as any).discountedOrdersCount ?? 0} discounted order(s)`, icon: 'pricetag', color: '#7C3AED', tint: '#F5F3FF', badgeBg: '#7C3AED' },
             { label: 'Net Sales', value: (summary as any).netSales ?? summary.totalNetRevenue ?? 0, sub: 'After discount & excl. GST', icon: 'trending-up', color: '#059669', tint: '#ECFDF5', badgeBg: '#059669' },
-            { label: 'Paid Sales', value: (summary as any).paidSales ?? 0, sub: 'Collected (Cash / Card / Settled)', icon: 'checkmark-done', color: '#0D9488', tint: '#F0FDFA', badgeBg: '#0D9488' },
+            { label: 'GST', value: (summary as any).totalGSTAmount ?? (summary as any).gst ?? 0, sub: 'Total GST collected', icon: 'calculator', color: '#2563EB', tint: '#EFF6FF', badgeBg: '#2563EB' },
             { label: 'Dealer Credit Outstanding', value: (summary as any).dealerCreditOutstanding ?? 0, sub: 'Unpaid dealer credit bills', icon: 'business', color: '#D97706', tint: '#FFFBEB', badgeBg: '#D97706' },
             { label: 'Total Outstanding Amount', value: (summary as any).totalOutstandingAmount ?? 0, sub: 'Total unpaid balance', icon: 'wallet', color: '#BE123C', tint: '#FFF1F2', badgeBg: '#BE123C' },
           ].map((item) => (

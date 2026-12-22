@@ -44,6 +44,7 @@ export const POS_ROUTES = [
   '/dashboard',
   '/orders',
   '/settlement',
+  '/cash-drawer',
   '/reports',
   '/bays',
   '/settings',
@@ -189,6 +190,9 @@ function AppContent() {
       case 'SETTLEMENT':
         navigate('/settlement');
         break;
+      case 'CASH_DRAWER':
+        navigate('/cash-drawer');
+        break;
       case 'REPORTS':
         navigate('/reports');
         break;
@@ -215,6 +219,7 @@ function AppContent() {
   // Determine current POS tab from pathname
   const getPosTab = (): PosNavTab => {
     if (location.pathname === '/settlement') return 'SETTLEMENT';
+    if (location.pathname === '/cash-drawer') return 'CASH_DRAWER';
     if (location.pathname === '/reports') return 'REPORTS';
     if (location.pathname === '/bays') return 'BAYS';
     if (location.pathname === '/settings') return 'SETTINGS';
