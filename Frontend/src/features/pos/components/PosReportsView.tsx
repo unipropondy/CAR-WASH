@@ -4147,7 +4147,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ minWidth: '100%' }}
               >
-                <View style={{ width: '100%', minWidth: 520 }}>
+                <View style={{ width: '100%' }}>
                   {/* Table Header: Exactly 5 Columns (ORDER NO, NAME, VEHICLE, AMOUNT, ACTION) */}
                   <View style={styles.tableHeaderRow}>
                     <Text style={[styles.thText, styles.tableColOrderNo]}>ORDER NO</Text>
@@ -7738,30 +7738,31 @@ const styles = StyleSheet.create({
   },
   // Unified Table Column Styles
   tableColOrderNo: {
-    width: 85,
+    width: 78,
     flexShrink: 0,
     justifyContent: 'center',
   },
   tableColName: {
-    flex: 1,
-    minWidth: 140,
+    width: 175,
     paddingHorizontal: 6,
-    flexShrink: 1,
+    paddingRight: 10,
+    flexShrink: 0,
     overflow: 'hidden',
   },
   tableColVehicle: {
-    width: 125,
+    width: 112,
     flexShrink: 0,
     justifyContent: 'center',
-    paddingRight: 6,
+    paddingRight: 8,
+    overflow: 'hidden',
   },
   tableColAmount: {
-    width: 85,
+    width: 80,
     flexShrink: 0,
     justifyContent: 'center',
   },
   tableColAction: {
-    width: 75,
+    width: 68,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
@@ -7859,7 +7860,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     alignSelf: 'flex-start',
-    maxWidth: 134,
+    maxWidth: '100%',
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.1)' } as any) : {}),
   },
@@ -7886,7 +7887,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     alignSelf: 'flex-start',
-    maxWidth: 134,
+    maxWidth: '100%',
     overflow: 'hidden',
   },
   walkinPlateText: {

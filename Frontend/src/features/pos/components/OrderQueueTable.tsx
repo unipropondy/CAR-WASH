@@ -841,6 +841,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       key={order.id || order.orderNumber || idx}
                       style={[
                         styles.tableRow,
+                        idx % 2 === 1 ? { backgroundColor: '#FAFBFD' } : null,
                         isHovered ? styles.tableRowHover : null,
                         isOverdue ? styles.tableRowOverdue : null,
                         Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
@@ -852,9 +853,10 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       // @ts-ignore
                       onMouseLeave={() => setHoveredRow(null)}
                     >
-                      {/* 1. ORDER NO: Crisp ticket ID */}
+                      {/* 1. ORDER NO: Crisp ticket ID with red accent strip */}
                       <View style={{ width: '10%', justifyContent: 'center' }}>
                         <View style={styles.orderIdChip}>
+                          <View style={styles.orderIdAccent} />
                           <Text style={styles.orderIdText} numberOfLines={1}>
                             {formatOrderNo(order.orderNumber)}
                           </Text>
@@ -896,10 +898,11 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                         })()}
                       </View>
 
-                      {/* 3. VEHICLE: Crisp license plate pill */}
+                      {/* 3. VEHICLE: Clean license-plate tag with blue accent strip */}
                       <View style={[styles.vehicleCell, { width: '12%' }]}>
-                        <View style={styles.platePill}>
-                          <Text style={styles.plateText} numberOfLines={1}>
+                        <View style={styles.plateTag}>
+                          <View style={styles.plateTagStrip} />
+                          <Text style={styles.plateText} numberOfLines={1} ellipsizeMode="tail">
                             {order.vehiclePlate}
                           </Text>
                         </View>
@@ -916,7 +919,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                       {/* 5. AMOUNT: Bold $ 15.00 + CREDIT / CASH */}
                       <View style={{ width: '11%', justifyContent: 'center' }}>
                         <Text style={styles.amountBoldText} numberOfLines={1}>
-                          $ {order.totalAmount.toFixed(2)}
+                          ${order.totalAmount.toFixed(2)}
                         </Text>
                         <Text style={[styles.cashTagText, isCredit && styles.creditTagText]}>
                           {isCredit ? 'CREDIT' : (order.payMode || 'CASH')}
@@ -992,18 +995,29 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
 
                       {/* 8. WAIT: Wait duration */}
                       <View style={{ width: '6%', justifyContent: 'center' }}>
-                        <Text
+                        <View
                           style={[
-                            styles.waitText,
+                            styles.waitPill,
                             waitMins > 40
-                              ? styles.waitTextRed
+                              ? styles.waitPillRed
                               : waitMins >= 20
-                              ? styles.waitTextAmber
-                              : styles.waitTextNormal,
+                              ? styles.waitPillAmber
+                              : styles.waitPillNormal,
                           ]}
                         >
-                          {waitTextDisplay}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.waitText,
+                              waitMins > 40
+                                ? styles.waitTextRed
+                                : waitMins >= 20
+                                ? styles.waitTextAmber
+                                : styles.waitTextNormal,
+                            ]}
+                          >
+                            {waitTextDisplay}
+                          </Text>
+                        </View>
                       </View>
 
                       {/* 9. ACTION: View Button + Cancel + Clock */}
@@ -1014,6 +1028,7 @@ export const OrderQueueTable: React.FC<OrderQueueTableProps> = ({
                           activeOpacity={0.85}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
+                          <Ionicons name="eye-outline" size={13} color="#2563EB" />
                           <Text style={styles.viewBtnText}>View</Text>
                         </TouchableOpacity>
 
@@ -1107,10 +1122,10 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer', transition: 'all 0.15s ease' } as any) : {}),
   },
   filterPillActive: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
     ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0 4px 12px -2px rgba(15, 23, 42, 0.25)' } as any)
+      ? ({ boxShadow: '0 4px 12px -2px rgba(220, 38, 38, 0.28)' } as any)
       : { elevation: 2 }),
   },
   filterPillText: {
@@ -1225,18 +1240,23 @@ const styles = StyleSheet.create({
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 13,
+    paddingVertical: 12,
     paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 13,
+    marginBottom: 7,
     ...(Platform.OS === 'web'
-      ? ({ transition: 'background-color 0.15s ease' } as any)
+      ? ({
+          transition: 'all 0.15s ease',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
+        } as any)
       : {}),
   },
   tableRowHover: {
-    backgroundColor: '#F4F7FB',
+    backgroundColor: '#F8FAFF',
+    borderColor: '#CBD5E1',
   },
   tableRowOverdue: {
     backgroundColor: '#FFF5F5',
@@ -1335,21 +1355,28 @@ const styles = StyleSheet.create({
   },
   // ORDER Column
   orderIdChip: {
+    flexDirection: 'row',
     alignSelf: 'flex-start',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 4,
-    paddingHorizontal: 9,
+    backgroundColor: '#F8FAFC',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  orderIdAccent: {
+    width: 3.5,
+    alignSelf: 'stretch',
+    backgroundColor: '#DC2626',
   },
   orderIdText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '900',
     color: '#0F172A',
     letterSpacing: 0.4,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
   },
   // CUSTOMER Column
   customerCell: {
@@ -1397,21 +1424,48 @@ const styles = StyleSheet.create({
   // VEHICLE Column
   vehicleCell: {
     justifyContent: 'center',
+    paddingRight: 10,
+    overflow: 'hidden',
   },
-  platePill: {
+  plateTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: 7,
-    paddingVertical: 3.5,
-    paddingHorizontal: 8,
+    borderRadius: 6,
+    overflow: 'hidden',
+    maxWidth: '100%',
+  },
+  plateTagStrip: {
+    width: 4,
+    alignSelf: 'stretch',
+    backgroundColor: '#2563EB',
   },
   plateText: {
-    fontSize: 12,
-    fontWeight: '900',
+    fontSize: 11.5,
+    fontWeight: '800',
     color: '#0F172A',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
+    paddingVertical: 3.5,
+    paddingHorizontal: 7,
+    flexShrink: 1,
+  },
+  waitPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  waitPillNormal: {
+    backgroundColor: '#F1F5F9',
+  },
+  waitPillAmber: {
+    backgroundColor: '#FEF3C7',
+  },
+  waitPillRed: {
+    backgroundColor: '#FEE2E2',
   },
   vehicleModelText: {
     fontSize: 11,
@@ -1725,23 +1779,26 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   viewBtn: {
-    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#BFDBFE',
     paddingVertical: 5.5,
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     borderRadius: 999,
     ...(Platform.OS === 'web'
       ? ({
           cursor: 'pointer',
-          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+          boxShadow: '0 1px 3px rgba(37, 99, 235, 0.08)',
           transition: 'all 0.15s ease',
         } as any)
       : {}),
   },
   viewBtnText: {
-    color: '#0F172A',
-    fontWeight: '800',
+    color: '#1D4ED8',
+    fontWeight: '700',
     fontSize: 12,
   },
   historyBtn: {

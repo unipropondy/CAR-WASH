@@ -69,7 +69,8 @@ function shiftDate(isoDate: string, days: number) {
 }
 
 export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName, onBack, onToggleSidebar }) => {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const isShortScreen = height < 620;
   const isMobile = width < 600;
   const isTablet = width >= 600 && width < 1024;
   const cardMinWidth = isMobile ? '47%' : isTablet ? '30%' : 150;
@@ -461,8 +462,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.headerRight, { flexWrap: 'nowrap', alignItems: 'center' }]}
-          style={{ flexGrow: 0, maxWidth: isMobile ? '100%' : '75%' }}
+          contentContainerStyle={[styles.headerRight, { flexWrap: 'nowrap', alignItems: 'center', paddingRight: 8 }]}
+          style={{ flexGrow: 0, maxWidth: width < 960 ? '100%' : '75%' }}
         >
           {/* Unified Date Stepper */}
           <View style={styles.dateStepper}>
@@ -712,9 +713,15 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
             </View>
 
             {/* 4 & 5. Two-Column Analytics Panels */}
-            <View style={[styles.twoCol, { alignItems: 'stretch' }, isMobile && { flexDirection: 'column' }]}>
+            <View
+              style={[
+                styles.twoCol,
+                { alignItems: 'flex-start', flexWrap: 'nowrap' },
+                width < 960 && { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
+              ]}
+            >
               {/* Left: Car Wash Sales Summary */}
-              <View style={styles.panel}>
+              <View style={[styles.panel, width < 960 && { flex: 0, width: '100%' }]}>
                 <View style={styles.panelHeader}>
                   <View style={styles.panelTitleGroup}>
                     <View style={[styles.panelIconBadge, { backgroundColor: '#FFF7ED' }]}>
@@ -801,8 +808,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                   ))}
                 </View>
 
-                <View style={{ flex: 1 }} />
-                <View style={styles.summaryTotalRow}>
+                <View style={[styles.summaryTotalRow, { marginTop: 14 }]}>
                   <View>
                     <Text style={styles.summaryTotalLabel}>Net Sales</Text>
                     <Text style={styles.summaryTotalSub}>After discounts & refunds</Text>
@@ -812,7 +818,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               </View>
 
               {/* Right: Payment Summary */}
-              <View style={styles.panel}>
+              <View style={[styles.panel, width < 960 && { flex: 0, width: '100%' }]}>
                 <View style={styles.panelHeader}>
                   <View style={styles.panelTitleGroup}>
                     <View style={[styles.panelIconBadge, { backgroundColor: '#ECFDF5' }]}>
@@ -952,8 +958,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                         </View>
                       </View>
 
-                      <View style={{ flex: 1 }} />
-                      <View style={styles.expectedDrawerCard}>
+                      <View style={[styles.expectedDrawerCard, { marginTop: 14 }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                           <View style={styles.expectedDrawerIcon}>
                             <Ionicons name="wallet-outline" size={16} color="#FFFFFF" />
@@ -1107,8 +1112,14 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
             </View>
 
             {/* 7. Service-wise & Vehicle-wise Summary */}
-            <View style={[styles.twoCol, { marginTop: 14 }, isMobile && { flexDirection: 'column' }]}>
-              <View style={styles.panel}>
+            <View
+              style={[
+                styles.twoCol,
+                { marginTop: 14, alignItems: 'flex-start', flexWrap: 'nowrap' },
+                width < 960 && { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
+              ]}
+            >
+              <View style={[styles.panel, width < 960 && { flex: 0, width: '100%' }]}>
                 {(() => {
                   const list = data?.serviceSummary || [];
                   const totalSvcAmt = list.reduce((acc, s) => acc + Number(s.amount || 0), 0);
@@ -1183,7 +1194,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 })()}
               </View>
 
-              <View style={styles.panel}>
+              <View style={[styles.panel, width < 960 && { flex: 0, width: '100%' }]}>
                 {(() => {
                   const list = data?.vehicleSummary || [];
                   const totalVehAmt = list.reduce((acc, v) => acc + Number(v.amount || 0), 0);
@@ -1273,8 +1284,9 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               return (
                 <View
                   style={{
-                    width: '100%',
-                    maxWidth: isMobile ? 440 : 720,
+                    width: '94%',
+                    maxWidth: isMobile ? 440 : 760,
+                    maxHeight: '92%',
                     backgroundColor: '#FFFFFF',
                     borderRadius: 20,
                     overflow: 'hidden',
@@ -1330,12 +1342,18 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                     </TouchableOpacity>
                   </View>
 
-                  {/* Body */}
-                  <View style={{ padding: 13, backgroundColor: '#F8FAFC', gap: 10 }}>
-                    {/* Existing entries strip */}
+                  {/* Body (scrollable on short screens so header & footer NEVER clip) */}
+                  <ScrollView
+                    style={{ flexShrink: 1 }}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                  <View style={{ padding: isShortScreen ? 10 : 13, backgroundColor: '#F8FAFC', gap: 10 }}>
+                    {/* Existing entries strip (compact on short landscape screens) */}
+                    {!isShortScreen && (
                     <View
                       style={{
-                        maxHeight: 64,
+                        maxHeight: 60,
                         borderWidth: 1,
                         borderColor: '#E2E8F0',
                         borderRadius: 10,
@@ -1373,9 +1391,10 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                         </ScrollView>
                       )}
                     </View>
+                    )}
 
-                    {/* Two-column aligned form + keypad */}
-                    <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 13, alignItems: 'stretch' }}>
+                    {/* Responsive form + keypad (stacks cleanly on narrow APK screens) */}
+                    <View style={{ flexDirection: width < 780 ? 'column' : 'row', gap: 12, alignItems: 'stretch' }}>
                       {/* Left Form Card */}
                       <View
                         style={{
@@ -1430,8 +1449,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                             Category
                           </Text>
                           <TextInput
-                            style={[styles.input, { height: 36, paddingVertical: 6, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
-                            placeholder={isIn ? 'e.g. Counter Top-Up, Credit Collection' : 'e.g. Chemicals, Petty Cash, Expense'}
+                            style={[styles.input, { height: 40, paddingVertical: 8, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
+                            placeholder={isIn ? 'Counter Top-Up, Credit' : 'Chemicals, Petty Cash'}
                             placeholderTextColor="#94A3B8"
                             value={cashCategory}
                             onChangeText={setCashCategory}
@@ -1443,7 +1462,7 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                             Reason / Remarks
                           </Text>
                           <TextInput
-                            style={[styles.input, { height: 36, paddingVertical: 6, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
+                            style={[styles.input, { height: 40, paddingVertical: 8, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
                             placeholder="Enter reason or remarks"
                             placeholderTextColor="#94A3B8"
                             value={cashReason}
@@ -1456,8 +1475,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                             Reference No (Optional)
                           </Text>
                           <TextInput
-                            style={[styles.input, { height: 36, paddingVertical: 6, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
-                            placeholder="e.g. REF-001"
+                            style={[styles.input, { height: 40, paddingVertical: 8, marginBottom: 0, fontSize: 13, backgroundColor: '#FFFFFF' }]}
+                            placeholder="REF-001"
                             placeholderTextColor="#94A3B8"
                             value={cashRef}
                             onChangeText={setCashRef}
@@ -1468,15 +1487,17 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                           <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
                             Receipt Attachment
                           </Text>
-                          <View style={{ flexDirection: 'row', gap: 10 }}>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
                             <TouchableOpacity
                               style={{
                                 flex: 1,
-                                height: 34,
+                                minWidth: 0,
+                                height: 38,
+                                paddingHorizontal: 8,
                                 flexDirection: 'row',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                gap: 6,
+                                gap: 5,
                                 borderRadius: 9,
                                 borderWidth: 1,
                                 borderStyle: 'dashed',
@@ -1490,17 +1511,21 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                                 }
                               }}
                             >
-                              <Ionicons name="camera-outline" size={15} color="#DC2626" />
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>Take Photo</Text>
+                              <Ionicons name="camera-outline" size={14} color="#DC2626" />
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#DC2626' }} numberOfLines={1}>
+                                Photo
+                              </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                               style={{
                                 flex: 1,
-                                height: 34,
+                                minWidth: 0,
+                                height: 38,
+                                paddingHorizontal: 8,
                                 flexDirection: 'row',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                gap: 6,
+                                gap: 5,
                                 borderRadius: 9,
                                 borderWidth: 1,
                                 borderStyle: 'dashed',
@@ -1516,11 +1541,11 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                             >
                               <Ionicons
                                 name={cashReceiptImg ? 'checkmark-circle' : 'image-outline'}
-                                size={15}
+                                size={14}
                                 color={cashReceiptImg ? '#059669' : '#DC2626'}
                               />
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: cashReceiptImg ? '#059669' : '#DC2626' }}>
-                                {cashReceiptImg ? 'Attached' : 'Upload Image'}
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: cashReceiptImg ? '#059669' : '#DC2626' }} numberOfLines={1}>
+                                {cashReceiptImg ? 'Attached' : 'Upload'}
                               </Text>
                             </TouchableOpacity>
                           </View>
@@ -1550,46 +1575,57 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                           </Text>
                         </View>
 
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'space-between' }}>
-                          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'BACK'].map((k) => {
-                            const isBack = k === 'BACK';
-                            return (
-                              <TouchableOpacity
-                                key={k}
-                                activeOpacity={0.75}
-                                style={{
-                                  width: '31%',
-                                  height: 46,
-                                  borderRadius: 10,
-                                  backgroundColor: isBack ? '#F1F5F9' : '#FFFFFF',
-                                  borderWidth: 1,
-                                  borderColor: '#E2E8F0',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  shadowColor: '#0F172A',
-                                  shadowOffset: { width: 0, height: 1 },
-                                  shadowOpacity: 0.04,
-                                  shadowRadius: 2,
-                                  elevation: 1,
-                                }}
-                                onPress={() =>
-                                  setCashAmount((prev) =>
-                                    isBack ? prev.slice(0, -1) : k === '.' && prev.includes('.') ? prev : prev + k
-                                  )
-                                }
-                              >
-                                {isBack ? (
-                                  <Ionicons name="backspace-outline" size={21} color="#334155" />
-                                ) : (
-                                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
-                                )}
-                              </TouchableOpacity>
-                            );
-                          })}
+                        {/* Always-3-column Keypad Grid (compact on landscape so ALL 4 rows fit cleanly) */}
+                        <View style={{ gap: isShortScreen ? 5 : 7 }}>
+                          {[
+                            ['1', '2', '3'],
+                            ['4', '5', '6'],
+                            ['7', '8', '9'],
+                            ['.', '0', 'BACK'],
+                          ].map((row, rowIdx) => (
+                            <View key={rowIdx} style={{ flexDirection: 'row', gap: isShortScreen ? 5 : 7 }}>
+                              {row.map((k) => {
+                                const isBack = k === 'BACK';
+                                return (
+                                  <TouchableOpacity
+                                    key={k}
+                                    activeOpacity={0.75}
+                                    style={{
+                                      flex: 1,
+                                      height: isShortScreen ? 36 : 44,
+                                      borderRadius: 10,
+                                      backgroundColor: isBack ? '#F1F5F9' : '#FFFFFF',
+                                      borderWidth: 1,
+                                      borderColor: '#E2E8F0',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      shadowColor: '#0F172A',
+                                      shadowOffset: { width: 0, height: 1 },
+                                      shadowOpacity: 0.04,
+                                      shadowRadius: 2,
+                                      elevation: 1,
+                                    }}
+                                    onPress={() =>
+                                      setCashAmount((prev) =>
+                                        isBack ? prev.slice(0, -1) : k === '.' && prev.includes('.') ? prev : prev + k
+                                      )
+                                    }
+                                  >
+                                    {isBack ? (
+                                      <Ionicons name="backspace-outline" size={20} color="#334155" />
+                                    ) : (
+                                      <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>{k}</Text>
+                                    )}
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          ))}
                         </View>
                       </View>
                     </View>
                   </View>
+                  </ScrollView>
 
                   {/* Footer */}
                   <View
@@ -2034,9 +2070,9 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
         <View style={styles.modalOverlay}>
           <View
             style={{
-              width: '100%',
-              maxWidth: isMobile ? 420 : 700,
-              maxHeight: '90%',
+              width: '94%',
+              maxWidth: isMobile ? 440 : 740,
+              maxHeight: '92%',
               backgroundColor: '#FFFFFF',
               borderRadius: 20,
               overflow: 'hidden',
@@ -2096,13 +2132,14 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
               </TouchableOpacity>
             </View>
 
-            {/* Body */}
+            {/* Body: single clean ScrollView on Notes/Coins list only (no nested scroll fighting!) */}
             <View
               style={{
                 flexDirection: isMobile ? 'column' : 'row',
-                gap: 16,
-                padding: 18,
+                gap: isShortScreen ? 10 : 14,
+                padding: isShortScreen ? 10 : 16,
                 backgroundColor: '#F8FAFC',
+                flexShrink: 1,
               }}
             >
               {/* Left: Notes & Coins List */}
@@ -2139,9 +2176,8 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                 </View>
 
                 <ScrollView
-                  nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
-                  style={{ maxHeight: isMobile ? 200 : 300 }}
+                  showsVerticalScrollIndicator={true}
+                  style={{ maxHeight: isMobile ? 200 : isShortScreen ? 205 : 300 }}
                   contentContainerStyle={{ padding: 6 }}
                 >
                   {DENOMINATIONS.map((val) => {
@@ -2258,53 +2294,63 @@ export const SettlementScreen: React.FC<SettlementScreenProps> = ({ cashierName,
                   </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'BACK'].map((k) => {
-                    const isClear = k === 'C';
-                    const isBack = k === 'BACK';
-                    return (
-                      <TouchableOpacity
-                        key={k}
-                        activeOpacity={0.75}
-                        style={{
-                          width: '31%',
-                          height: 48,
-                          borderRadius: 12,
-                          backgroundColor: isClear ? '#FEF2F2' : isBack ? '#F1F5F9' : '#FFFFFF',
-                          borderWidth: 1,
-                          borderColor: isClear ? '#FECACA' : '#E2E8F0',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          shadowColor: '#0F172A',
-                          shadowOffset: { width: 0, height: 1 },
-                          shadowOpacity: 0.04,
-                          shadowRadius: 2,
-                          elevation: 1,
-                        }}
-                        onPress={() =>
-                          setDenomCounts((prev) => {
-                            const cur = prev[activeDenomKey] || '';
-                            const next = isClear ? '' : isBack ? cur.slice(0, -1) : cur + k;
-                            return { ...prev, [activeDenomKey]: next };
-                          })
-                        }
-                      >
-                        {isBack ? (
-                          <Ionicons name="backspace-outline" size={20} color="#334155" />
-                        ) : (
-                          <Text
+                {/* Always-3-column Keypad Grid (portrait & landscape) */}
+                <View style={{ gap: isShortScreen ? 5 : 7 }}>
+                  {[
+                    ['1', '2', '3'],
+                    ['4', '5', '6'],
+                    ['7', '8', '9'],
+                    ['C', '0', 'BACK'],
+                  ].map((row, rowIdx) => (
+                    <View key={rowIdx} style={{ flexDirection: 'row', gap: isShortScreen ? 5 : 7 }}>
+                      {row.map((k) => {
+                        const isClear = k === 'C';
+                        const isBack = k === 'BACK';
+                        return (
+                          <TouchableOpacity
+                            key={k}
+                            activeOpacity={0.75}
                             style={{
-                              fontSize: 17,
-                              fontWeight: '800',
-                              color: isClear ? '#DC2626' : '#0F172A',
+                              flex: 1,
+                              height: isShortScreen ? 36 : 44,
+                              borderRadius: 11,
+                              backgroundColor: isClear ? '#FEF2F2' : isBack ? '#F1F5F9' : '#FFFFFF',
+                              borderWidth: 1,
+                              borderColor: isClear ? '#FECACA' : '#E2E8F0',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              shadowColor: '#0F172A',
+                              shadowOffset: { width: 0, height: 1 },
+                              shadowOpacity: 0.04,
+                              shadowRadius: 2,
+                              elevation: 1,
                             }}
+                            onPress={() =>
+                              setDenomCounts((prev) => {
+                                const cur = prev[activeDenomKey] || '';
+                                const next = isClear ? '' : isBack ? cur.slice(0, -1) : cur + k;
+                                return { ...prev, [activeDenomKey]: next };
+                              })
+                            }
                           >
-                            {k}
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
+                            {isBack ? (
+                              <Ionicons name="backspace-outline" size={20} color="#334155" />
+                            ) : (
+                              <Text
+                                style={{
+                                  fontSize: 16,
+                                  fontWeight: '800',
+                                  color: isClear ? '#DC2626' : '#0F172A',
+                                }}
+                              >
+                                {k}
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </View>
               </View>
             </View>

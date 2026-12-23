@@ -16,6 +16,7 @@ import {
   openCashDrawerApi,
   fetchCashDrawerLogs,
   fetchCashDrawerConfig,
+  verifyCashDrawerAdminPassword,
   CashDrawerActivityLog,
 } from '../../../services/cashDrawerApi';
 import { recordCashMovement } from '../../../services/settlementApi';
@@ -110,6 +111,66 @@ function formatDateTimeNow() {
   return `${dd}/${mm}/${yyyy}, ${String(h).padStart(2, '0')}:${m} ${ampm}`;
 }
 
+function formatLogDateKey(raw?: string | null) {
+  if (!raw) return 'unknown';
+  const d = new Date(String(raw).trim().replace('Z', '').replace(' ', 'T'));
+  if (isNaN(d.getTime())) return 'unknown';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatDateGroupLabel(dateKey: string) {
+  if (dateKey === 'unknown') return 'Unknown Date';
+  const d = new Date(`${dateKey}T00:00:00`);
+  if (isNaN(d.getTime())) return dateKey;
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  const yKey = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+  const formatted = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (dateKey === todayKey) return `Today • ${formatted}`;
+  if (dateKey === yKey) return `Yesterday • ${formatted}`;
+  return formatted;
+}
+
+function formatLogTimeOnly(raw?: string | null) {
+  if (!raw) return '-';
+  const d = new Date(String(raw).trim().replace('Z', '').replace(' ', 'T'));
+  if (isNaN(d.getTime())) return '-';
+  let h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, '0');
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+}
+
+function getAuditVisual(actionType?: string | null, status?: string | null) {
+  const act = String(actionType || '').toLowerCase();
+  const ok = String(status || '').toLowerCase() === 'success';
+  if (!ok || act.includes('fail')) {
+    return { icon: 'alert-circle-outline' as any, color: '#DC2626', bg: '#FEF2F2' };
+  }
+  if (act.includes('cash in')) {
+    return { icon: 'arrow-down-circle-outline' as any, color: '#16A34A', bg: '#ECFDF5' };
+  }
+  if (act.includes('cash out')) {
+    return { icon: 'arrow-up-circle-outline' as any, color: '#DC2626', bg: '#FEF2F2' };
+  }
+  if (act.includes('opening')) {
+    return { icon: 'wallet-outline' as any, color: '#2563EB', bg: '#EFF6FF' };
+  }
+  if (act.includes('closing')) {
+    return { icon: 'calculator-outline' as any, color: '#4F46E5', bg: '#EEF2FF' };
+  }
+  if (act.includes('check')) {
+    return { icon: 'eye-outline' as any, color: '#7C3AED', bg: '#F5F3FF' };
+  }
+  return { icon: 'settings-outline' as any, color: '#475569', bg: '#F1F5F9' };
+}
+
 function formatLogDateTime(raw?: string | null) {
   if (!raw) return '-';
   const d = new Date(String(raw).trim().replace('Z', '').replace(' ', 'T'));
@@ -149,6 +210,17 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
   const [auditVisible, setAuditVisible] = useState(false);
   const [auditLogs, setAuditLogs] = useState<CashDrawerActivityLog[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
+  const [auditFilter, setAuditFilter] = useState<'ALL' | 'CASH_IN' | 'CASH_OUT' | 'OPENING' | 'CLOSING' | 'OTHER' | 'FAILED'>('ALL');
+  const [auditDateFilter, setAuditDateFilter] = useState<'ALL' | 'TODAY' | 'YESTERDAY' | 'LAST_7'>('ALL');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [showAuditFilters, setShowAuditFilters] = useState(true);
+
+  // Admin Password Gate state (for "View All")
+  const [adminPromptVisible, setAdminPromptVisible] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminShowPwd, setAdminShowPwd] = useState(false);
+  const [adminVerifying, setAdminVerifying] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
 
   const loadRecentLogs = useCallback(async () => {
     setLoadingRecent(true);
@@ -249,17 +321,48 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
     }
   }, []);
 
+  const handleRequestViewAll = () => {
+    setAdminPassword('');
+    setAdminShowPwd(false);
+    setAdminError(null);
+    setAdminPromptVisible(true);
+  };
+
+  const handleVerifyAdminSubmit = async () => {
+    const trimmed = adminPassword.trim();
+    if (!trimmed) {
+      setAdminError('Please enter admin password.');
+      return;
+    }
+    setAdminVerifying(true);
+    setAdminError(null);
+    try {
+      const res = await verifyCashDrawerAdminPassword(trimmed);
+      if (!res.success) {
+        setAdminError(res.message || 'Invalid admin password.');
+        return;
+      }
+      setAdminPromptVisible(false);
+      setAdminPassword('');
+      handleOpenAudit();
+    } catch (err: any) {
+      setAdminError(err?.message || 'Unable to verify admin password.');
+    } finally {
+      setAdminVerifying(false);
+    }
+  };
+
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       {/* Action Toolbar Row */}
       <View style={styles.toolbar}>
         <View style={styles.toolbarLeft}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.75}>
-            <Ionicons name="arrow-back" size={18} color="#0F172A" />
-          </TouchableOpacity>
+          <View style={styles.toolbarIconBox}>
+            <Ionicons name="cash-outline" size={18} color="#DC2626" />
+          </View>
           <View>
             <Text style={styles.sectionTitle}>Quick Drawer Actions</Text>
-            <Text style={styles.sectionSub}>Select a reason to trigger the physical cash drawer</Text>
+            <Text style={styles.sectionSub}>Select a reason to open the physical cash drawer</Text>
           </View>
         </View>
 
@@ -267,11 +370,11 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
           <View style={[styles.statusChip, isEnabled ? styles.statusOn : styles.statusOff]}>
             <View style={[styles.statusDot, { backgroundColor: isEnabled ? '#16A34A' : '#94A3B8' }]} />
             <Text style={[styles.statusChipText, { color: isEnabled ? '#15803D' : '#64748B' }]}>
-              {isEnabled ? 'Drawer Enabled' : 'Drawer Disabled'}
+              {isEnabled ? 'Enabled' : 'Disabled'}
             </Text>
           </View>
           <TouchableOpacity style={styles.auditBtn} onPress={handleOpenAudit} activeOpacity={0.8}>
-            <Ionicons name="time-outline" size={16} color="#0F172A" />
+            <Ionicons name="time-outline" size={15} color="#FFFFFF" />
             <Text style={styles.auditBtnText}>Activity Audit</Text>
           </TouchableOpacity>
         </View>
@@ -345,7 +448,7 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
                   <Ionicons name="refresh" size={14} color="#475569" />
                   <Text style={styles.ghostBtnText}>Refresh</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.viewAllBtn} onPress={handleOpenAudit} activeOpacity={0.8}>
+                <TouchableOpacity style={styles.viewAllBtn} onPress={handleRequestViewAll} activeOpacity={0.8}>
                   <Text style={styles.viewAllBtnText}>View All</Text>
                 </TouchableOpacity>
               </View>
@@ -516,6 +619,133 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
         </View>
       </Modal>
 
+      {/* Admin Password Modal (for "View All") */}
+      <Modal
+        visible={adminPromptVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !adminVerifying && setAdminPromptVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { maxWidth: 380, padding: 24, gap: 18 }]}>
+            <TouchableOpacity
+              style={[styles.modalCloseBtn, { position: 'absolute', top: 14, right: 14, zIndex: 2 }]}
+              disabled={adminVerifying}
+              onPress={() => setAdminPromptVisible(false)}
+            >
+              <Ionicons name="close" size={17} color="#64748B" />
+            </TouchableOpacity>
+
+            <View style={{ alignItems: 'center', gap: 10, paddingTop: 4 }}>
+              <View
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 28,
+                  backgroundColor: '#FEF2F2',
+                  borderWidth: 6,
+                  borderColor: '#FFF5F5',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={26} color="#DC2626" />
+              </View>
+              <View style={{ alignItems: 'center', gap: 3 }}>
+                <Text style={{ fontSize: 18.5, fontWeight: '800', color: '#0F172A' }}>
+                  Admin Verification
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#64748B', textAlign: 'center' }}>
+                  Enter your administrator password to view all drawer logs
+                </Text>
+              </View>
+            </View>
+
+            {adminError ? (
+              <View style={styles.dialogErrBox}>
+                <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                <Text style={styles.dialogErrText}>{adminError}</Text>
+              </View>
+            ) : null}
+
+            <View style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                Password
+              </Text>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  height: 46,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: adminError ? '#FCA5A5' : '#CBD5E1',
+                  backgroundColor: '#F8FAFC',
+                  paddingHorizontal: 14,
+                  gap: 10,
+                }}
+              >
+                <Ionicons name="lock-closed-outline" size={17} color="#64748B" />
+                <TextInput
+                  style={{
+                    flex: 1,
+                    height: '100%',
+                    fontSize: 14,
+                    fontWeight: '600',
+                    color: '#0F172A',
+                    outlineStyle: 'none',
+                  } as any}
+                  placeholder="Enter admin password"
+                  placeholderTextColor="#94A3B8"
+                  secureTextEntry={!adminShowPwd}
+                  autoFocus
+                  value={adminPassword}
+                  onChangeText={(t) => {
+                    setAdminPassword(t);
+                    if (adminError) setAdminError(null);
+                  }}
+                  onSubmitEditing={handleVerifyAdminSubmit}
+                />
+                <TouchableOpacity
+                  onPress={() => setAdminShowPwd((v) => !v)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons
+                    name={adminShowPwd ? 'eye-off-outline' : 'eye-outline'}
+                    size={18}
+                    color="#64748B"
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, paddingTop: 2 }}>
+              <TouchableOpacity
+                style={[styles.cancelBtn, { flex: 1, height: 44 }]}
+                disabled={adminVerifying}
+                onPress={() => setAdminPromptVisible(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmBtn, { flex: 1.6, height: 44 }, adminVerifying && { opacity: 0.7 }]}
+                disabled={adminVerifying}
+                onPress={handleVerifyAdminSubmit}
+              >
+                {adminVerifying ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="lock-open-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.confirmBtnText}>Unlock Audit</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Activity Audit Modal */}
       <Modal
         visible={auditVisible}
@@ -523,65 +753,321 @@ export const CashDrawerScreen: React.FC<CashDrawerScreenProps> = ({
         animationType="fade"
         onRequestClose={() => setAuditVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxWidth: 740, maxHeight: '85%' }]}>
-            <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="time-outline" size={20} color="#0F172A" />
-                <Text style={styles.modalTitle}>Cash Drawer Activity Audit</Text>
-              </View>
-              <TouchableOpacity onPress={() => setAuditVisible(false)}>
-                <Ionicons name="close" size={22} color="#475569" />
-              </TouchableOpacity>
-            </View>
+        {(() => {
+          const now = new Date();
+          const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          const yDate = new Date(now);
+          yDate.setDate(now.getDate() - 1);
+          const yKey = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(yDate.getDate()).padStart(2, '0')}`;
+          const wDate = new Date(now);
+          wDate.setDate(now.getDate() - 6);
+          const wKey = `${wDate.getFullYear()}-${String(wDate.getMonth() + 1).padStart(2, '0')}-${String(wDate.getDate()).padStart(2, '0')}`;
 
-            <ScrollView style={{ paddingHorizontal: 20, paddingVertical: 8 }}>
-              {loadingAudit ? (
-                <View style={{ padding: 40, alignItems: 'center' }}>
-                  <ActivityIndicator size="large" color="#DC2626" />
-                </View>
-              ) : auditLogs.length === 0 ? (
-                <View style={{ padding: 36, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 13.5, color: '#64748B', fontWeight: '600' }}>
-                    No cash drawer activity recorded yet.
-                  </Text>
-                </View>
-              ) : (
-                auditLogs.map((log, idx) => {
-                  const ok = String(log.status).toLowerCase() === 'success';
-                  return (
-                    <View
-                      key={log.logId}
-                      style={[
-                        styles.recentRow,
-                        idx === auditLogs.length - 1 && { borderBottomWidth: 0 },
-                      ]}
+          const filteredAudit = auditLogs.filter((log) => {
+            const act = String(log.actionType || '').toLowerCase();
+            const ok = String(log.status || '').toLowerCase() === 'success';
+            const dKey = formatLogDateKey(log.createdAt);
+
+            if (auditFilter === 'CASH_IN' && !act.includes('cash in')) return false;
+            if (auditFilter === 'CASH_OUT' && !act.includes('cash out')) return false;
+            if (auditFilter === 'OPENING' && !act.includes('opening')) return false;
+            if (auditFilter === 'CLOSING' && !act.includes('closing')) return false;
+            if (auditFilter === 'OTHER' && !(act.includes('check') || act.includes('other') || act.includes('enabled') || act.includes('disabled'))) return false;
+            if (auditFilter === 'FAILED' && ok && !act.includes('fail')) return false;
+
+            if (auditDateFilter === 'TODAY' && dKey !== todayKey) return false;
+            if (auditDateFilter === 'YESTERDAY' && dKey !== yKey) return false;
+            if (auditDateFilter === 'LAST_7' && dKey < wKey) return false;
+
+            const q = auditSearch.trim().toLowerCase();
+            if (q) {
+              const hay = `${log.actionType || ''} ${log.username || ''} ${log.source || ''} ${log.remarks || ''} ${log.errorMessage || ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+
+          const activeFilterCount =
+            (auditFilter !== 'ALL' ? 1 : 0) +
+            (auditDateFilter !== 'ALL' ? 1 : 0) +
+            (auditSearch.trim() ? 1 : 0);
+
+          const groups: { key: string; label: string; items: CashDrawerActivityLog[] }[] = [];
+          const groupMap = new Map<string, CashDrawerActivityLog[]>();
+          for (const log of filteredAudit) {
+            const k = formatLogDateKey(log.createdAt);
+            if (!groupMap.has(k)) groupMap.set(k, []);
+            groupMap.get(k)!.push(log);
+          }
+          for (const [key, items] of groupMap.entries()) {
+            groups.push({ key, label: formatDateGroupLabel(key), items });
+          }
+
+          const actionChips: { key: typeof auditFilter; label: string; activeBg: string; activeColor: string }[] = [
+            { key: 'ALL', label: 'All', activeBg: '#0F172A', activeColor: '#FFFFFF' },
+            { key: 'CASH_IN', label: 'Cash In', activeBg: '#16A34A', activeColor: '#FFFFFF' },
+            { key: 'CASH_OUT', label: 'Cash Out', activeBg: '#DC2626', activeColor: '#FFFFFF' },
+            { key: 'OPENING', label: 'Opening', activeBg: '#2563EB', activeColor: '#FFFFFF' },
+            { key: 'CLOSING', label: 'Closing', activeBg: '#4F46E5', activeColor: '#FFFFFF' },
+            { key: 'OTHER', label: 'Check / Other', activeBg: '#7C3AED', activeColor: '#FFFFFF' },
+            { key: 'FAILED', label: 'Failed', activeBg: '#B91C1C', activeColor: '#FFFFFF' },
+          ];
+
+          const dateChips: { key: typeof auditDateFilter; label: string }[] = [
+            { key: 'ALL', label: 'All Dates' },
+            { key: 'TODAY', label: 'Today' },
+            { key: 'YESTERDAY', label: 'Yesterday' },
+            { key: 'LAST_7', label: 'Last 7 Days' },
+          ];
+
+          return (
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalCard, { maxWidth: 780, maxHeight: '88%' }]}>
+                {/* Header */}
+                <View style={styles.modalHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="time-outline" size={19} color="#0F172A" />
+                    </View>
+                    <View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Text style={styles.modalTitle}>Activity Audit</Text>
+                        <View style={{ backgroundColor: '#E2E8F0', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>
+                            {filteredAudit.length}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.modalSub}>Grouped by date • Filter by action, date, or user</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => setShowAuditFilters((v) => !v)}
+                      activeOpacity={0.8}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 34,
+                        paddingHorizontal: 12,
+                        borderRadius: 9,
+                        borderWidth: 1,
+                        borderColor: showAuditFilters || activeFilterCount > 0 ? '#0F172A' : '#CBD5E1',
+                        backgroundColor: showAuditFilters ? '#0F172A' : '#FFFFFF',
+                      }}
                     >
-                      <View style={[styles.recentDot, { backgroundColor: ok ? '#16A34A' : '#DC2626' }]} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.recentAction}>{log.actionType}</Text>
-                        <Text style={styles.recentMeta}>
-                          {formatLogDateTime(log.createdAt)} • {log.username} • {log.source}
-                        </Text>
-                        {log.remarks || log.errorMessage ? (
-                          <Text style={styles.auditRemarks}>{log.remarks || log.errorMessage}</Text>
+                      <Ionicons
+                        name="filter-outline"
+                        size={14}
+                        color={showAuditFilters ? '#FFFFFF' : '#0F172A'}
+                      />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: showAuditFilters ? '#FFFFFF' : '#0F172A' }}>
+                        Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setAuditVisible(false)}
+                      style={styles.modalCloseBtn}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Ionicons name="close" size={18} color="#475569" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Collapsible Filter Panel */}
+                {showAuditFilters && (
+                  <View style={{ backgroundColor: '#F8FAFC', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingHorizontal: 18, paddingVertical: 12, gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <View style={{ flex: 1, minWidth: 180, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 9, height: 34, paddingHorizontal: 10 }}>
+                        <Ionicons name="search-outline" size={14} color="#64748B" />
+                        <TextInput
+                          style={{ flex: 1, fontSize: 12.5, color: '#0F172A', height: '100%' }}
+                          placeholder="Search user, action, remarks..."
+                          placeholderTextColor="#94A3B8"
+                          value={auditSearch}
+                          onChangeText={setAuditSearch}
+                        />
+                        {auditSearch ? (
+                          <TouchableOpacity onPress={() => setAuditSearch('')}>
+                            <Ionicons name="close-circle" size={15} color="#94A3B8" />
+                          </TouchableOpacity>
                         ) : null}
                       </View>
-                      {log.amount != null ? (
-                        <Text style={styles.recentAmt}>${Number(log.amount).toFixed(2)}</Text>
-                      ) : null}
-                      <View style={[styles.badge, ok ? styles.badgeOk : styles.badgeFail]}>
-                        <Text style={[styles.badgeText, { color: ok ? '#15803D' : '#B91C1C' }]}>
-                          {log.status}
-                        </Text>
+
+                      <View style={{ flexDirection: 'row', gap: 5, flexWrap: 'wrap' }}>
+                        {dateChips.map((chip) => {
+                          const active = auditDateFilter === chip.key;
+                          return (
+                            <TouchableOpacity
+                              key={chip.key}
+                              onPress={() => setAuditDateFilter(chip.key)}
+                              style={{
+                                height: 32,
+                                paddingHorizontal: 10,
+                                borderRadius: 8,
+                                justifyContent: 'center',
+                                backgroundColor: active ? '#FEF2F2' : '#FFFFFF',
+                                borderWidth: 1,
+                                borderColor: active ? '#DC2626' : '#CBD5E1',
+                              }}
+                            >
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#DC2626' : '#475569' }}>
+                                {chip.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
                       </View>
+
+                      {activeFilterCount > 0 && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setAuditFilter('ALL');
+                            setAuditDateFilter('ALL');
+                            setAuditSearch('');
+                          }}
+                          style={{ height: 32, paddingHorizontal: 10, justifyContent: 'center' }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#DC2626' }}>Reset</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
-                  );
-                })
-              )}
-            </ScrollView>
-          </View>
-        </View>
+
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      {actionChips.map((chip) => {
+                        const active = auditFilter === chip.key;
+                        return (
+                          <TouchableOpacity
+                            key={chip.key}
+                            onPress={() => setAuditFilter(chip.key)}
+                            style={{
+                              paddingHorizontal: 11,
+                              paddingVertical: 5,
+                              borderRadius: 999,
+                              backgroundColor: active ? chip.activeBg : '#FFFFFF',
+                              borderWidth: 1,
+                              borderColor: active ? chip.activeBg : '#CBD5E1',
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? chip.activeColor : '#475569' }}>
+                              {chip.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {/* Date-grouped Audit List */}
+                <ScrollView style={{ paddingHorizontal: 18, paddingVertical: 12 }} showsVerticalScrollIndicator>
+                  {loadingAudit ? (
+                    <View style={{ padding: 40, alignItems: 'center' }}>
+                      <ActivityIndicator size="large" color="#DC2626" />
+                    </View>
+                  ) : groups.length === 0 ? (
+                    <View style={{ padding: 40, alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="document-text-outline" size={30} color="#CBD5E1" />
+                      <Text style={{ fontSize: 13.5, color: '#64748B', fontWeight: '700' }}>
+                        No matching activity logs
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#94A3B8' }}>
+                        Try clearing or changing your filters.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{ gap: 16, paddingBottom: 14 }}>
+                      {groups.map((group) => (
+                        <View key={group.key} style={{ gap: 8 }}>
+                          {/* Date Section Header */}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Ionicons name="calendar-outline" size={13} color="#DC2626" />
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', letterSpacing: 0.2 }}>
+                                {group.label}
+                              </Text>
+                            </View>
+                            <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748B' }}>
+                                {group.items.length} {group.items.length === 1 ? 'event' : 'events'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Card Container for this date's events */}
+                          <View style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, backgroundColor: '#FFFFFF', overflow: 'hidden' }}>
+                            {group.items.map((log, idx) => {
+                              const ok = String(log.status).toLowerCase() === 'success';
+                              const vis = getAuditVisual(log.actionType, log.status);
+                              const src = String(log.source || '').toLowerCase();
+                              const srcColor = src.includes('pos') ? '#1D4ED8' : src.includes('backoffice') ? '#7E22CE' : '#B45309';
+                              const srcBg = src.includes('pos') ? '#EFF6FF' : src.includes('backoffice') ? '#F3E8FF' : '#FFFBEB';
+                              return (
+                                <View
+                                  key={log.logId}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 12,
+                                    paddingHorizontal: 14,
+                                    paddingVertical: 11,
+                                    borderBottomWidth: idx === group.items.length - 1 ? 0 : 1,
+                                    borderBottomColor: '#F1F5F9',
+                                  }}
+                                >
+                                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: vis.bg, alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name={vis.icon} size={18} color={vis.color} />
+                                  </View>
+
+                                  <View style={{ flex: 1 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0F172A' }}>
+                                        {log.actionType}
+                                      </Text>
+                                      <View style={{ backgroundColor: srcBg, paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: 6 }}>
+                                        <Text style={{ fontSize: 10, fontWeight: '800', color: srcColor }}>
+                                          {log.source}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                    <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                                      {formatLogTimeOnly(log.createdAt)} • by {log.username}
+                                    </Text>
+                                    {log.remarks || log.errorMessage ? (
+                                      <Text style={{ fontSize: 11.5, color: ok ? '#475569' : '#B91C1C', marginTop: 2 }} numberOfLines={2}>
+                                        {log.remarks || log.errorMessage}
+                                      </Text>
+                                    ) : null}
+                                  </View>
+
+                                  <View style={{ alignItems: 'flex-end', gap: 3 }}>
+                                    {log.amount != null ? (
+                                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: String(log.actionType || '').toLowerCase().includes('out') ? '#DC2626' : '#059669' }}>
+                                        ${Number(log.amount).toFixed(2)}
+                                      </Text>
+                                    ) : null}
+                                    <View style={[styles.badge, ok ? styles.badgeOk : styles.badgeFail]}>
+                                      <Text style={[styles.badgeText, { color: ok ? '#15803D' : '#B91C1C' }]}>
+                                        {log.status}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          );
+        })()}
       </Modal>
     </ScrollView>
   );
@@ -591,14 +1077,14 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     width: '100%',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: 'transparent',
   },
   content: {
     width: '100%',
     paddingHorizontal: 24,
-    paddingVertical: 20,
-    gap: 18,
+    paddingTop: 18,
     paddingBottom: 40,
+    gap: 18,
   },
 
   toolbar: {
@@ -608,19 +1094,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 12,
-  },
-  toolbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  toolbarLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  toolbarIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  sectionTitle: { fontSize: 15.5, fontWeight: '800', color: '#0F172A' },
   sectionSub: { fontSize: 12, color: '#64748B', marginTop: 1 },
 
   toolbarRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -628,7 +1125,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 36,
+    height: 34,
     paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
@@ -642,14 +1139,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 36,
+    height: 34,
     paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderRadius: 9,
+    backgroundColor: '#0F172A',
   },
-  auditBtnText: { fontSize: 12.5, fontWeight: '700', color: '#0F172A' },
+  auditBtnText: { fontSize: 12.5, fontWeight: '700', color: '#FFFFFF' },
 
   feedbackBanner: {
     width: '100%',

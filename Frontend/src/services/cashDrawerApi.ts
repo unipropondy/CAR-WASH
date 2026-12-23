@@ -220,3 +220,19 @@ export async function fetchCashDrawerLogs(params?: {
     pagination: json.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
   };
 }
+
+export async function verifyCashDrawerAdminPassword(
+  password: string
+): Promise<{ success: boolean; verifiedBy?: string; message?: string }> {
+  const res = await fetch(`${getApiBaseUrl()}/api/cash-drawer/verify-admin`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ password }),
+  });
+  const json = await res.json();
+  return {
+    success: Boolean(res.ok && json.success),
+    verifiedBy: json.verifiedBy,
+    message: json.message || (res.ok ? 'Verified' : 'Invalid admin password.'),
+  };
+}

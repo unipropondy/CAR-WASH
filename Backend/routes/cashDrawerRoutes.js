@@ -7,6 +7,7 @@ const {
   updateConfig,
   openDrawer,
   getLogs,
+  verifyAdminPassword,
 } = require('../controllers/cashDrawerController');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'car-wash-secret-key-fallback';
@@ -32,5 +33,8 @@ router.post('/open', optionalAuth, openDrawer);
 
 // Activity Logs (paginated & filtered)
 router.get('/logs', optionalAuth, getLogs);
+
+// Verify Admin password before viewing full activity audit logs
+router.post('/verify-admin', optionalAuth, verifyAdminPassword);
 
 module.exports = router;

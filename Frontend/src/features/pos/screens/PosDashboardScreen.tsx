@@ -1160,35 +1160,75 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       {/* ================= FLOATING TOAST POP-UP: KIOSK HELP (CENTERED) ================= */}
       {latestHelpAlert && (
         <View style={styles.helpToastContainer} pointerEvents="box-none">
-          <View style={styles.helpToastCard}>
-            {/* Left Accent Strip */}
-            <View style={styles.helpToastRedStrip} />
-
-            <View style={styles.helpToastContent}>
+          <View
+            style={[
+              styles.helpToastCard,
+              {
+                backgroundColor: '#FFFFFF',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#FECACA',
+                overflow: 'hidden',
+                shadowColor: '#DC2626',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.12,
+                shadowRadius: 20,
+                elevation: 8,
+              },
+            ]}
+          >
+            <View style={[styles.helpToastContent, { paddingHorizontal: 16, paddingVertical: 14 }]}>
               <View style={styles.helpToastTopRow}>
-                <View style={styles.helpToastIconWrapper}>
+                <View
+                  style={[
+                    styles.helpToastIconWrapper,
+                    {
+                      backgroundColor: '#FEF2F2',
+                      borderColor: '#FECACA',
+                      borderRadius: 12,
+                      width: 40,
+                      height: 40,
+                    },
+                  ]}
+                >
                   <Ionicons name="notifications-outline" size={20} color="#DC2626" />
                 </View>
 
                 <View style={styles.helpToastTextCol}>
                   <View style={styles.helpToastBadgeRow}>
-                    <Text style={styles.helpToastTitle}>Customer Assistance Needed</Text>
-                    <View style={styles.helpToastBadge}>
-                      <Text style={styles.helpToastBadgeText}>KIOSK</Text>
+                    <Text style={[styles.helpToastTitle, { color: '#0F172A' }]}>
+                      Customer Assistance Needed
+                    </Text>
+                    <View
+                      style={[
+                        styles.helpToastBadge,
+                        { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
+                      ]}
+                    >
+                      <Text style={[styles.helpToastBadgeText, { color: '#DC2626' }]}>KIOSK</Text>
                     </View>
                   </View>
 
-                  <Text style={styles.helpToastLocation}>
-                    {latestHelpAlert.location} • <Text style={styles.helpToastStep}>{latestHelpAlert.step}</Text>
+                  <Text style={[styles.helpToastLocation, { color: '#334155' }]}>
+                    {latestHelpAlert.location} •{' '}
+                    <Text style={[styles.helpToastStep, { color: '#64748B' }]}>
+                      {latestHelpAlert.step}
+                    </Text>
                   </Text>
 
-                  <Text style={styles.helpToastMessage} numberOfLines={1}>
+                  <Text style={[styles.helpToastMessage, { color: '#64748B' }]} numberOfLines={1}>
                     Customer requested help at {latestHelpAlert.location}
                   </Text>
                 </View>
 
                 <TouchableOpacity
-                  style={styles.helpToastCloseBtn}
+                  style={[
+                    styles.helpToastCloseBtn,
+                    {
+                      backgroundColor: '#F8FAFC',
+                      borderColor: '#E2E8F0',
+                    },
+                  ]}
                   onPress={() => {
                     if (latestHelpAlert) {
                       resolveHelpRequest(latestHelpAlert.id);
@@ -1200,13 +1240,13 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Close notification"
                 >
-                  <Text style={styles.helpToastCloseIcon}>✕</Text>
+                  <Ionicons name="close" size={16} color="#64748B" />
                 </TouchableOpacity>
               </View>
 
-              {/* 5-Second Animated Progress Bar */}
-              <View style={styles.helpToastProgressTrack}>
-                <View style={styles.helpToastProgressBar} />
+              {/* Progress Bar */}
+              <View style={[styles.helpToastProgressTrack, { backgroundColor: '#FEE2E2', marginTop: 10 }]}>
+                <View style={[styles.helpToastProgressBar, { backgroundColor: '#DC2626' }]} />
               </View>
             </View>
           </View>
@@ -1217,53 +1257,83 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       {latestOrderAlert && (
         <View style={styles.orderToastContainer} pointerEvents="box-none">
           <View style={styles.orderToastCard}>
-            {/* Left Accent Strip (Green for paid/credit, Orange for pending cash) */}
-            <View style={[
-              styles.orderToastStrip,
-              latestOrderAlert.payStatus === 'PENDING'
-                ? { backgroundColor: '#F59E0B' }
-                : { backgroundColor: '#22C55E' }
-            ]} />
-
-            <View style={styles.orderToastContent}>
+            {/* Clean executive light floating toast */}
+            <View
+              style={[
+                styles.orderToastContent,
+                {
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 16,
+                  paddingHorizontal: 16,
+                  paddingVertical: 14,
+                  borderWidth: 1,
+                  borderColor:
+                    latestOrderAlert.payStatus === 'PENDING' ? '#FDE68A' : '#BBF7D0',
+                  shadowColor: '#0F172A',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.1,
+                  shadowRadius: 20,
+                  elevation: 8,
+                },
+              ]}
+            >
               <View style={styles.orderToastTopRow}>
-                <View style={[
-                  styles.orderToastIconWrapper,
-                  latestOrderAlert.payStatus === 'PENDING'
-                    ? { backgroundColor: '#FEF3C7' }
-                    : { backgroundColor: '#DCFCE7' }
-                ]}>
-                  <Text style={styles.orderToastIcon}>
-                    {latestOrderAlert.isDealer ? '🏢' : '🚗'}
-                  </Text>
+                <View
+                  style={[
+                    styles.orderToastIconWrapper,
+                    {
+                      backgroundColor:
+                        latestOrderAlert.payStatus === 'PENDING' ? '#FFFBEB' : '#ECFDF5',
+                      borderWidth: 1,
+                      borderColor:
+                        latestOrderAlert.payStatus === 'PENDING' ? '#FDE68A' : '#BBF7D0',
+                      borderRadius: 12,
+                      width: 40,
+                      height: 40,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={latestOrderAlert.isDealer ? 'business-outline' : 'car-sport-outline'}
+                    size={20}
+                    color={latestOrderAlert.payStatus === 'PENDING' ? '#D97706' : '#059669'}
+                  />
                 </View>
 
                 <View style={styles.orderToastTextCol}>
                   <View style={styles.orderToastBadgeRow}>
-                    <Text style={styles.orderToastTitle}>
-                      {latestOrderAlert.isDealer ? 'New Dealer Fleet Order!' : 'New Kiosk Order Placed!'}
+                    <Text style={[styles.orderToastTitle, { color: '#0F172A' }]}>
+                      {latestOrderAlert.isDealer ? 'New Dealer Fleet Order' : 'New Kiosk Order'}
                     </Text>
-                    <View style={[
-                      styles.orderToastBadge,
-                      latestOrderAlert.isDealer
-                        ? { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }
-                        : { backgroundColor: '#FEF2F2', borderColor: '#FEE2E2' }
-                    ]}>
-                      <Text style={[
-                        styles.orderToastBadgeText,
-                        latestOrderAlert.isDealer ? { color: '#2563EB' } : { color: RED_BAY_COLORS.primary }
-                      ]}>
+                    <View
+                      style={[
+                        styles.orderToastBadge,
+                        latestOrderAlert.isDealer
+                          ? { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }
+                          : { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.orderToastBadgeText,
+                          latestOrderAlert.isDealer ? { color: '#2563EB' } : { color: '#DC2626' },
+                        ]}
+                      >
                         {latestOrderAlert.isDealer ? 'DEALER' : 'KIOSK'}
                       </Text>
                     </View>
                   </View>
 
-                  <Text style={styles.orderToastDetails}>
-                    <Text style={styles.orderToastOrderNo}>{latestOrderAlert.orderNo}</Text>
+                  <Text style={[styles.orderToastDetails, { color: '#64748B' }]} numberOfLines={1}>
+                    <Text style={[styles.orderToastOrderNo, { color: '#0F172A' }]}>
+                      {latestOrderAlert.orderNo}
+                    </Text>
                     {' • '}
-                    <Text style={styles.orderToastPlate}>{latestOrderAlert.vehiclePlate}</Text>
+                    <Text style={[styles.orderToastPlate, { color: '#2563EB' }]}>
+                      {latestOrderAlert.vehiclePlate}
+                    </Text>
                     {' • '}
-                    <Text style={styles.orderToastCustomer}>
+                    <Text style={[styles.orderToastCustomer, { color: '#475569' }]}>
                       {latestOrderAlert.isDealer && latestOrderAlert.dealerName
                         ? latestOrderAlert.dealerName
                         : latestOrderAlert.customerName}
@@ -1271,24 +1341,32 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
                   </Text>
 
                   <View style={styles.orderToastSubRow}>
-                    <Text style={styles.orderToastPkg} numberOfLines={1}>
+                    <Text style={[styles.orderToastPkg, { color: '#64748B' }]} numberOfLines={1}>
                       {latestOrderAlert.packageName}
                     </Text>
-                    <Text style={styles.orderToastAmount}>
+                    <Text style={[styles.orderToastAmount, { color: '#0F172A' }]}>
                       ${latestOrderAlert.amount.toFixed(2)}
                     </Text>
-                    <View style={[
-                      styles.orderToastPayPill,
-                      latestOrderAlert.payStatus === 'PENDING'
-                        ? { backgroundColor: '#FEF3C7' }
-                        : { backgroundColor: '#DCFCE7' }
-                    ]}>
-                      <Text style={[
-                        styles.orderToastPayPillText,
-                        latestOrderAlert.payStatus === 'PENDING'
-                          ? { color: '#B45309' }
-                          : { color: '#15803D' }
-                      ]}>
+                    <View
+                      style={[
+                        styles.orderToastPayPill,
+                        {
+                          backgroundColor:
+                            latestOrderAlert.payStatus === 'PENDING' ? '#FFFBEB' : '#ECFDF5',
+                          borderWidth: 1,
+                          borderColor:
+                            latestOrderAlert.payStatus === 'PENDING' ? '#FDE68A' : '#BBF7D0',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.orderToastPayPillText,
+                          {
+                            color: latestOrderAlert.payStatus === 'PENDING' ? '#B45309' : '#047857',
+                          },
+                        ]}
+                      >
                         {latestOrderAlert.payMode} • {latestOrderAlert.payStatus}
                       </Text>
                     </View>
@@ -1357,7 +1435,7 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       <ScrollView
         ref={mainScrollRef}
         style={styles.mainPane}
-        contentContainerStyle={[styles.mainContent, isMobile && { padding: 12, paddingBottom: 32 }, activeTab === 'SETTLEMENT' && { padding: 0, maxWidth: '100%' }]}
+        contentContainerStyle={[styles.mainContent, isMobile && { padding: 12, paddingBottom: 32 }, (activeTab === 'SETTLEMENT' || activeTab === 'CASH_DRAWER') && { padding: 0, maxWidth: '100%' }]}
         nestedScrollEnabled={true}
         keyboardShouldPersistTaps="handled"
       >

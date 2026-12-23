@@ -1,5 +1,6 @@
 const { getPool, sql } = require('../config/db');
 const { triggerPhysicalDrawerOpen } = require('../services/cashDrawerService');
+const { verifyPassword } = require('../services/authService');
 
 async function getDrawerSettingsRow(pool) {
   const res = await pool.request().query(`
@@ -371,9 +372,68 @@ async function getLogs(req, res) {
   }
 }
 
+/**
+ * POST /api/cash-drawer/verify-admin
+ * Verifies an admin / owner / manager / backoffice password against dbo.UserMaster
+ * before allowing access to the full Cash Drawer Activity Audit log.
+ */
+async function verifyAdminPassword(req, res) {
+  try {
+    const password = String(req.body?.password || '').trim();
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Admin password is required.' });
+    }
+
+    const pool = await getPool();
+    const result = await pool.request().query(`
+      SELECT
+        u.UserId,
+        u.UserName,
+        u.UserPassword,
+        g.UserGroupCode,
+        g.UserGroupName
+      FROM dbo.UserMaster u WITH (NOLOCK)
+      LEFT JOIN dbo.UserGroupMaster g WITH (NOLOCK) ON u.UserGroupid = g.UserGroupId
+      WHERE ISNULL(u.IsDisabled, 0) = 0
+        AND ISNULL(g.isActive, 1) = 1
+        AND (
+          UPPER(ISNULL(g.UserGroupCode, '')) IN ('ADMIN', 'OWNER', 'MANAGER', 'SUPER', 'BACKOFFICE', 'GRP_003')
+          OR UPPER(ISNULL(g.UserGroupName, '')) LIKE '%ADMIN%'
+          OR UPPER(ISNULL(g.UserGroupName, '')) LIKE '%OWNER%'
+          OR UPPER(ISNULL(g.UserGroupName, '')) LIKE '%MANAGER%'
+          OR UPPER(ISNULL(g.UserGroupName, '')) LIKE '%BACK OFFICE%'
+        );
+    `);
+
+    const matched = (result.recordset || []).find((row) =>
+      verifyPassword(password, row.UserPassword)
+    );
+
+    if (!matched) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid admin password. Please try again.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      verifiedBy: matched.UserName ? String(matched.UserName).trim() : 'ADMIN',
+      message: 'Admin verified.',
+    });
+  } catch (err) {
+    console.error('[CashDrawer verifyAdminPassword Error]', err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || 'Failed to verify admin password.',
+    });
+  }
+}
+
 module.exports = {
   getConfig,
   updateConfig,
   openDrawer,
   getLogs,
+  verifyAdminPassword,
 };

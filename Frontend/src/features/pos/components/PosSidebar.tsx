@@ -185,7 +185,7 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
       .then((data) => {
         if (data) setCompanySettings(data);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       unsubscribe();
@@ -256,7 +256,7 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
       .then((cfg) => {
         if (active) setCashDrawerEnabled(Boolean(cfg.isEnabled));
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -332,20 +332,8 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
       <TopLeftCornerFlair />
       <BottomRightCornerFlair />
 
-      {/* Top Header Section: Logo, "Car Wash POS", and Close Button */}
+      {/* Top Header Section: Logo and "Car Wash POS" */}
       <View style={styles.headerSection}>
-        {onClose && (
-          <TouchableOpacity
-            style={styles.closeBtn}
-            onPress={onClose}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Close side menu"
-          >
-            <Text style={styles.closeBtnIcon}>✕</Text>
-          </TouchableOpacity>
-        )}
-
         <View style={styles.brandHeader}>
           <View style={styles.logoBadgeContainer}>
             {Boolean(companySettings?.CompanyLogoUrl?.trim()) && (
@@ -375,9 +363,9 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
               key={item.id}
               style={[styles.navBtn, isActive ? styles.navBtnActive : styles.navBtnInactive]}
               onPress={() => onSelectTab(item.id)}
-              activeOpacity={0.8}
+              activeOpacity={0.78}
             >
-              <View style={styles.navIconBox}>
+              <View style={[styles.navIconBox, isActive ? styles.navIconBoxActive : styles.navIconBoxInactive]}>
                 {renderNavIcon(item.id, isActive)}
               </View>
               <Text style={[styles.navText, isActive ? styles.navTextActive : styles.navTextInactive]}>
@@ -451,13 +439,13 @@ export const PosSidebar: React.FC<PosSidebarProps> = ({
 
 const styles = StyleSheet.create({
   sidebarContainer: {
-    width: 220,
+    width: 234,
     backgroundColor: '#FFFFFF',
-    paddingTop: Platform.OS === 'android' ? 14 : 10,
+    paddingTop: Platform.OS === 'android' ? 14 : 12,
     paddingBottom: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     borderRightWidth: 1,
-    borderRightColor: '#E5E7EB',
+    borderRightColor: '#E2E8F0',
     height: '100%',
     position: 'relative',
     overflow: 'hidden',
@@ -473,12 +461,14 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     position: 'absolute',
-    top: 0,
+    top: 4,
     right: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#E5E7EB',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -518,50 +508,73 @@ const styles = StyleSheet.create({
   navScroll: {
     flex: 1,
     zIndex: 2,
+    marginTop: 4,
   },
   navList: {
-    gap: 6,
-    paddingVertical: 4,
-    paddingBottom: 10,
+    gap: 4,
+    paddingVertical: 6,
+    paddingBottom: 12,
   },
   navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6.5,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingVertical: 5.5,
+    paddingHorizontal: 9,
+    borderRadius: 11,
     gap: 10,
   },
   navBtnActive: {
-    backgroundColor: '#E60012',
+    backgroundColor: '#DC2626',
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 8,
+    elevation: 4,
   },
   navBtnInactive: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: 'transparent',
   },
   navIconBox: {
-    width: 20,
-    height: 20,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navIconBoxActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  navIconBoxInactive: {
+    backgroundColor: '#F1F5F9',
+  },
   navText: {
-    fontSize: 12,
-    letterSpacing: 0.2,
+    flex: 1,
+    fontSize: 13.5,
+    letterSpacing: 0.15,
   },
   navTextActive: {
     color: '#FFFFFF',
     fontWeight: '700',
   },
   navTextInactive: {
-    color: '#111827',
+    color: '#334155',
     fontWeight: '600',
+  },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    marginRight: 4,
   },
 
   // Bottom Section
   bottomSection: {
     flexShrink: 0,
-    paddingTop: 8,
-    gap: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    gap: 8,
     zIndex: 2,
   },
 
