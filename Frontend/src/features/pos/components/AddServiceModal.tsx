@@ -3,6 +3,7 @@ import {
   Modal,
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -25,6 +26,8 @@ import {
 } from '../../../services/carwashOrderApi';
 import { getAddonCategoryMeta } from '../../kiosk/screens/Page3ServiceScreen';
 import { printOrderReceipt, triggerBrowserReceiptPrint } from '../../../services/printerApi';
+import { openCashDrawerApi } from '../../../services/cashDrawerApi';
+import { validatePromoCodeApi, PromoValidationResult } from '../../../services/promoCodeApi';
 import { useAuthStore } from '../../auth/store/authStore';
 import { RED_BAY_COLORS } from '../../../theme/colors';
 
@@ -60,6 +63,11 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const [paymentResult, setPaymentResult] = useState<any>(null);
+  const [cashTenderedStr, setCashTenderedStr] = useState<string>('');
+  const [promoInput, setPromoInput] = useState<string>('');
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(null);
+  const [promoLoading, setPromoLoading] = useState<boolean>(false);
+  const [promoError, setPromoError] = useState<string>('');
 
   useEffect(() => {
     if (!visible || !order) return;
@@ -67,6 +75,10 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
     const numericId = order.orderId || Number(order.id);
     setErrorMsg('');
     setPaymentResult(null);
+    setCashTenderedStr('');
+    setPromoInput('');
+    setAppliedPromo(null);
+    setPromoError('');
     setQuantities({});
     setIdempotencyKey(`ADD-${numericId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
     setStep(initialMode === 'SETTLE_PENDING' ? 'PAYMENT' : 'SELECT');
@@ -174,6 +186,44 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
     }
   };
 
+  const handleApplyAddonPromo = async () => {
+    const code = promoInput.trim();
+    if (!code) {
+      setPromoError('Please enter a promo code.');
+      return;
+    }
+    setPromoLoading(true);
+    setPromoError('');
+    try {
+      const res = await validatePromoCodeApi({
+        promoCode: code,
+        orderAmount: additionalPayable,
+      });
+      if (!res.valid) {
+        setAppliedPromo(null);
+        setPromoError(res.message || 'Invalid promo code.');
+        return;
+      }
+      setAppliedPromo(res);
+      setCashTenderedStr('');
+    } catch (err: any) {
+      setAppliedPromo(null);
+      setPromoError(err?.message || 'Unable to validate promo code.');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleRemoveAddonPromo = () => {
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoError('');
+    setCashTenderedStr('');
+  };
+
+  const addonPromoDiscount = appliedPromo?.valid ? Number(appliedPromo.discountAmount || 0) : 0;
+  const netAdditionalPayable = Math.max(0, Number((additionalPayable - addonPromoDiscount).toFixed(2)));
+
   const handleProcessCombinedPayment = async () => {
     if (!order || additionalPayable <= 0 || submitLockRef.current) return;
     submitLockRef.current = true;
@@ -191,18 +241,24 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
           selectedPayMode.toUpperCase().includes('PAYNOW')
       );
 
+      const promoPayload = appliedPromo?.valid && appliedPromo.promoCode
+        ? { promoCode: appliedPromo.promoCode }
+        : {};
+
       const payload = isSettlingPending
         ? {
             payMode: selectedPayMode,
             pendingPaymentIds: pendingPayments.map((p) => p.addonPaymentId),
             idempotencyKey,
             processedBy: actorName,
+            ...promoPayload,
           }
         : {
             payMode: selectedPayMode,
             items: selectedItemsList.map((i) => ({ addonId: i.addonId, quantity: i.quantity })),
             idempotencyKey,
             processedBy: actorName,
+            ...promoPayload,
           };
 
       const res = isYeahPay
@@ -211,6 +267,17 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
 
       setPaymentResult(res);
       setStep('SUCCESS');
+
+      // Open physical cash drawer automatically for CASH add-on payments (non-blocking; respects Backoffice ON/OFF)
+      if (String(selectedPayMode || '').trim().toUpperCase() === 'CASH') {
+        openCashDrawerApi({
+          actionType: 'Cash Sale',
+          actionReason: 'POS Additional Service Cash Payment',
+          amount: netAdditionalPayable,
+          remarks: `Add-ons Order #${order.orderNumber}${appliedPromo?.promoCode ? ` (${appliedPromo.promoCode})` : ''}`,
+          source: 'POS',
+        }).catch(() => {});
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Payment failed. Your selection is preserved—you can safely retry.');
       // Generate new idempotency key for retry after a failure
@@ -470,16 +537,112 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                   ))}
 
                   <View style={styles.divider} />
+                  {appliedPromo?.valid && addonPromoDiscount > 0 && (
+                    <View style={[styles.summaryRow, { paddingVertical: 2 }]}>
+                      <Text style={[styles.summaryLabel, { color: '#15803D', fontWeight: '700' }]}>
+                        Promo Discount{appliedPromo.discountType === 'PERCENTAGE' && appliedPromo.discountValue != null ? ` (${appliedPromo.discountValue}%)` : ''}
+                      </Text>
+                      <Text style={[styles.summaryValue, { color: '#15803D', fontWeight: '800' }]}>
+                        −${addonPromoDiscount.toFixed(2)}
+                      </Text>
+                    </View>
+                  )}
                   <View style={styles.summaryRow}>
                     <Text style={styles.payableLabel}>Additional Amount Payable Now</Text>
-                    <Text style={styles.payableValue}>${additionalPayable.toFixed(2)}</Text>
+                    <Text style={styles.payableValue}>${netAdditionalPayable.toFixed(2)}</Text>
                   </View>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>Updated Order Total</Text>
                     <Text style={[styles.summaryValue, { fontWeight: '800', color: '#0F172A' }]}>
-                      ${updatedOrderTotal.toFixed(2)}
+                      ${(originalOrderAmount + alreadyPaidAddons + netAdditionalPayable).toFixed(2)}
                     </Text>
                   </View>
+                </View>
+
+                {/* Promo Code Discount Section */}
+                <View
+                  style={{
+                    backgroundColor: appliedPromo?.valid ? '#F0FDF4' : '#F8FAFC',
+                    borderWidth: 1,
+                    borderColor: appliedPromo?.valid ? '#BBF7D0' : '#E2E8F0',
+                    borderRadius: 12,
+                    padding: 12,
+                    marginBottom: 14,
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="pricetag-outline" size={15} color={appliedPromo?.valid ? '#15803D' : '#475569'} />
+                      <Text style={{ fontSize: 12.5, fontWeight: '800', color: appliedPromo?.valid ? '#14532D' : '#334155' }}>
+                        Promo Code
+                      </Text>
+                    </View>
+                    {appliedPromo?.valid && (
+                      <TouchableOpacity onPress={handleRemoveAddonPromo}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>Remove</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {appliedPromo?.valid ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#15803D' }}>
+                        {appliedPromo.promoCode} applied — You saved ${addonPromoDiscount.toFixed(2)}!
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TextInput
+                        style={{
+                          flex: 1,
+                          height: 38,
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: promoError ? '#FCA5A5' : '#CBD5E1',
+                          borderRadius: 9,
+                          paddingHorizontal: 12,
+                          fontSize: 13,
+                          fontWeight: '700',
+                          color: '#0F172A',
+                          outlineStyle: 'none',
+                        } as any}
+                        placeholder="Enter promo code"
+                        placeholderTextColor="#94A3B8"
+                        autoCapitalize="characters"
+                        value={promoInput}
+                        onChangeText={(txt) => {
+                          setPromoInput(txt.toUpperCase());
+                          if (promoError) setPromoError('');
+                        }}
+                        onSubmitEditing={handleApplyAddonPromo}
+                      />
+                      <TouchableOpacity
+                        onPress={handleApplyAddonPromo}
+                        disabled={promoLoading}
+                        style={{
+                          height: 38,
+                          paddingHorizontal: 16,
+                          borderRadius: 9,
+                          backgroundColor: '#0F172A',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {promoLoading ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' }}>Apply</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {promoError ? (
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#DC2626' }}>
+                      {promoError}
+                    </Text>
+                  ) : null}
                 </View>
 
                 <Text style={styles.sectionHeader}>Select Payment Method</Text>
@@ -489,7 +652,10 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                     return (
                       <TouchableOpacity
                         key={pm.payMode}
-                        style={[styles.paymodeBtn, active && styles.paymodeBtnActive]}
+                        style={[
+                          styles.paymodeBtn,
+                          active && { backgroundColor: '#FEF2F2', borderColor: '#DC2626' },
+                        ]}
                         onPress={() => setSelectedPayMode(pm.payMode)}
                         disabled={isSubmitting}
                       >
@@ -501,16 +667,201 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                               ? 'qr-code-outline'
                               : 'cash-outline'
                           }
-                          size={20}
-                          color={active ? '#FFFFFF' : '#334155'}
+                          size={19}
+                          color={active ? '#DC2626' : '#475569'}
                         />
-                        <Text style={[styles.paymodeBtnText, active && { color: '#FFFFFF' }]}>
+                        <Text style={[styles.paymodeBtnText, active && { color: '#DC2626' }]}>
                           {pm.description || pm.payMode}
                         </Text>
                       </TouchableOpacity>
                     );
                   })}
                 </View>
+
+                {/* CASH Tendered + Num Pad + Balance / Change */}
+                {selectedPayMode.toUpperCase() === 'CASH' && (() => {
+                  const tenderedNum = cashTenderedStr ? parseFloat(cashTenderedStr) : netAdditionalPayable;
+                  const safeTendered = Number.isFinite(tenderedNum) ? tenderedNum : 0;
+                  const balance = Number((safeTendered - netAdditionalPayable).toFixed(2));
+                  const isShort = balance < -0.001;
+                  const quickAmounts = [netAdditionalPayable, 20, 50, 100].filter(
+                    (val, idx, arr) =>
+                      idx === 0 || (val > netAdditionalPayable && arr.indexOf(val) === idx)
+                  );
+
+                  return (
+                    <View
+                      style={{
+                        marginTop: 14,
+                        backgroundColor: '#F8FAFC',
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                        borderRadius: 14,
+                        padding: 14,
+                        gap: 10,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 }}>
+                        QUICK CASH TENDERED
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                        {quickAmounts.map((amt, i) => {
+                          const isExact = i === 0;
+                          const isSelected = Math.abs(safeTendered - amt) < 0.01;
+                          return (
+                            <TouchableOpacity
+                              key={`${amt}-${i}`}
+                              activeOpacity={0.8}
+                              onPress={() => setCashTenderedStr(isExact ? '' : amt.toFixed(2))}
+                              style={{
+                                flex: 1,
+                                minWidth: 80,
+                                height: 36,
+                                borderRadius: 9,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                backgroundColor: isSelected ? '#059669' : '#FFFFFF',
+                                borderWidth: 1,
+                                borderColor: isSelected ? '#059669' : '#CBD5E1',
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 12.5,
+                                  fontWeight: '800',
+                                  color: isSelected ? '#FFFFFF' : '#334155',
+                                }}
+                              >
+                                {isExact ? `Exact ($${amt.toFixed(2)})` : `$${amt}`}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <View
+                          style={{
+                            flex: 1,
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 1.5,
+                            borderColor: '#DC2626',
+                            borderRadius: 10,
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748B' }}>
+                              CASH RECEIVED
+                            </Text>
+                            {cashTenderedStr ? (
+                              <TouchableOpacity onPress={() => setCashTenderedStr('')}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#DC2626' }}>Clear</Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 1 }}>
+                            <Text style={{ fontSize: 18, fontWeight: '900', color: '#0F172A', marginRight: 2 }}>$</Text>
+                            <TextInput
+                              style={{
+                                flex: 1,
+                                fontSize: 18,
+                                fontWeight: '900',
+                                color: '#0F172A',
+                                padding: 0,
+                                outlineStyle: 'none',
+                              } as any}
+                              keyboardType="decimal-pad"
+                              placeholder={netAdditionalPayable.toFixed(2)}
+                              placeholderTextColor="#94A3B8"
+                              value={cashTenderedStr}
+                              onChangeText={(txt) => setCashTenderedStr(txt.replace(/[^0-9.]/g, ''))}
+                            />
+                          </View>
+                        </View>
+                        <View
+                          style={{
+                            flex: 1,
+                            backgroundColor: isShort ? '#FEF2F2' : '#ECFDF5',
+                            borderWidth: 1,
+                            borderColor: isShort ? '#FECACA' : '#BBF7D0',
+                            borderRadius: 10,
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: '700',
+                              color: isShort ? '#DC2626' : '#059669',
+                            }}
+                          >
+                            {isShort ? 'SHORT AMOUNT' : 'BALANCE TO RETURN'}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 18,
+                              fontWeight: '900',
+                              color: isShort ? '#DC2626' : '#059669',
+                              marginTop: 2,
+                            }}
+                          >
+                            ${Math.abs(balance).toFixed(2)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* 3x4 Num Pad */}
+                      <View style={{ gap: 6 }}>
+                        {[
+                          ['1', '2', '3'],
+                          ['4', '5', '6'],
+                          ['7', '8', '9'],
+                          ['.', '0', 'BACK'],
+                        ].map((row, rIdx) => (
+                          <View key={rIdx} style={{ flexDirection: 'row', gap: 6 }}>
+                            {row.map((k) => {
+                              const isBack = k === 'BACK';
+                              return (
+                                <TouchableOpacity
+                                  key={k}
+                                  activeOpacity={0.75}
+                                  onPress={() =>
+                                    setCashTenderedStr((prev) => {
+                                      if (isBack) return prev.slice(0, -1);
+                                      if (k === '.' && prev.includes('.')) return prev;
+                                      return prev + k;
+                                    })
+                                  }
+                                  style={{
+                                    flex: 1,
+                                    height: 40,
+                                    borderRadius: 9,
+                                    backgroundColor: isBack ? '#F1F5F9' : '#FFFFFF',
+                                    borderWidth: 1,
+                                    borderColor: '#E2E8F0',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  {isBack ? (
+                                    <Ionicons name="backspace-outline" size={18} color="#334155" />
+                                  ) : (
+                                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>
+                                      {k}
+                                    </Text>
+                                  )}
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  );
+                })()}
               </ScrollView>
 
               <View style={styles.footer}>
@@ -537,7 +888,7 @@ export const AddServiceModal: React.FC<AddServiceModalProps> = ({
                       <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
                     )}
                     <Text style={styles.btnPrimaryText}>
-                      {isSubmitting ? 'Processing Payment...' : `Collect $${additionalPayable.toFixed(2)}`}
+                      {isSubmitting ? 'Processing Payment...' : `Collect $${netAdditionalPayable.toFixed(2)}`}
                     </Text>
                   </TouchableOpacity>
                 </View>

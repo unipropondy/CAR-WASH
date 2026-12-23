@@ -1241,6 +1241,33 @@ async function getFullDashboard(req, res) {
           AND UPPER(ISNULL(PaymentStatus, '')) <> 'CANCELLED';
       `).catch(() => ({ recordset: [{}] }));
     const finRow = finRes.recordset[0] || {};
+
+    // Include add-on promo discounts from dbo.OrderAddonPayment for the same period
+    let addonDiscountTotal = 0;
+    try {
+      const addonFinRes = await pool.request()
+        .input('StartDate', sql.Date, start)
+        .input('EndDate', sql.Date, end)
+        .query(`
+          IF OBJECT_ID('dbo.OrderAddonPayment', 'U') IS NOT NULL
+             AND COL_LENGTH('dbo.OrderAddonPayment', 'DiscountAmount') IS NOT NULL
+            SELECT ISNULL(SUM(ISNULL(ap.DiscountAmount, 0)), 0) AS AddonDiscountTotal
+            FROM dbo.OrderAddonPayment ap WITH (NOLOCK)
+            INNER JOIN dbo.CarWashOrder o WITH (NOLOCK) ON ap.OrderId = o.OrderId
+            WHERE ap.PaymentStatus = 'PAID'
+              AND COALESCE(o.BusinessDate, CAST(o.CreatedDate AS DATE)) BETWEEN @StartDate AND @EndDate
+              AND ISNULL(o.StatusCode, 0) <> 90
+              AND UPPER(ISNULL(o.PaymentStatus, '')) <> 'CANCELLED';
+          ELSE
+            SELECT 0 AS AddonDiscountTotal;
+        `);
+      addonDiscountTotal = Number(addonFinRes.recordset?.[0]?.AddonDiscountTotal || 0);
+    } catch (addonFinErr) {
+      console.warn('[SalesReport addon discount notice]', addonFinErr.message);
+    }
+
+    const totalDiscountWithAddons = Number((Number(finRow.TotalDiscount || 0) + addonDiscountTotal).toFixed(2));
+    const grossSalesWithAddons = Number((Number(finRow.TotalSales || 0) + totalDiscountWithAddons).toFixed(2));
     const dealerCreditOut = Number(finRow.DealerCreditOutstanding || 0);
     const pendingPayOut = Number(finRow.PendingPayments || 0);
 
@@ -1256,7 +1283,7 @@ async function getFullDashboard(req, res) {
         totalActiveWashes: Number(sRow.TotalActiveWashes || 0),
         totalCancelledWashes: Number(sRow.TotalCancelledWashes || 0),
         totalBookings: Number(sRow.TotalBookings || 0),
-        totalRevenue: Number(finRow.TotalSales || sRow.TotalRevenue || 0),
+        totalRevenue: grossSalesWithAddons,
         totalNetRevenue: Number(finRow.NetSales || sRow.TotalNetRevenue || 0),
         totalGSTAmount: Number(sRow.TotalGSTAmount || 0),
         totalUniqueCustomers: Number(sRow.TotalUniqueCustomers || 0),
@@ -1264,8 +1291,8 @@ async function getFullDashboard(req, res) {
         averageOrderValue: Number(sRow.AverageOrderValue || 0),
         avgWashDurationMinutes: Number(sRow.AvgWashDurationMinutes || 0),
         totalSales: Number(finRow.TotalSales || 0),
-        grossSales: Number(finRow.GrossSales || finRow.TotalSales || 0),
-        totalDiscount: Number(finRow.TotalDiscount || 0),
+        grossSales: grossSalesWithAddons,
+        totalDiscount: totalDiscountWithAddons,
         discountedOrdersCount: Number(finRow.DiscountedOrdersCount || 0),
         netSales: Number(finRow.NetSales || 0),
         paidSales: Number(finRow.PaidSales || 0),

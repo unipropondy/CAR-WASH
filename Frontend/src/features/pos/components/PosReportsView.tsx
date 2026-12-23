@@ -4771,40 +4771,7 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                         </Text>
                       </View>
                     </View>
-                    <View style={styles.modalDetailRow}>
-                      <Text style={styles.modalDetailLabel}>Duration</Text>
-                      <Text style={styles.modalDetailVal}>
-                        {selectedWashOrder?.durationMinutes != null ? `${selectedWashOrder.durationMinutes} minutes` : 'In progress'}
-                      </Text>
-                    </View>
-
-                    {modalAddons.length > 0 && (
-                      <>
-                        <View style={styles.modalDetailRow}>
-                          <Text style={styles.modalDetailLabel}>Package Base Price</Text>
-                          <Text style={styles.modalDetailVal}>$ {modalPkgPrice.toFixed(2)}</Text>
-                        </View>
-                        <View style={styles.modalDetailRow}>
-                          <Text style={styles.modalDetailLabel}>Add-on Upgrades Total</Text>
-                          <Text style={[styles.modalDetailVal, { color: '#DC2626', fontWeight: '700' }]}>
-                            + $ {modalAddonsTotal.toFixed(2)}
-                          </Text>
-                        </View>
-                      </>
-                    )}
-
-                    <View style={styles.modalDetailRow}>
-                      <Text style={styles.modalDetailLabel}>Base Amount (Subtotal)</Text>
-                      <Text style={styles.modalDetailValBold}>
-                        $ {modalBaseAmount.toFixed(2)}
-                      </Text>
-                    </View>
-                    <View style={styles.modalDetailRow}>
-                      <Text style={styles.modalDetailLabel}>GST ({selectedWashOrder?.gstPercent != null ? selectedWashOrder.gstPercent : 0}%)</Text>
-                      <Text style={styles.modalDetailVal}>
-                        $ {modalGstAmount.toFixed(2)}
-                      </Text>
-                    </View>
+                    {/* Payment Summary */}
                     {(() => {
                       const finalAmt = Number(selectedWashOrder?.totalAmount ?? 0);
                       const rawOrig = Number((selectedWashOrder as any)?.originalAmount ?? 0);
@@ -4815,18 +4782,203 @@ export const PosReportsView: React.FC<PosReportsViewProps> = ({
                       const promoCode = (selectedWashOrder as any)?.appliedPromoCode;
                       const discType = (selectedWashOrder as any)?.discountType;
                       const discVal = (selectedWashOrder as any)?.discountValue;
-                      if (computedDisc <= 0.001 && !promoCode) return null;
+                      const hasGst = modalGstAmount > 0 || Number(selectedWashOrder?.gstPercent || 0) > 0;
+                      const hasDiscount = computedDisc > 0.001 || Boolean(promoCode);
+                      const isSameAsBase = Math.abs(origAmt - modalBaseAmount) < 0.01;
+                      const discLabel =
+                        discType === 'PERCENTAGE' && discVal != null
+                          ? `Promo Discount (${discVal}%)`
+                          : 'Promo Discount';
+
+                      const rowStyle = {
+                        flexDirection: 'row' as const,
+                        justifyContent: 'space-between' as const,
+                        alignItems: 'center' as const,
+                        paddingVertical: 3,
+                      };
+
                       return (
-                        <View style={styles.modalDetailRow}>
-                          <Text style={[styles.modalDetailLabel, { color: '#7C3AED', fontWeight: '700' }]}>
-                            Discount
-                            {promoCode ? ` (${promoCode}` : ''}
-                            {promoCode && discType === 'PERCENTAGE' && discVal != null ? ` • ${discVal}%` : ''}
-                            {promoCode ? ')' : ''}
+                        <View
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                            borderRadius: 12,
+                            paddingHorizontal: 14,
+                            paddingVertical: 12,
+                            marginTop: 6,
+                            marginBottom: 8,
+                            gap: 4,
+                          }}
+                        >
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A', marginBottom: 4 }}>
+                            Payment Summary
                           </Text>
-                          <Text style={[styles.modalDetailValBold, { color: '#7C3AED' }]}>
-                            - $ {computedDisc.toFixed(2)}
-                          </Text>
+
+                          <View style={rowStyle}>
+                            <Text style={{ fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>Session Duration</Text>
+                            <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700' }}>
+                              {selectedWashOrder?.durationMinutes != null ? `${selectedWashOrder.durationMinutes} minutes` : 'In progress'}
+                            </Text>
+                          </View>
+
+                          {modalAddons.length > 0 && (
+                            <>
+                              <View style={rowStyle}>
+                                <Text style={{ fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>Package Price</Text>
+                                <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700' }}>${modalPkgPrice.toFixed(2)}</Text>
+                              </View>
+                              <View style={rowStyle}>
+                                <Text style={{ fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>Additional Upgrades</Text>
+                                <Text style={{ fontSize: 13, color: '#334155', fontWeight: '700' }}>+${modalAddonsTotal.toFixed(2)}</Text>
+                              </View>
+                            </>
+                          )}
+
+                          {isSameAsBase ? (
+                            <View style={[rowStyle, { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 6, marginTop: 2 }]}>
+                              <Text style={{ fontSize: 12.5, color: '#334155', fontWeight: '700' }}>Subtotal</Text>
+                              <Text style={{ fontSize: 13.5, color: '#0F172A', fontWeight: '800' }}>${modalBaseAmount.toFixed(2)}</Text>
+                            </View>
+                          ) : (
+                            <>
+                              <View style={rowStyle}>
+                                <Text style={{ fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>Session Charge</Text>
+                                <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700' }}>${modalBaseAmount.toFixed(2)}</Text>
+                              </View>
+                              {hasGst && (
+                                <View style={rowStyle}>
+                                  <Text style={{ fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>
+                                    GST ({selectedWashOrder?.gstPercent != null ? selectedWashOrder.gstPercent : 0}%)
+                                  </Text>
+                                  <Text style={{ fontSize: 13, color: '#334155', fontWeight: '700' }}>${modalGstAmount.toFixed(2)}</Text>
+                                </View>
+                              )}
+                              <View style={[rowStyle, { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 6, marginTop: 2 }]}>
+                                <Text style={{ fontSize: 12.5, color: '#334155', fontWeight: '700' }}>Total Before Discount</Text>
+                                <Text style={{ fontSize: 13.5, color: '#0F172A', fontWeight: '800' }}>${origAmt.toFixed(2)}</Text>
+                              </View>
+                            </>
+                          )}
+
+                          {hasDiscount && (
+                            <View style={{ paddingVertical: 2, gap: 1 }}>
+                              <View style={rowStyle}>
+                                <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#15803D' }}>
+                                  {discLabel}
+                                </Text>
+                                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#15803D' }}>
+                                  −${computedDisc.toFixed(2)}
+                                </Text>
+                              </View>
+                              {promoCode ? (
+                                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#16A34A' }}>
+                                  Promo Code: {promoCode}
+                                </Text>
+                              ) : null}
+                            </View>
+                          )}
+
+                          {(() => {
+                            const payModeUpper = String((selectedWashOrder as any)?.payMode || '').toUpperCase();
+                            const payStatusUpper = String((selectedWashOrder as any)?.paymentStatus || '').toUpperCase();
+                            const isCreditOrder = payModeUpper.includes('CREDIT');
+                            const rawPaidAmt = (selectedWashOrder as any)?.paidAmount;
+                            const paidAmt = rawPaidAmt != null
+                              ? Number(rawPaidAmt)
+                              : (payStatusUpper === 'PAID' || (!isCreditOrder && (selectedWashOrder?.statusCode === 60 || selectedWashOrder?.statusCode === 70)) ? finalAmt : 0);
+                            const outstandingAmt = Math.max(0, Number((finalAmt - paidAmt).toFixed(2)));
+                            const isPartiallyPaid = outstandingAmt > 0.01 && paidAmt > 0.01;
+                            const isUnpaid = outstandingAmt > 0.01 && paidAmt <= 0.01;
+
+                            if (isPartiallyPaid || isUnpaid) {
+                              return (
+                                <>
+                                  <View
+                                    style={{
+                                      flexDirection: 'row',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      backgroundColor: '#F8FAFC',
+                                      borderWidth: 1,
+                                      borderColor: '#E2E8F0',
+                                      borderRadius: 10,
+                                      paddingHorizontal: 14,
+                                      paddingVertical: 10,
+                                      marginTop: 6,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                                      Net Order Amount
+                                    </Text>
+                                    <Text style={{ fontSize: 16, fontWeight: '900', color: '#0F172A' }}>
+                                      ${finalAmt.toFixed(2)}
+                                    </Text>
+                                  </View>
+
+                                  <View style={{ paddingTop: 4, gap: 3 }}>
+                                    <View style={rowStyle}>
+                                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#15803D' }}>
+                                        Amount Paid
+                                      </Text>
+                                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#15803D' }}>
+                                        ${paidAmt.toFixed(2)}
+                                      </Text>
+                                    </View>
+                                    <View style={rowStyle}>
+                                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#B45309' }}>
+                                        Outstanding Credit
+                                      </Text>
+                                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#B45309' }}>
+                                        ${outstandingAmt.toFixed(2)}
+                                      </Text>
+                                    </View>
+                                    <View style={rowStyle}>
+                                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>
+                                        Payment Status
+                                      </Text>
+                                      <Text style={{ fontSize: 12.5, fontWeight: '800', color: isPartiallyPaid ? '#D97706' : '#DC2626' }}>
+                                        {isPartiallyPaid ? 'Partially Paid' : 'Unpaid'}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                </>
+                              );
+                            }
+
+                            return (
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  backgroundColor: '#F0FDF4',
+                                  borderWidth: 1,
+                                  borderColor: '#BBF7D0',
+                                  borderRadius: 10,
+                                  paddingHorizontal: 14,
+                                  paddingVertical: 10,
+                                  marginTop: 6,
+                                }}
+                              >
+                                <Text style={{ fontSize: 14, fontWeight: '800', color: '#14532D' }}>
+                                  Total Paid
+                                </Text>
+                                <Text style={{ fontSize: 17, fontWeight: '900', color: '#15803D' }}>
+                                  ${finalAmt.toFixed(2)}
+                                </Text>
+                              </View>
+                            );
+                          })()}
+
+                          {computedDisc > 0.001 && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
+                              <Ionicons name="checkmark-circle" size={14} color="#16A34A" />
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803D' }}>
+                                You saved ${computedDisc.toFixed(2)}!
+                              </Text>
+                            </View>
+                          )}
                         </View>
                       );
                     })()}

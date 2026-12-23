@@ -338,6 +338,77 @@ async function getSettlementSummary(req, res) {
       cashierMap.set(cName, cEntry);
     }
 
+    // Load paid OrderAddonPayment rows once for active orders so we accurately:
+    // 1. Include add-on promo discounts in totalDiscount / totalGrossSales
+    // 2. Split immediately-paid add-ons on CREDIT orders into their ACTUAL payment mode (e.g. CASH)
+    //    instead of overstating Credit Issued!
+    const activeOrderIds = orders
+      .filter((o) => {
+        const status = Number(o.StatusCode || 0);
+        const payStatus = String(o.PaymentStatus || '').trim().toUpperCase();
+        return status !== 90 && payStatus !== 'CANCELLED' && payStatus !== 'REFUNDED';
+      })
+      .map((o) => Number(o.OrderId))
+      .filter((id) => Number.isFinite(id) && id > 0);
+
+    if (activeOrderIds.length > 0) {
+      try {
+        const addonPayRes = await pool.request().query(`
+          IF OBJECT_ID('dbo.OrderAddonPayment', 'U') IS NOT NULL
+            SELECT
+              OrderId,
+              PayMode,
+              ISNULL(TotalAddonAmount, 0) AS TotalAddonAmount,
+              CASE WHEN COL_LENGTH('dbo.OrderAddonPayment', 'DiscountAmount') IS NOT NULL
+                   THEN ISNULL(DiscountAmount, 0) ELSE 0 END AS DiscountAmount
+            FROM dbo.OrderAddonPayment WITH (NOLOCK)
+            WHERE PaymentStatus = 'PAID'
+              AND OrderId IN (${activeOrderIds.join(',')});
+          ELSE
+            SELECT 0 AS OrderId, '' AS PayMode, 0 AS TotalAddonAmount, 0 AS DiscountAmount WHERE 1 = 0;
+        `);
+
+        const orderById = new Map(orders.map((o) => [Number(o.OrderId), o]));
+        let addonDiscTotal = 0;
+
+        for (const ap of (addonPayRes.recordset || [])) {
+          addonDiscTotal += Number(ap.DiscountAmount || 0);
+          const parentOrder = orderById.get(Number(ap.OrderId));
+          if (!parentOrder) continue;
+          const parentPayMode = String(parentOrder.PayMode || '').trim().toUpperCase();
+          const addonMode = String(ap.PayMode || '').trim().toUpperCase();
+          const addonAmt = Number(ap.TotalAddonAmount || 0);
+
+          // If parent order is CREDIT, the loop above put the entire updated TotalAmount into paymentMap.CREDIT.
+          // Move any immediately-paid non-credit add-on amount out of CREDIT and into its actual payment mode!
+          if (parentPayMode.includes('CREDIT') && addonAmt > 0 && !addonMode.includes('CREDIT')) {
+            paymentMap.CREDIT.cashIn = Math.max(0, Number((paymentMap.CREDIT.cashIn - addonAmt).toFixed(2)));
+            if (addonMode.includes('CARD')) {
+              paymentMap.CARD.cashIn += addonAmt;
+            } else if (addonMode.includes('PAYNOW') || addonMode.includes('WECHAT') || addonMode.includes('ALIPAY') || addonMode.includes('QR') || addonMode.includes('UPI')) {
+              paymentMap.UPI_QR.cashIn += addonAmt;
+            } else if (addonMode.includes('BANK') || addonMode.includes('TRANSFER')) {
+              paymentMap.BANK_TRANSFER.cashIn += addonAmt;
+            } else if (!addonMode || addonMode === 'CASH' || addonMode.includes('CASH')) {
+              paymentMap.CASH.cashIn += addonAmt;
+            } else {
+              if (!paymentMap[addonMode]) {
+                paymentMap[addonMode] = { label: addonMode, cashIn: 0, cashOut: 0 };
+              }
+              paymentMap[addonMode].cashIn += addonAmt;
+            }
+          }
+        }
+
+        if (addonDiscTotal > 0) {
+          totalDiscount += addonDiscTotal;
+          totalGrossSales += addonDiscTotal;
+        }
+      } catch (addonDiscErr) {
+        console.warn('[Settlement addon payment/discount query notice]', addonDiscErr.message);
+      }
+    }
+
     let otherCashIn = 0;
     let totalCashOut = 0;
     for (const m of cashMovements) {

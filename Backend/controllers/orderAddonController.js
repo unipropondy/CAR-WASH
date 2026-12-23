@@ -3,6 +3,7 @@ const YeahPayService = require('../services/yeahpay.service');
 const FIXED_APP_ID = process.env.APP_ID || process.env.YEAPAY_APP_ID || 'bin38m42efz4ta6f';
 const yeahpayService = new YeahPayService();
 const socketService = require('../utils/socketService');
+const { fetchPromoByCode, evaluatePromoCode, round2 } = require('../services/promoCodeService');
 
 let addonTablesEnsured = false;
 
@@ -72,6 +73,20 @@ async function ensureAddonTables(pool) {
         );
         CREATE INDEX IX_OrderAddonAudit_OrderId ON dbo.OrderAddonAudit(OrderId);
       END
+
+      -- Ensure promo code discount snapshot columns exist on OrderAddonPayment
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'PromoCodeId') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD PromoCodeId INT NULL;
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'AppliedPromoCode') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD AppliedPromoCode NVARCHAR(50) NULL;
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'DiscountType') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD DiscountType NVARCHAR(20) NULL;
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'DiscountValue') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD DiscountValue DECIMAL(18,2) NULL;
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'OriginalAddonAmount') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD OriginalAddonAmount DECIMAL(18,2) NULL;
+      IF COL_LENGTH('dbo.OrderAddonPayment', 'DiscountAmount') IS NULL
+        ALTER TABLE dbo.OrderAddonPayment ADD DiscountAmount DECIMAL(18,2) NOT NULL DEFAULT 0;
     `);
     addonTablesEnsured = true;
   } catch (err) {
@@ -204,6 +219,7 @@ async function commitPaidAddonsTransaction(pool, {
   idempotencyKey,
   items,
   pendingPaymentIds,
+  promoCode = null,
 }) {
   const targetDayId = await getActiveDayId(pool, order.DayId);
   const transaction = new sql.Transaction(pool);
@@ -306,7 +322,23 @@ async function commitPaidAddonsTransaction(pool, {
       subtotalAmount = calc.subtotalAmount;
       gstPercent = calc.gstPercent;
       gstAmount = calc.gstAmount;
-      totalAddonAmount = calc.totalAddonAmount;
+      const originalAddonAmount = calc.totalAddonAmount;
+      totalAddonAmount = originalAddonAmount;
+
+      // Server-side promo code validation & discount calculation on additional amount ONLY
+      let appliedPromoRow = null;
+      let addonDiscountAmount = 0;
+      const requestedPromoCode = String(promoCode || '').trim();
+      if (requestedPromoCode) {
+        const promoRow = await fetchPromoByCode(transaction, requestedPromoCode, true);
+        const evalRes = evaluatePromoCode(promoRow, originalAddonAmount);
+        if (!evalRes.valid) {
+          throw new Error(evalRes.message || 'Invalid promo code for additional services.');
+        }
+        appliedPromoRow = promoRow;
+        addonDiscountAmount = round2(evalRes.discountAmount || 0);
+        totalAddonAmount = Math.max(0, round2(originalAddonAmount - addonDiscountAmount));
+      }
 
       paymentNo = `ADD-${order.OrderNo}-${Date.now().toString().slice(-5)}`;
       const insertPayRes = await new sql.Request(transaction)
@@ -318,7 +350,13 @@ async function commitPaidAddonsTransaction(pool, {
         .input('sub', sql.Decimal(18, 2), subtotalAmount)
         .input('gstP', sql.Decimal(5, 2), gstPercent)
         .input('gstA', sql.Decimal(18, 2), gstAmount)
+        .input('origTot', sql.Decimal(18, 2), originalAddonAmount)
+        .input('discAmt', sql.Decimal(18, 2), addonDiscountAmount)
         .input('tot', sql.Decimal(18, 2), totalAddonAmount)
+        .input('promoId', sql.Int, appliedPromoRow ? appliedPromoRow.PromoCodeId : null)
+        .input('promoCode', sql.NVarChar(50), appliedPromoRow ? appliedPromoRow.PromoCode : null)
+        .input('discType', sql.NVarChar(20), appliedPromoRow ? appliedPromoRow.DiscountType : null)
+        .input('discVal', sql.Decimal(18, 2), appliedPromoRow ? appliedPromoRow.DiscountValue : null)
         .input('curr', sql.NVarChar(10), order.CurrencyCode || 'SGD')
         .input('payRef', sql.NVarChar(150), paymentReference || null)
         .input('gwResp', sql.NVarChar(sql.MAX), gatewayResponse ? JSON.stringify(gatewayResponse) : null)
@@ -326,18 +364,32 @@ async function commitPaidAddonsTransaction(pool, {
         .query(`
           INSERT INTO dbo.OrderAddonPayment (
             PaymentNo, OrderId, DayId, IdempotencyKey, PayMode,
-            SubtotalAmount, GSTPercent, GSTAmount, TotalAddonAmount,
+            SubtotalAmount, GSTPercent, GSTAmount, OriginalAddonAmount, DiscountAmount, TotalAddonAmount,
+            PromoCodeId, AppliedPromoCode, DiscountType, DiscountValue,
             CurrencyCode, PaymentStatus, PaymentReference, GatewayResponse,
             ProcessedBy, CreatedDate, PaidDate
           )
           OUTPUT INSERTED.AddonPaymentId
           VALUES (
             @paymentNo, @orderId, @dayId, @idemp, @payMode,
-            @sub, @gstP, @gstA, @tot,
+            @sub, @gstP, @gstA, @origTot, @discAmt, @tot,
+            @promoId, @promoCode, @discType, @discVal,
             @curr, 'PAID', @payRef, @gwResp,
             @processedBy, GETDATE(), GETDATE()
           );
         `);
+
+      // Increment promo code UsedCount once atomically inside the same transaction
+      if (appliedPromoRow) {
+        await new sql.Request(transaction)
+          .input('pid', sql.Int, appliedPromoRow.PromoCodeId)
+          .query(`
+            UPDATE dbo.PromoCodes
+            SET UsedCount = ISNULL(UsedCount, 0) + 1,
+                UpdatedAt = GETDATE()
+            WHERE PromoCodeId = @pid;
+          `);
+      }
 
       addonPaymentId = Number(insertPayRes.recordset[0].AddonPaymentId);
 
@@ -715,7 +767,7 @@ async function addPendingOrderAddons(req, res) {
 async function payOrderAddonsDirect(req, res) {
   try {
     const orderId = parseInt(req.params.id, 10);
-    const { payMode = 'CASH', items, pendingPaymentIds, idempotencyKey, processedBy, paymentReference } = req.body || {};
+    const { payMode = 'CASH', items, pendingPaymentIds, idempotencyKey, processedBy, paymentReference, promoCode } = req.body || {};
     if (isNaN(orderId)) {
       return res.status(400).json({ success: false, message: 'Invalid OrderId.' });
     }
@@ -743,6 +795,7 @@ async function payOrderAddonsDirect(req, res) {
       idempotencyKey: key,
       items,
       pendingPaymentIds,
+      promoCode: promoCode ? String(promoCode).trim() : null,
     });
 
     return res.json({

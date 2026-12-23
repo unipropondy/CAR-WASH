@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { openCashDrawerApi } from '../../../services/cashDrawerApi';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
@@ -429,6 +430,18 @@ export const DealerCreditSettlementView: React.FC<DealerCreditSettlementViewProp
       });
 
       setSettlementSuccess(res.data);
+
+      // Open physical cash drawer automatically for CASH dealer credit settlements (non-blocking; respects Backoffice ON/OFF)
+      if (String(paymentMode || '').trim().toUpperCase() === 'CASH') {
+        openCashDrawerApi({
+          actionType: 'Cash In',
+          actionReason: 'Dealer Credit Cash Settlement',
+          amount: payAmt,
+          remarks: `Dealer #${selectedDealerId} (${billsToSettle.length} bill${billsToSettle.length === 1 ? '' : 's'})`,
+          source: 'POS',
+        }).catch(() => {});
+      }
+
       // Reload bills after settlement
       loadBills(selectedDealerId);
       setReferenceNo('');

@@ -57,11 +57,11 @@ export const BayVehicleImage: React.FC<BayVehicleImageProps> = ({ bay, vehicleTy
   const vt = bay.vehicleTypeId
     ? vehicleTypes?.find((v) => v.vehicleTypeId === bay.vehicleTypeId)
     : vehicleTypes?.find(
-        (v) =>
-          (v.name && bay.vehicleTypeName && v.name.toLowerCase() === bay.vehicleTypeName.toLowerCase()) ||
-          (v.vehicleTypeCode && bay.vehicleTypeCode && v.vehicleTypeCode.toLowerCase() === bay.vehicleTypeCode.toLowerCase()) ||
-          (v.name && bay.vehicleType && v.name.toLowerCase() === bay.vehicleType.toLowerCase())
-      );
+      (v) =>
+        (v.name && bay.vehicleTypeName && v.name.toLowerCase() === bay.vehicleTypeName.toLowerCase()) ||
+        (v.vehicleTypeCode && bay.vehicleTypeCode && v.vehicleTypeCode.toLowerCase() === bay.vehicleTypeCode.toLowerCase()) ||
+        (v.name && bay.vehicleType && v.name.toLowerCase() === bay.vehicleType.toLowerCase())
+    );
 
   const customUri =
     !imgFailed && (bay.vehicleImageUrl || vt?.imageUrl)
@@ -126,8 +126,8 @@ export const BayOverviewCards: React.FC<BayOverviewCardsProps> = ({
   const cardWidthStyle = isMobile
     ? { width: '100%' as any, minWidth: '100%' as any }
     : isTablet
-    ? { width: '48%' as any, minWidth: '48%' as any }
-    : { flex: 1 };
+      ? { width: '48%' as any, minWidth: '48%' as any }
+      : { flex: 1 };
 
   const getBayVehicleGraphic = (bay: WashingBay, isMobileView: boolean = false) => {
     return <BayVehicleImage bay={bay} vehicleTypes={vehicleTypes} isMobile={isMobileView} />;
@@ -426,8 +426,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
-        } as any)
+        boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
+      } as any)
       : { elevation: 3 }),
   },
   headerRow: {
@@ -530,8 +530,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)',
-        } as any)
+        boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)',
+      } as any)
       : { elevation: 2 }),
   },
   mobileBayHeader: {
@@ -629,10 +629,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
-          transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
-          cursor: 'pointer',
-        } as any)
+        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+        transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
+        cursor: 'pointer',
+      } as any)
       : { elevation: 2 }),
   },
   bayCardOccupied: {
@@ -648,9 +648,9 @@ const styles = StyleSheet.create({
     borderColor: '#ED0712',
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translateY(-2px)',
-          boxShadow: '0 8px 24px -4px rgba(237, 7, 18, 0.18)',
-        } as any)
+        transform: 'translateY(-2px)',
+        boxShadow: '0 8px 24px -4px rgba(237, 7, 18, 0.18)',
+      } as any)
       : {}),
   },
   cardHeader: {

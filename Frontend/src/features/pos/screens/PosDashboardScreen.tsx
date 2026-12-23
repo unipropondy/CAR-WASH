@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { PosSidebar, PosNavTab } from '../components/PosSidebar';
 import { CashDrawerScreen } from './CashDrawerScreen';
+import { openCashDrawerApi } from '../../../services/cashDrawerApi';
 import { PosTopNavbar } from '../components/PosTopNavbar';
 import { OrderQueueTable, FilterTabKey } from '../components/OrderQueueTable';
 import { BayOverviewCards } from '../components/BayOverviewCards';
@@ -290,7 +291,17 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
       assignedBayName: api.bayId ? `Bay ${api.bayId}` : undefined,
       bayStatus: api.bayStatus,
       waitTime: api.waitTime,
-      createdAt: formatSgTime(api.createdDate, { hour: '2-digit', minute: '2-digit' }),
+      createdAt: (() => {
+        if (!api.createdDate) return '-';
+        const clean = String(api.createdDate).trim().replace('Z', '').replace(' ', 'T');
+        const d = new Date(clean);
+        if (isNaN(d.getTime())) return formatSgTime(api.createdDate, { hour: '2-digit', minute: '2-digit' });
+        let h = d.getHours();
+        const m = String(d.getMinutes()).padStart(2, '0');
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+      })(),
       createdDate: api.createdDate,
       paidDate: api.paidDate,
       startedDate: api.startedDate,
@@ -655,9 +666,21 @@ export const PosDashboardScreen: React.FC<PosDashboardScreenProps> = ({
   };
 
   const handlePaymentCompleted = async (orderId: string, method: PaymentMethodType) => {
+    const paidOrder = selectedOrderForPayment;
     setPaymentModalVisible(false);
     setSelectedOrderForPayment(null);
     await loadOrders(false);
+
+    // Open physical cash drawer automatically for CASH payments (non-blocking; respects Backoffice ON/OFF)
+    if (String(method || '').trim().toUpperCase() === 'CASH') {
+      openCashDrawerApi({
+        actionType: 'Cash Sale',
+        actionReason: 'POS Cash Payment',
+        amount: paidOrder?.totalAmount ?? null,
+        remarks: paidOrder?.orderNumber ? `Order #${paidOrder.orderNumber}` : `Order ${orderId}`,
+        source: 'POS',
+      }).catch(() => {});
+    }
   };
 
   // 2. Open Assign Bay Modal (refreshes live bay statuses from DB first)

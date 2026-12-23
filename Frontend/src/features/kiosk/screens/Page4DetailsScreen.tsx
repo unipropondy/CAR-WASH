@@ -811,59 +811,103 @@ export const Page4DetailsScreen: React.FC<Page4DetailsScreenProps> = ({
                 </>
               ) : null}
 
-              {gstRate > 0 || gstAmt > 0 ? (
+              <View style={styles.summaryDivider} />
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A', marginBottom: 4 }}>
+                Payment Summary
+              </Text>
+
+              {Math.abs(originalGrandTotal - subTotal) < 0.01 ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>
+                    Subtotal
+                  </Text>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
+                    ${subTotal.toFixed(2)}
+                  </Text>
+                </View>
+              ) : (
                 <>
-                  <View style={styles.summaryDivider} />
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
-                      Subtotal
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>
+                      Session Charge
                     </Text>
-                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0F172A' }}>
                       ${subTotal.toFixed(2)}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
-                      {gstRate > 0 ? `GST (${gstRate}%)` : 'GST'}
-                    </Text>
-                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
-                      ${gstAmt.toFixed(2)}
-                    </Text>
-                  </View>
-                </>
-              ) : null}
 
-              {appliedPromo?.valid && discountAmount > 0 ? (
-                <>
-                  <View style={styles.summaryDivider} />
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#64748B' }}>
-                      Original Amount
+                  {gstRate > 0 || gstAmt > 0 ? (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>
+                        {gstRate > 0 ? `GST (${gstRate}%)` : 'GST'}
+                      </Text>
+                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#334155' }}>
+                        ${gstAmt.toFixed(2)}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>
+                      Total Before Discount
                     </Text>
-                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#64748B', textDecorationLine: 'line-through' }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>
                       ${originalGrandTotal.toFixed(2)}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#15803D' }}>
-                      Promo ({appliedPromo.promoCode})
+                </>
+              )}
+
+              {appliedPromo?.valid && discountAmount > 0 ? (
+                <View style={{ paddingVertical: 2, gap: 1 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#15803D' }}>
+                      {appliedPromo.discountType === 'PERCENTAGE' && appliedPromo.discountValue != null
+                        ? `Promo Discount (${appliedPromo.discountValue}%)`
+                        : 'Promo Discount'}
                     </Text>
                     <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#15803D' }}>
-                      -${discountAmount.toFixed(2)}
+                      −${discountAmount.toFixed(2)}
                     </Text>
                   </View>
-                </>
+                  {appliedPromo.promoCode ? (
+                    <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#16A34A' }}>
+                      Promo Code: {appliedPromo.promoCode}
+                    </Text>
+                  ) : null}
+                </View>
               ) : null}
 
-              <View style={styles.summaryDivider} />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 2 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#475569', letterSpacing: 0.5 }}>
-                  TOTAL PAYABLE
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: '#F0FDF4',
+                  borderWidth: 1,
+                  borderColor: '#BBF7D0',
+                  borderRadius: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  marginTop: 6,
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#14532D' }}>
+                  Total to Pay
                 </Text>
-                <Text style={{ fontSize: 20, fontWeight: '900', color: kioskTheme.primary }}>
+                <Text style={{ fontSize: 18, fontWeight: '900', color: '#15803D' }}>
                   {priceFormatted}
                 </Text>
               </View>
+
+              {discountAmount > 0 ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
+                  <Ionicons name="checkmark-circle" size={14} color="#16A34A" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803D' }}>
+                    You saved ${discountAmount.toFixed(2)}!
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* In-flow Action Button: Always immediately visible right below Order Summary */}
